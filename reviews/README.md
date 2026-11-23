@@ -724,7 +724,18 @@ column therefore needs code. The redesign has to settle the following.
 
 1. A dedicated design session produces `reviews/core-model-redesign.md`.
 2. The Q7 identity-spaces session produces `reviews/identity-spaces.md`.
-3. The C0 audit output from the maintainer feeds both.
+3. The C0 audit output from the maintainer feeds both. The script is
+   `reviews/audit/embed_coverage_audit.py`. It writes aggregate output only,
+   and Q-A1 is included in it. For every column it reports:
+   - null rate and distinct count;
+   - masked value formats, plus value counts for low-cardinality coded
+     columns;
+   - which object level the column is constant at (patient, exam, series,
+     finding or image), which is evidence for §5b item 2;
+   - whether the library binds it today.
+
+   For image tables it also reports the orientation and FOV value forms, and
+   mammo-aligner's orientation-vs-FOV agreement per manufacturer.
 4. P2 re-check by the six reviewers.
 5. Implementation.
 
