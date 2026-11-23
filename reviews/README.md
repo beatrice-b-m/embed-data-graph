@@ -723,7 +723,27 @@ column therefore needs code. The redesign has to settle the following.
 **Process.**
 
 1. A dedicated design session produces `reviews/core-model-redesign.md`.
+   **Done.**
+   - **Recommendation:** a source-value store on every entity; typed
+     attributes as parsed views materialized at load; a declarative,
+     release-versioned column→level map with audit evidence for unknown
+     columns; a parser registry; raw columns projected opt-in; alignment at
+     load through mammo-aligner.
+   - **New items:** CORE2-0 to CORE2-14.
+   - **Superseded:** LOAD-4, LOAD-9, MODEL-5, TAB-5, C1, C2, C-MOD and
+     ALIGN-5.
+   - **Unchanged:** Phases 0 and 1.
 2. The Q7 identity-spaces session produces `reviews/identity-spaces.md`.
+   **Done.**
+   - **Recommendation:** named identity spaces (`anon`, `orig`) as a
+     provenance dimension of the store, with one primary space per graph
+     (default `anon`).
+   - Per-space views and lookups.
+   - Proportionate safeguards: secondary spaces excluded from outputs unless
+     requested; a `contains_phi` flag; `without_space()`, `anonymized()` and
+     `require_no_phi()`.
+   - It can ship additively under the curation freeze.
+   - The two designs fit without conflict.
 3. The C0 audit output from the maintainer feeds both. The script is
    `reviews/audit/embed_coverage_audit.py`. It writes aggregate output only,
    and Q-A1 is included in it. For every column it reports:
@@ -776,7 +796,10 @@ column therefore needs code. The redesign has to settle the following.
 | Q-A4 | Explicit `"dicom-pixel"` frame label | Maintainer asked for full context (given in chat); leaning yes |
 | Q-A6 | Scope of `dicom_attributes()` | Maintainer asked for full context (given in chat). The lead now proposes folding it into the core redesign. |
 | Q6-confirm | Relayed statements | Quoted in chat for the maintainer to confirm |
-| Q10 (new) | Python floor: mammo-aligner needs ≥3.10, and AGENTS.md requires 3.9 | Needed before Q-A3 can be implemented (§5b) |
+| Q10 (new) | Python floor: mammo-aligner needs ≥3.10, and AGENTS.md requires 3.9 | Needed before Q-A3 can be implemented (§5b). The core design recommends 3.10 (CORE2-11). Its fallback: mammo-aligner 0.3.0 runs on 3.9.6 from source (probed), so the aligner could declare 3.9. |
+| O-1 … O-11 | Core redesign questions ([core-model-redesign.md](core-model-redesign.md) §14). They cover the store name, raw-column naming, conflict severity, release precedence, duplicate orientation types, issue volume, catalog export, pathology specimen, `ImageStack`, Q10 and the memory budget (≈4 GB per million images). | Open |
+| O1 … O7 | Identity-space questions ([identity-spaces.md](identity-spaces.md) §8). They cover: whether the set of spaces is closed; whether unrequested PHI columns are stored; original column names; whether PHI tables carry anonymized dates; the default primary space; `columns=` remaps; issue redaction. | Open |
+| C0 run | CORE2-0 and ID-1 both extend the audit script. The extensions should land **before** the maintainer runs it, so it runs only once. | Waiting for the extensions |
 
 - **Q1 (D7 correction): answered: keep.** Rename
   `label_pipeline_loading.py` and its document as `projection_workload`, and
