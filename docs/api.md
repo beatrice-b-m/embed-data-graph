@@ -382,10 +382,10 @@ loading is synchronous, and arbitrary multi-field updates are not transactions.
 For direct `Pathology` construction, use an explicit hashable `identity` or
 `patient_id` plus `record_id`; anything else raises `TypeError`.
 
-ROI `resize`/`realign` return graph-less **shallow**
-copies. They retain shared mutable metadata and other referenced values; use
-graph partitions when independent owning copies are needed. ROI `to_dict()`
-copies metadata without recursively encoding arbitrary consumer objects, so
+ROIs present one box each: coordinates, `height`, `width`, `area` and
+`centroid`. Transforming boxes into another frame and comparing ROIs (overlap,
+containment, distance) are downstream processing; flips and transposes live in
+mammo-aligner. ROI `to_dict()` copies metadata without recursively encoding arbitrary consumer objects, so
 its output is JSON-ready only when those metadata values already are.
 
 MagView normalization recognizes its source codes, such as `W` for upper outer,

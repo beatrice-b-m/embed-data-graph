@@ -24,6 +24,7 @@ the table is compiled at release.
 - kind: removed | old: `graph.claim_patient(exam, ids)` | new: `graph.set_patient_claims(exam, {*exam.asserted_patient_ids, *ids})` | action: replace the call | silent: no
 - kind: key | old: `unresolved.record_key` / `unresolved_values.record_key` were the full canonical encoding of the record (averaging ~5 KB per row at scale) | new: `<32 hex sha256>:<occurrence>`, e.g. `3f2a…c9:0`; `issues.entity_key` for issues about unresolved records uses the same value, so their `issue_key` values change too | action: rebuild any cache keyed by these values; joins between the three tables are unchanged | silent: yes
 - kind: behavior | old: `entity.update(name=...)` / `graph.update(entity, name=...)` with a name the entity did not have silently added an attribute | new: `ValueError` naming the unknown field; `allow_new=True` (keyword-only) adds consumer attributes | action: pass `allow_new=True` where new attributes are intended | silent: no
+- kind: removed | old: `RegionOfInterest.resize()`, `.realign()`, `.intersection_area()`, `.iou()`, `.containment_ratio()`, `.center_distance()` | new: none (coordinate transforms and ROI comparison are downstream processing; flips/transposes: mammo-aligner `realign_box`) | action: scale/offset: multiply and add on `roi.coordinates` (half-open stops); matching: compute overlap in the consumer | silent: no
 
 ### Faster graph loading and tabular projection
 
