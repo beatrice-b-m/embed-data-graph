@@ -19,6 +19,7 @@ the table is compiled at release.
 - kind: behavior | old: `to_dict()` could contain `date`, `datetime`, `Timestamp`, NaN/`NaT` and NumPy scalars, so `json.dumps` failed | new: dates and datetimes are ISO text, missing scalars are None, NumPy scalars are Python scalars | action: parse ISO text if you relied on date objects in `to_dict()` | silent: yes
 - kind: behavior | old: a path, text or single mapping passed as a table gave one ERROR `row_not_mapping` issue and loaded nothing; `graph.procedure(tuple)` returned None | new: `TypeError` for both, and a 4-tuple is converted to `ProcedureIdentity` | action: pass rows or a DataFrame; wrap a single row in a list | silent: no
 - kind: behavior | old: ROIs built from image rows took `source_path` from the `rois` binding even when `columns={"images": {"source_path": ...}}` remapped it (original-space images got anonymized ROI paths) | new: they use the image's binding | action: drop any `rois.source_path` override added to work around this | silent: yes
+- kind: removed | old: `normalize_magview_location(clock_code=...)` and its `unknown_clock_code` warning | new: none; the clock hour is read from `location_code`, as EMBED writes it | action: pass clock hours in `location_code` | silent: no
 
 ### Faster graph loading and tabular projection
 

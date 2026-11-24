@@ -15,8 +15,8 @@ def warning_codes(result: object) -> set[str]:
 
 
 def test_clock_mapping_is_laterality_aware() -> None:
-    left = normalize_magview_location(laterality=Laterality.LEFT, clock_code="3")
-    right = normalize_magview_location(laterality=Laterality.RIGHT, clock_code="3")
+    left = normalize_magview_location(laterality=Laterality.LEFT, location_code="3")
+    right = normalize_magview_location(laterality=Laterality.RIGHT, location_code="3")
 
     assert left.position.clock_position.hour == 3
     assert left.position.quadrant.ml is MedialLateralAxis.LATERAL
@@ -81,7 +81,6 @@ def test_unknown_codes_are_reported_without_failing() -> None:
         laterality="L",
         location_code="??",
         depth_code="deep",
-        clock_code="13",
     )
 
     assert result.position.laterality is Laterality.LEFT
@@ -90,15 +89,13 @@ def test_unknown_codes_are_reported_without_failing() -> None:
     assert {
         "unknown_location_code",
         "unknown_depth_code",
-        "unknown_clock_code",
     }.issubset(warning_codes(result))
 
 
 def test_clock_quadrant_conflict_warns_and_prefers_clock_axes() -> None:
     result = normalize_magview_location(
         laterality="L",
-        clock_code="3",
-        location_code="IN",
+        location_code="3,IN",
     )
 
     assert result.position.clock_position.hour == 3

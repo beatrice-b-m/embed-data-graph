@@ -230,11 +230,11 @@ def normalize_magview_location(
     laterality: Any,
     location_code: Any = None,
     depth_code: Any = None,
-    clock_code: Any = None,
 ) -> MagViewLocationNormalization:
-    """Normalize MagView location, depth, and clock codes.
+    """Normalize MagView location and depth codes.
 
-    Clock position supplies the preferred medial/lateral and superior/inferior
+    EMBED writes the clock hour inside the location code (for example ``"3"``),
+    so the clock position is read from there. Clock position supplies the preferred medial/lateral and superior/inferior
     axes when present. Explicit depth is applied before location-derived depth,
     so it has precedence over defaults implied by codes such as subareolar or
     axillary tail.
@@ -243,10 +243,10 @@ def normalize_magview_location(
     ----------
     laterality : object
         Side accepted by Laterality.coerce. Non-unilateral values emit a warning.
-    location_code, depth_code, clock_code : object, optional
+    location_code, depth_code : object, optional
         Source codes, delimited strings or iterables; defaults None mean absent.
-        Location examples include OU and IN; depth accepts A/M/P; clock accepts
-        hours 1–12. Unknown/conflicting codes are retained in warnings/evidence.
+        Location examples include OU, IN and clock hours 1–12; depth accepts
+        A/M/P. Unknown/conflicting codes are retained in warnings/evidence.
 
     Returns
     -------
@@ -284,9 +284,7 @@ def normalize_magview_location(
     if explicit_depth is not DepthThird.UNKNOWN:
         quadrant = Quadrant(laterality=side, depth=explicit_depth)
 
-    clock_position = _parse_clock_codes(clock_code, evidence, warnings)
-    if clock_position is None:
-        clock_position = _parse_clock_from_location(location_code, evidence, warnings)
+    clock_position = _parse_clock_from_location(location_code, evidence, warnings)
 
     clock_quadrant: Optional[Quadrant] = None
     if clock_position is not None and side.is_unilateral:
@@ -399,62 +397,6 @@ def _parse_depth_codes(
             continue
         depth = candidate
     return depth
-
-
-def _parse_clock_codes(
-    value: Any,
-    evidence: list[MagViewSourceEvidence],
-    warnings: list[MagViewNormalizationWarning],
-) -> Optional[ClockFacePosition]:
-    clock: Optional[ClockFacePosition] = None
-    for raw_code in _iter_codes(value):
-        code = _normalize_code(raw_code)
-        if not _is_clock_code(code):
-            warnings.append(
-                MagViewNormalizationWarning(
-                    code="unknown_clock_code",
-                    message=f"Unknown MagView clock code: {raw_code!r}.",
-                    field="clock_code",
-                    raw_value=str(raw_code),
-                )
-            )
-            continue
-        try:
-            candidate = ClockFacePosition.coerce(code)
-        except ValueError:
-            warnings.append(
-                MagViewNormalizationWarning(
-                    code="unknown_clock_code",
-                    message=f"Unknown MagView clock code: {raw_code!r}.",
-                    field="clock_code",
-                    raw_value=str(raw_code),
-                )
-            )
-            continue
-
-        evidence.append(
-            MagViewSourceEvidence(
-                field="clock_code",
-                raw_value=str(raw_code),
-                normalized_kind="clock",
-                normalized_value=str(candidate.hour),
-            )
-        )
-        if clock is not None and clock != candidate:
-            warnings.append(
-                MagViewNormalizationWarning(
-                    code="conflicting_clock_code",
-                    message=(
-                        "Conflicting MagView clock codes; keeping the first "
-                        f"clock position {clock.hour!r}."
-                    ),
-                    field="clock_code",
-                    raw_value=str(raw_code),
-                )
-            )
-            continue
-        clock = candidate
-    return clock
 
 
 def _parse_clock_from_location(
