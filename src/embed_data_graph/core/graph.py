@@ -718,15 +718,6 @@ class DatasetGraph:
             self.update(holder, **{ref.field: None})
         return child
 
-    def claim_patient(self, exam: Exam, patient_ids: Iterable[str]) -> None:
-        """Add source patient claims to an exam and reconcile its owner.
-
-        A single distinct claim makes that patient the owner; conflicting claims
-        leave the exam unowned. An owner chosen with ``assign_patient`` persists.
-        """
-
-        self.set_patient_claims(exam, set(exam.asserted_patient_ids) | set(patient_ids))
-
     def set_patient_claims(self, exam: Exam, patient_ids: Iterable[str]) -> None:
         """Replace an exam's source patient claims and reconcile its owner.
 

@@ -21,6 +21,7 @@ the table is compiled at release.
 - kind: behavior | old: ROIs built from image rows took `source_path` from the `rois` binding even when `columns={"images": {"source_path": ...}}` remapped it (original-space images got anonymized ROI paths) | new: they use the image's binding | action: drop any `rois.source_path` override added to work around this | silent: yes
 - kind: removed | old: `normalize_magview_location(clock_code=...)` and its `unknown_clock_code` warning | new: none; the clock hour is read from `location_code`, as EMBED writes it | action: pass clock hours in `location_code` | silent: no
 - kind: behavior | old: `graph.attach(patient, exam)` set an explicit owner without a claim, `patient.add_exam` set the owner even on a contested exam, and `detach` left the claim behind | new: both add the patient's claim and reconcile (a contested exam stays unowned); `detach` removes the claim and reconciles; a key collision during `update`/`rekey` names the entity you changed | action: use `graph.assign_patient` to choose an owner explicitly | silent: yes
+- kind: removed | old: `graph.claim_patient(exam, ids)` | new: `graph.set_patient_claims(exam, {*exam.asserted_patient_ids, *ids})` | action: replace the call | silent: no
 
 ### Faster graph loading and tabular projection
 

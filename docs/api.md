@@ -71,6 +71,12 @@ child)`, `update(entity, **fields)`, `rekey(entity, **fields)`, `pop(entity)`,
 many-valued containment and refuses one that is part of the child's key.
 `children`, `parents`, `descendants` and `ancestors` expose the structure.
 
+Exam relationship methods: `set_patient_claims(exam, patient_ids)` replaces an
+exam's source patient claims and reconciles its owner; `assign_patient(exam,
+patient_id)` chooses an owner explicitly; `set_linked_accessions(exam,
+accessions, merge=False)` and `set_registry_assignments(exam, keys, merge=False)`
+replace, or with `merge=True` extend, an exam's links and registry references.
+
 `pop(entity)` moves the entity and everything it contains into a new graph and
 returns it (`entity.graph` is the new graph). Contained entities keep their Python
 identity. A contained entity that something staying behind also contains, such
