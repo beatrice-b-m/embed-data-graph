@@ -11,8 +11,9 @@ quickstart, then use the [user guide](user-guide.md) for runnable examples.
   table mappings, snapshot handling, and consumer acceptance checks.
 - [Loading measurements](../benchmarks/README.md) — synthetic benchmark methodology
   and measured results.
-- [Mammography breast coordinate system](mammography-breast-coordinate-system.md) —
-  vocabulary and coordinate conventions for downstream image consumers.
+- Breast coordinate systems, landmarks and localization are downstream processing.
+  The former coordinate-system notes moved to the separate `mammo-landmark-pipeline`
+  project.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for development checks and compatibility
 policy, and [CHANGELOG.md](../CHANGELOG.md) for release notes.

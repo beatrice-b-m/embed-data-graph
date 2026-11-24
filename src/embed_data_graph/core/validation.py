@@ -53,7 +53,7 @@ def validate(entity: Any, *, validators: Iterable[Validator] = (),
     aggregate : bool, optional
         Default True also checks everything the entity contains in its graph
         and its embedded values: observations, interpretation, history timing,
-        anatomy and landmarks. False checks only ``entity``. Each object is
+        and anatomy. False checks only ``entity``. Each object is
         checked once; linked exams are not traversed.
     warnings_invalid : bool, optional
         Default False preserves severity. True copies warning issues as errors
@@ -92,7 +92,7 @@ def validate(entity: Any, *, validators: Iterable[Validator] = (),
             graph = getattr(obj, "graph", None)
             if isinstance(obj, MutableEntity) and graph is not None:
                 pending.extend(graph.children(obj))
-            for collection in ("history_observations", "attribute_observations", "landmarks"):
+            for collection in ("history_observations", "attribute_observations"):
                 pending.extend(getattr(obj, collection, ()))
             for field in ("interpretation", "started", "stopped", "anatomical_position", "quadrant", "clock_position"):
                 nested = getattr(obj, field, None)

@@ -15,7 +15,6 @@ from embed_data_graph.core.primitives import (
     ViewModification,
     ViewPosition,
 )
-from embed_data_graph.imaging.landmarks import BreastGeometry, ImageLandmark
 
 if TYPE_CHECKING:
     from embed_data_graph.imaging.rois import RegionOfInterest
@@ -80,8 +79,6 @@ class MammogramImage(MutableEntity):
     coordinate_frame_id : Optional[str], optional
         Caller-defined coordinate frame label; None means unspecified. Default:
         None.
-    landmarks : Iterable[ImageLandmark], optional
-        Initial landmarks in this image's pixel frame. Default: ().
     metadata : Optional[Mapping[str, Any]], optional
         Consumer metadata, shallow-copied into a mutable dict. Nested values
         remain shared. Default: None.
@@ -114,9 +111,7 @@ class MammogramImage(MutableEntity):
     Raises
     ------
     ValueError
-        Blank image_id, incompatible ROI identity or invalid orientation arity.
-    TypeError
-        A supplied landmark has an unsupported type."""
+        Blank image_id, incompatible ROI identity or invalid orientation arity."""
 
     image_id: str
     """Explicit non-empty model image identifier, independent of source SOP identity."""
@@ -168,8 +163,6 @@ class MammogramImage(MutableEntity):
     """DICOM row/column orientation; None means absent. Default: None."""
     coordinate_frame_id: Optional[str]
     """Caller-defined coordinate frame label; None means unspecified. Default: None."""
-    landmarks: Tuple[ImageLandmark, ...]
-    """Named points in this image's pixel frame."""
     metadata: Dict[str, Any]
     """Consumer metadata, shallow-copied into a mutable dict. Nested values remain
     shared. Default: None.
@@ -213,7 +206,6 @@ class MammogramImage(MutableEntity):
         series_instance_uid: Optional[str] = None,
         patient_orientation: Optional[PatientOrientation] = None,
         coordinate_frame_id: Optional[str] = None,
-        landmarks: Iterable[ImageLandmark] = (),
         metadata: Optional[Mapping[str, Any]] = None,
         manufacturer: Optional[str] = None,
         series_description: Optional[str] = None,
@@ -241,7 +233,6 @@ class MammogramImage(MutableEntity):
         self.series_instance_uid = series_instance_uid
         self.patient_orientation = patient_orientation
         self.coordinate_frame_id = coordinate_frame_id
-        self.landmarks = tuple(landmarks)
         self.metadata = dict(metadata or {})
         self.manufacturer = manufacturer
         self.series_description = series_description
@@ -263,11 +254,6 @@ class MammogramImage(MutableEntity):
             return PatientOrientation.coerce(value)
         elif name == "source_paths":
             return _source_path_set(value)
-        elif name == "landmarks":
-            landmarks = tuple(value or ())
-            if any(not isinstance(item, ImageLandmark) for item in landmarks):
-                raise TypeError("landmarks must be ImageLandmark values")
-            return landmarks
         elif name == "metadata":
             return dict(value or {})
         elif name == "spot_magnification" and value is not None and not isinstance(value, bool):
@@ -315,12 +301,6 @@ class MammogramImage(MutableEntity):
 
         graph = self.graph
         return graph.children(self, "roi") if graph is not None else ()
-
-    def add_landmark(self, landmark: ImageLandmark) -> ImageLandmark:
-        """Append a landmark in this image's pixel frame and return it."""
-
-        self.landmarks = (*self.landmarks, landmark)
-        return landmark
 
     def add_roi(self, roi: "RegionOfInterest") -> "RegionOfInterest":
         """Attach an ROI with this image's ``image_id`` and return it.
@@ -435,39 +415,6 @@ class MammogramImage(MutableEntity):
             return self.view_position
         return _series_side_and_view(self.series_description)[1]
 
-    def breast_geometry(
-        self,
-        *,
-        nipple: Optional[ImageLandmark] = None,
-        posterior_nipple_line: Optional[Tuple[ImageLandmark, ImageLandmark]] = None,
-    ) -> BreastGeometry:
-        """Build breast-coordinate facts from explicitly supplied landmarks.
-
-        Parameters
-        ----------
-        nipple : ImageLandmark or None, optional
-            Nipple point in this image's pixel frame; None means unavailable.
-        posterior_nipple_line : tuple of two ImageLandmark or None, optional
-            Line endpoints in this pixel frame; None means unavailable. The endpoint
-            farthest from nipple supplies the posterior reference.
-
-        Returns
-        -------
-        BreastGeometry
-            Frozen geometry container holding the supplied landmarks. Does not
-            search self.landmarks or infer missing geometry.
-        """
-
-        return BreastGeometry(
-            image_id=self.image_id,
-            laterality=self.laterality,
-            view_position=self.view_position,
-            image_shape=self.image_shape,
-            coordinate_frame_id=self.coordinate_frame_id,
-            nipple=nipple,
-            posterior_nipple_line=posterior_nipple_line,
-        )
-
     def _to_dict_data(self) -> Dict[str, Any]:
         return {
             "image_id": self.image_id,
@@ -490,7 +437,6 @@ class MammogramImage(MutableEntity):
                 list(self.patient_orientation.as_tuple()) if self.patient_orientation is not None else None
             ),
             "coordinate_frame_id": self.coordinate_frame_id,
-            "landmarks": self.landmarks,
             "manufacturer": self.manufacturer,
             "series_description": self.series_description,
             "dicom_image_type": self.dicom_image_type,

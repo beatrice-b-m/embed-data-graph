@@ -233,7 +233,7 @@ CancerRegistryEntry, MammogramImage and RegionOfInterest. Interpretations and
 history observations and unkeyed registry entries are mutable values stored on
 their entity. BreastSide,
 ProcedureIdentity, PatientAttributeObservation, PathologyObservation,
-ImageLandmark, Box, anatomy values, enums, SourceRef and Issue are frozen values.
+Box, anatomy values, enums, SourceRef and Issue are frozen values.
 
 `exam.imaged_laterality` is the `Laterality` of the breasts an exam imaged:
 LEFT, RIGHT, BILATERAL or UNKNOWN, with `.expand()` giving the sides. No EMBED

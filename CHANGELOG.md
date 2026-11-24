@@ -8,6 +8,7 @@ Draft migration lines for 0.4.0. Each observable change appends one line here;
 the table is compiled at release.
 
 - kind: support | old: Python 3.9–3.13 | new: Python 3.12–3.13 (`requires-python = ">=3.12"`) | action: run on Python 3.12 or newer | silent: no
+- kind: removed | old: `embed_data_graph.imaging.landmarks` (`ImageLandmark`, `LandmarkType`, `BreastGeometry`), `core.anatomy.ContinuousAnatomicalPosition`, `MammogramImage(landmarks=...)`, `.landmarks`, `.add_landmark()`, `.breast_geometry()`, `to_dict()['landmarks']` | new: none (landmark identification and localization are downstream processing; see the separate mammo-landmark-pipeline project) | action: keep landmarks in `image.metadata` or a downstream package | silent: no
 
 ### Faster graph loading and tabular projection
 
