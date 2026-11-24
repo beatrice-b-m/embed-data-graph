@@ -160,7 +160,8 @@ the trimmed source code (alphabetic codes uppercased, exam types kept as
 supplied); `meaning` comes from the EMBED vocabulary tables in
 `sources.embed.vocabulary`, or is None for a code without a documented meaning.
 Codes compare and hash by code (by token set for comma-separated codes) and
-never equal plain strings. Constructors accept text for these fields and store a
+never equal plain strings; `code.matches("S", "M")` tests against source codes
+(case-insensitive, token sets for comma-separated text). Constructors accept text for these fields and store a
 `Code` without meaning.
 
 Patient-history codes are scoped by category: a hormone-history `code` is

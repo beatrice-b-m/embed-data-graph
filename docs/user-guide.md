@@ -159,7 +159,7 @@ finding = graph.finding("A-001", "1")
 assert exam is not None and finding is not None
 assert graph.patient("P-001") is not None
 assert finding.laterality is Laterality.LEFT
-assert finding.interpretation.assessment.code == "S"
+assert finding.interpretation.assessment.matches("S")
 assert finding.interpretation.assessment.meaning == "Suspicious"
 assert not finding.normalization_warnings
 assert finding.interpretation.recommendation.meaning == "Biopsy"
@@ -201,7 +201,7 @@ assert graph.exam("A-1").density.meaning == "Heterogeneously dense"
 ```
 
 A `Code` compares by its code, never by meaning, and never equals a plain
-string: compare `.code` or `.meaning`. Comma-separated codes list their parts in
+string: use `matches`, or compare `.code` or `.meaning`. Comma-separated codes list their parts in
 `tokens` and compare regardless of order. A code the dictionary does not explain
 keeps its `code` with `meaning` None, and `is_known` is False. The tables live in
 `embed_data_graph.sources.embed.vocabulary` and are generated from the EMBED

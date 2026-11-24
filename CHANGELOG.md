@@ -33,6 +33,7 @@ the table is compiled at release.
 - kind: behavior | old: `source=` on Patient, Exam and Finding accepted any object | new: a `SourceRef` or None, else TypeError (as on every other entity) | action: pass `SourceRef` values | silent: no
 - kind: behavior | old: `MammogramImage`/`RegionOfInterest` kept surrounding whitespace in `image_id`/`roi_key` | new: stripped, like patient, accession and finding keys | action: none unless keys relied on padding | silent: yes
 - kind: move | old: `embed_data_graph.clinical.pathology.UnkeyedRegistryEntry` / `.UnresolvedClinicalRecord` | new: `embed_data_graph.clinical.incomplete` (beside `UnkeyedFinding` and `InvalidAccessionRecord`); root exports unchanged | action: import from `embed_data_graph` | silent: no
+- kind: added | old: `code == "S"` (always False) or `code.code == "S"` | new: `Code.matches(*codes)` (case-insensitive; comma-separated text as token sets) | action: optional | silent: no
 
 ### Faster graph loading and tabular projection
 
