@@ -466,6 +466,20 @@ class DatasetGraph:
             if not scoped:
                 del self._scoped[patient_id]
 
+    def _patient_scoped(self, patient_id: Hashable) -> List[MutableEntity]:
+        """Entities a patient reaches by identity or claim, from the incremental indexes.
+
+        Registry entries, procedures and pathology that name the patient in
+        their own identity, then exams that claim the patient, each in
+        registration order. ``_index``/``_unindex`` keep both indexes current.
+        """
+
+        scoped = self._scoped.get(patient_id, {}).values()  # type: ignore[call-overload]
+        ordered: List[MutableEntity] = [entity for kind in ("registry", "procedure", "pathology")
+                                        for entity in scoped if entity.kind == kind]
+        ordered.extend(self._claimants.get(patient_id, {}).values())  # type: ignore[call-overload]
+        return ordered
+
     def _scoped_to(self, patient_id: str, kind: str) -> Tuple[Any, ...]:
         """Entities of ``kind`` that name ``patient_id`` in their own identity."""
 
@@ -599,15 +613,12 @@ class DatasetGraph:
             object.__setattr__(member, "_graph", None)
         return moving + clones
 
-    def _members(
-        self,
-        roots: Iterable[MutableEntity],
-        scope: Optional[Dict[Hashable, List[MutableEntity]]] = None,
-    ) -> Dict[int, MutableEntity]:
+    def _members(self, roots: Iterable[MutableEntity]) -> Dict[int, MutableEntity]:
         """Roots, their descendants and, for patients, patient-scoped entities.
 
         Returns a mapping of ``id()`` to entity in first-reached order, roots
-        first. ``scope`` is a precomputed ``_patient_scope`` index.
+        first. Patient scope comes from the incremental indexes, so this costs
+        the size of what it returns, not of the graph.
         """
 
         members: Dict[int, MutableEntity] = {}
@@ -615,27 +626,11 @@ class DatasetGraph:
             for item in (root, *self.descendants(root)):
                 members.setdefault(id(item), item)
         patients = [item for item in members.values() if item.kind == "patient"]
-        if patients:
-            index = self._patient_scope() if scope is None else scope
-            for patient in patients:
-                for entity in index.get(patient.key, ()):
-                    for item in (entity, *self.descendants(entity)):
-                        members.setdefault(id(item), item)
+        for patient in patients:
+            for entity in self._patient_scoped(patient.key):
+                for item in (entity, *self.descendants(entity)):
+                    members.setdefault(id(item), item)
         return members
-
-    def _patient_scope(self) -> Dict[Hashable, List[MutableEntity]]:
-        """Entities that name a patient in their own identity, by patient key."""
-
-        index: Dict[Hashable, List[MutableEntity]] = defaultdict(list)
-        for kind in ("registry", "procedure", "pathology"):
-            for entity in self._entities[kind].values():
-                patient_id = entity._scope_patient_id()
-                if patient_id is not None:
-                    index[patient_id].append(entity)
-        for exam in self.exams:
-            for patient_id in exam.asserted_patient_ids:
-                index[patient_id].append(exam)
-        return index
 
     def remove(self, entity: MutableEntity) -> None:
         """Drop one entity from the graph without touching what it contains.
@@ -1195,9 +1190,8 @@ class DatasetGraph:
             result = key(obj)
             for group in result if isinstance(result, (list, set, frozenset)) else (result,):
                 groups.setdefault(group, []).append(obj)
-        scope = self._patient_scope() if level == "patient" else None
         records = self._record_index()
-        return {group: self._copy(selected, scope, records) for group, selected in groups.items()}
+        return {group: self._copy(selected, records) for group, selected in groups.items()}
 
     def _record_index(self) -> Dict[Any, List[Tuple[int, Any]]]:
         """Unresolved-record addresses by each entity address they name."""
@@ -1217,10 +1211,9 @@ class DatasetGraph:
     def _copy(
         self,
         selected: List[MutableEntity],
-        scope: Optional[Dict[Hashable, List[MutableEntity]]] = None,
         records: Optional[Dict[Any, List[Tuple[int, Any]]]] = None,
     ) -> DatasetGraph:
-        members = self._members(selected, scope)
+        members = self._members(selected)
         context: Dict[int, MutableEntity] = {}
         for obj in selected:
             for item in self.ancestors(obj):
@@ -1333,8 +1326,7 @@ def _unique(items: Iterable[Any]) -> List[Any]:
 
 
 def _aliases(entity: MutableEntity, overrides: Dict[str, Any]) -> Tuple[Tuple[str, Hashable, bool], ...]:
-    aliases = getattr(entity, "_source_aliases", None)
-    return tuple(aliases(overrides)) if aliases is not None else ()
+    return tuple(entity._source_aliases(overrides))
 
 
 def _ensure_graph(entity: MutableEntity) -> DatasetGraph:

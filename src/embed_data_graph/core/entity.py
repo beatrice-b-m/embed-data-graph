@@ -86,6 +86,15 @@ class MutableEntity:
 
     # -- graph integration -------------------------------------------------
 
+    def _source_aliases(self, overrides: Mapping[str, Any]) -> Iterable[Tuple[str, Any, bool]]:
+        """Source-location aliases the graph indexes, as ``(index, alias, unique)``.
+
+        ``overrides`` holds pending field values to evaluate instead of current
+        ones. The default has none; images and ROIs override it.
+        """
+
+        return ()
+
     @classmethod
     def _indexed_fields(cls) -> FrozenSet[str]:
         """Fields whose change requires the graph to update its indexes."""
