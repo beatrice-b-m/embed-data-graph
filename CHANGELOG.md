@@ -27,6 +27,7 @@ the table is compiled at release.
 - kind: removed | old: `RegionOfInterest.resize()`, `.realign()`, `.intersection_area()`, `.iou()`, `.containment_ratio()`, `.center_distance()` | new: none (coordinate transforms and ROI comparison are downstream processing; flips/transposes: mammo-aligner `realign_box`) | action: scale/offset: multiply and add on `roi.coordinates` (half-open stops); matching: compute overlap in the consumer | silent: no
 - kind: rename | old: `RegionOfInterest.y_max` / `.x_max` (exclusive stops despite the name) | new: `RegionOfInterest.y_stop` / `.x_stop` (same values), plus `roi.box` (a `Box`) | action: rename; never treat the old values as inclusive maxima | silent: no
 - kind: rename | old: `RegionOfInterest.from_embed_coordinates(coords, **metadata)` (forwarded constructor keywords) | new: `**options` | action: none for keyword callers | silent: no
+- kind: added | old: none (each consumer converted half-open boxes back to inclusive pixels itself) | new: `embed_box(coordinates, height, width)`, the embed-roi-curation covering rule | action: replace local inclusive-box conversions | silent: no
 
 ### Faster graph loading and tabular projection
 

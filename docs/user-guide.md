@@ -588,7 +588,10 @@ assert graph.roi_at_source(path, 0) is roi
 
 ROI coordinates are stored as half-open `(y_min, x_min, y_stop, x_stop)`
 geometry. EMBED inclusive maxima are converted once; `source_coordinates`
-retains the original values. The collection position is zero-based and is part
+retains the original values. `embed_box(roi.coordinates, height, width)`
+converts back to the inclusive pixel box EMBED and embed-roi-curation use: it
+snaps floating-point noise, covers every touched pixel, clamps to the image,
+and returns `None` for non-finite or off-image boxes. The collection position is zero-based and is part
 of the source lookup address. Equal boxes in different positions are distinct
 ROIs. `ROI_frames` remains a tuple of supplied frame facts, and
 `ROI_depth_derived` records whether depth was source-supplied or derived; the

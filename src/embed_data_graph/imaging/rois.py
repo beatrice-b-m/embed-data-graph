@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, Mapping, Optional, Tuple, Type, TypeVar, Union, overload
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple, Type, TypeVar, Union, overload
 
 from embed_data_graph.core.entity import MutableEntity, Reference
 
@@ -401,6 +402,68 @@ class RegionOfInterest(MutableEntity):
             "metadata": dict(self.metadata),
         }
 
+
+
+def embed_box(coordinates: Union[CoordinateBox, Box], height: int, width: int) -> Optional[List[int]]:
+    """Convert a half-open box to EMBED's inclusive ``[y_min, x_min, y_max, x_max]`` pixels.
+
+    This is the one shared conversion for writing ROIs in EMBED's format; the
+    inverse of :meth:`RegionOfInterest.from_embed_coordinates`. It covers every
+    pixel the box touches:
+
+    1. Values within 1e-6 of an integer are snapped to it (round-trip noise).
+    2. Starts are floored; exclusive stops are ceiled and reduced by one.
+    3. A zero-extent axis (a point or an axis-aligned line) covers the pixel
+       containing it, as does an inverted axis (stop before start).
+    4. The result is clipped to the image.
+
+    Parameters
+    ----------
+    coordinates : Box or tuple of four numbers
+        Half-open ``(y_min, x_min, y_stop, x_stop)`` in the image's pixel frame.
+    height, width : int
+        Image size in pixels (``Rows``, ``Columns``).
+
+    Returns
+    -------
+    list of four int or None
+        Inclusive EMBED coordinates. None when a coordinate is not finite or
+        the box lies wholly outside the image; these are expected data
+        outcomes, not errors.
+
+    Raises
+    ------
+    TypeError
+        Coordinates that are not numbers.
+
+    Examples
+    --------
+    >>> embed_box((10, 20, 31, 51), 100, 100)
+    [10, 20, 30, 50]
+    >>> embed_box((10.2, 20.0, 30.5, 50.000_000_1), 100, 100)
+    [10, 20, 30, 49]
+    >>> embed_box((5, 5, 5, 5), 100, 100)
+    [5, 5, 5, 5]
+    >>> embed_box((200, 200, 300, 300), 100, 100) is None
+    True
+    """
+
+    values = coordinates.as_tuple() if isinstance(coordinates, Box) else tuple(coordinates)
+    if len(values) != 4:
+        raise TypeError("embed_box needs four coordinates")
+    if not all(math.isfinite(v) for v in values):
+        return None
+    y0, x0, y1, x1 = (round(v) if abs(v - round(v)) < 1e-6 else v for v in values)
+
+    def axis(lo: float, hi: float, size: int) -> Tuple[int, int]:
+        first = math.floor(lo)
+        last = first if hi <= lo else math.ceil(hi) - 1
+        return max(0, first), min(size - 1, last)
+
+    (top, bottom), (left, right) = axis(y0, y1, height), axis(x0, x1, width)
+    if top > bottom or left > right:
+        return None
+    return [int(top), int(left), int(bottom), int(right)]
 
 
 def _numeric_box(value: Union[CoordinateBox, Box, Any]) -> CoordinateBox:
