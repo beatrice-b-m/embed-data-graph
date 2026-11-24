@@ -4,9 +4,20 @@ Design for maintainer decision Q7 (§6 of [README.md](README.md)): the library
 handles both the anonymized identifier space and the original (PHI) identifier
 space in one graph representation. It is read-only design work against `main`
 at `0b2a84f`. Probes ran with `uv run --frozen python` on synthetic rows only.
-It must fit the core loading-model redesign (§5b), which a separate session is
-writing as `reviews/core-model-redesign.md`. That file did not exist when this
-was written, so §6 here states the assumptions this design makes about it.
+It must fit the core loading-model redesign (§5b),
+[core-model-redesign.md](core-model-redesign.md), whose §9 confirms the
+assumptions listed in §6.1 here.
+
+**Revision 2 (2026-11-24)** records maintainer answers:
+
+- **O2:** unrequested PHI columns are left out.
+- **O3/O4:** PHI column names follow a default pairing rule with declared
+  exceptions and easy per-load overrides. EMBED tables come in `anon`, `phi`
+  and `phi_anon` versions.
+- **Q10:** the Python floor is 3.12.
+
+The new material is §4.2 (naming, versions and the `AccessionNumber` trap),
+§4.5, ID-1 (audit), ID-12 and the new tests.
 
 ## 1. Summary and recommendation
 
@@ -30,13 +41,20 @@ catalog change the shape of the problem:
    identity is `(patient_id, performed_date, type, side)`, which makes it
    space-bound in two components (P7).
 2. **A column name does not always fix the space.** During anonymization
-   `acc_anon` is written into the DICOM `AccessionNumber` element. A table
-   built from anonymized DICOM headers therefore has an `AccessionNumber`
-   column that holds anonymized values. In the PHI metadata table the same
-   name holds the original accession. `PatientID`, `SOPInstanceUID`,
-   `StudyInstanceUID` and `SeriesInstanceUID` behave the same way. Only
-   suffixed or prefixed names such as `*_anon`, `orig_dicom_path` and
-   `original_dicom_path` are unambiguous.
+   `acc_anon` is written into the DICOM `AccessionNumber` element, and every
+   DICOM element in the image metadata comes from the anonymized files. An
+   `anon` metadata table therefore has DICOM-named columns that hold
+   anonymized values. In `phi` and `phi_anon` tables, PHI identifiers
+   generally use the DICOM tag names (`PatientID`, `AccessionNumber`), but
+   not always. Only suffixed or prefixed names such as `*_anon`,
+   `orig_dicom_path` and `original_dicom_path` are unambiguous.
+3. **PHI names follow a rule, with exceptions (maintainer).** Stripping
+   `_anon` usually gives the PHI name (`empi_anon`→`empi`,
+   `procdate_anon`→`procdate`, `age_at_study_anon`→`age_at_study`). There
+   are exceptions such as MagView `acc_anon`→`accession`. The anonymized
+   accession itself is `acc_anon` in some metadata versions and
+   `AccessionNumber_anon` in others. Names vary between table instances, so
+   overrides must be easy (§4.2).
 
 **Recommendation: option (a), named identity spaces on every entity, with
 one primary space per graph.** Space becomes a provenance dimension of the
@@ -57,8 +75,29 @@ one primary space per graph.** Space becomes a provenance dimension of the
 bindings already are primary-space bindings, so `columns=` identity overrides,
 `source_paths`, `source_path`, `source_image(uid)` and the constructors keep
 their meaning. The secondary space is new state that nothing reads unless
-asked. One behavior change is needed later, after the freeze lifts: an
-ambiguous DICOM identity column must have a declared space (ID-4).
+asked. One behavior change is needed later, after the freeze lifts. A
+DICOM-named identity column that is not bound through `columns=` takes its
+space from the table version and the pairing rule. When those cannot settle
+it, the column needs a declared space (ID-4).
+
+**Naming (§4.2).** Each space-bound column is classified in this order:
+
+1. per-load overrides;
+2. a reusable `SpaceNaming` instance;
+3. the declared exceptions table;
+4. the default rule: strip `_anon`.
+
+The same pairing tells the loader which columns to leave out when `orig` is
+not requested (O2). A table's version (`anon`, `phi`, `phi_anon`) is declared
+or detected from the paired columns. Detection never counts DICOM-named
+columns as evidence. The version settles most DICOM-named columns:
+
+- in `anon` tables they are anonymized;
+- in `phi` tables they are original;
+- in `phi_anon` tables they are original when their anonymized partner is
+  present.
+
+Any remaining case needs one override.
 
 **Safeguards, sized to the stated risk.**
 
@@ -206,14 +245,15 @@ maintainer wants to stop.
 
 ## 4. Recommended design
 
-Python 3.9 compatible: `typing.Literal`, `Mapping` and `Optional` only, and no
-`match` or `X | Y` in runtime annotations.
+Sketches target Python 3.12, the decided floor (Q10, CORE2-11). They use
+`X | None`, built-in generics and `typing.Literal`.
 
 ### 4.1 Spaces
 
 ```python
-# core/identity.py (new; root-exported: IdentitySpace, SpaceName, SpaceIds)
-SpaceName = str  # registered names; the built-ins are "anon" and "orig"
+# core/identity.py (new; root-exported: IdentitySpace, SpaceIds, SpaceNaming, TableVersion)
+type SpaceName = str  # registered names; the built-ins are "anon" and "orig"
+type TableVersion = Literal["anon", "phi", "phi_anon"]
 
 @dataclass(frozen=True)
 class IdentitySpace:
@@ -242,66 +282,270 @@ SPACES: Mapping[str, IdentitySpace]  # read-only {"anon": ANON, "orig": ORIG}
 ```
 
 The space set is closed at two in 0.4 (open question O1). A closed set lets
-`phi` drive safeguards without the caller labelling anything.
+`phi` drive safeguards without the caller labelling anything. The table
+versions map onto it: `anon` tables carry the `anon` space, `phi` tables the
+`orig` space, and `phi_anon` tables both.
 
 ### 4.2 Classifying space-bound columns
 
-The classification is declarative and lives beside the §5b column→level map
-(`sources/embed/identity_columns.py`). Each entry gives the column, the space,
-the level and the semantic role:
+The core redesign's column map (`ColumnRule`, core §5.2) gives every **known
+anonymized** column its level, `space="anon"` and its role (`patient_id`,
+`accession`, `path`, `exam_date`, `performed_date`, `age`, ...). It replaces
+revision 1's `IDENTITY_COLUMNS`. The column map does not list PHI names
+column by column. Instead, a PHI column is classified by **pairing** it with
+the anonymized column it mirrors, and it inherits that column's level and
+role. This is the maintainer's model, and it means one rule per anonymized
+column covers all three table versions.
+
+#### 4.2.1 The pairing rule and its exceptions
+
+The default rule applies to every column whose name ends in `_anon`,
+matched case-insensitively. The PHI partner is the name with the suffix
+removed and the rest of the name unchanged:
+
+- `empi_anon`→`empi`;
+- `studydate_anon`→`studydate`;
+- `procdate_anon`→`procdate`;
+- `age_at_study_anon`→`age_at_study`;
+- `DATE_OF_DIAGNOSIS_ANON`→`DATE_OF_DIAGNOSIS`;
+- `SeriesInstanceUID_anon`→`SeriesInstanceUID`;
+- `AccessionNumber_anon`→`AccessionNumber`.
+
+It covers ID, date and age columns alike: every `*_anon` column is
+space-bound, whatever its role.
+
+**Declared exceptions** cover anonymized names where stripping the suffix
+gives the wrong PHI name, or where the suffix rule does not apply at all
+(`anon_dicom_path`). Each exception is scoped to a **table family**:
+`magview`, the clinical tables, `images` (V1c metadata), and later
+`mr_images`. It lists **candidate** PHI names in order of preference.
 
 ```python
-SpaceBinding = Tuple[str, str, str]  # (space, level, role)
-
-IDENTITY_COLUMNS: Mapping[str, SpaceBinding] = {
-    "empi_anon":              ("anon", "patient", "patient_id"),
-    "acc_anon":               ("anon", "exam",    "accession"),
-    "anon_dicom_path":        ("anon", "image",   "path"),
-    "SeriesInstanceUID_anon": ("anon", "image",   "series_instance_uid"),
-    "orig_dicom_path":        ("orig", "image",   "path"),
-    "original_dicom_path":    ("orig", "image",   "path"),
-    "studydate_anon":         ("anon", "exam",    "exam_date"),
-    "study_date_anon":        ("anon", "exam",    "exam_date"),
-    "procdate_anon":          ("anon", "procedure", "performed_date"),
-    "pdate_anon":             ("anon", "pathology", "report_documented_date"),
-    "collection_date_anon":   ("anon", "patient", "measured_date"),
-    "DATE_OF_DIAGNOSIS_ANON": ("anon", "registry", "diagnosis_date"),
-    # original-space date and MRN column names come from the C0 audit (O3)
-}
-
-# Names whose space depends on the table (DICOM header elements).
-AMBIGUOUS_IDENTITY_COLUMNS: Mapping[str, Tuple[str, str]] = {
-    "PatientID":         ("patient", "patient_id"),
-    "AccessionNumber":   ("exam",    "accession"),
-    "SOPInstanceUID":    ("image",   "sop_instance_uid"),
-    "StudyInstanceUID":  ("image",   "study_instance_uid"),
-    "SeriesInstanceUID": ("image",   "series_instance_uid"),
+# sources/embed/space_naming.py (private data; read-only view exported)
+PHI_EXCEPTIONS: Mapping[str, Mapping[str, tuple[str, ...]]] = {
+    # family -> anonymized column -> PHI candidates, first match wins
+    "magview": {
+        "acc_anon": ("accession",),                       # maintainer
+    },
+    "images": {
+        "anon_dicom_path": ("orig_dicom_path", "original_dicom_path"),
+        "acc_anon": ("AccessionNumber",),                 # some metadata versions
+        "empi_anon": ("PatientID", "empi"),               # "generally DICOM tag names"
+    },
+    "mr_images": {
+        "anon_dicom_path": ("original_dicom_path", "orig_dicom_path"),
+        "acc_anon": ("AccessionNumber",),
+        "empi_anon": ("PatientID", "empi"),
+    },
 }
 ```
 
-Rules:
+These entries are the maintainer's stated cases plus curation's working
+names. The ID-1 audit confirms or extends them on the server before ID-12
+lands (§7, ID-1).
 
-1. A path's space is the column's space. The SOP UID, and when the cohort
-   layout matches, the patient, study and series UIDs parsed from the path
-   belong to that **same** space. P4 cannot recur: a path-parsed value never
-   fills another space.
-2. An ambiguous column has no space until the table declares one through
-   `header_space=`. Undeclared ambiguous columns are kept as raw, space-less
-   source values (so §0 holds), are **not** used as identity, and produce one
-   WARNING `undeclared_identity_space` per table listing the column names
-   only. This replaces today's silent guess.
-3. Dates follow the same classification. A typed date view (`exam.exam_date`)
-   reads the primary space. A secondary date is reached through
-   `exam.ids["orig"].exam_date`.
-4. Unclassified columns go into the §5b store with `space=None`. The library
-   does not try to detect PHI in them (§5.3).
+**Resolving a pair in one table:**
+
+1. Take the candidates: the override if there is one (§4.2.2), else the
+   family's exception, else the stripped name.
+2. **Exactly one candidate present:** it is the PHI partner, with
+   `space="orig"`, the anonymized column's level and role, and a slot note
+   recording which rule matched (`"pair: rule"`, `"pair: exception magview"`
+   or `"pair: override"`).
+3. **No candidate present:** the anonymized column is unpaired in this table.
+   That is normal for `anon` tables.
+4. **Several candidates present:** none is used as identity. They are stored
+   space-tagged `orig` if the `orig` space was requested and are otherwise
+   left out (O2). One WARNING `ambiguous_phi_pair` names the anonymized
+   column and the candidates, and asks for an override.
+
+**`phi` tables have no anonymized columns to pair from.** For them the loader
+uses the **reverse map**: every PHI name that some known anonymized column of
+that family pairs to under the active rules. `empi`, `procdate` and
+`accession` are therefore recognized in a MagView `phi` table, and
+`orig_dicom_path`, `PatientID` and `AccessionNumber` in a metadata `phi`
+table. The reverse map is computed from the column map, the exceptions and
+any overrides. It is not a second hand-written list.
+
+A stripped name can collide with a different, real space-free column: some
+`X_anon` whose stripped `X` is a column with another meaning. That needs an
+exception mapping `X_anon` to `()` (no PHI partner). ID-1 lists these
+collisions.
+
+#### 4.2.2 Overrides: per load and reusable
+
+The maintainer asked for easy "instance-level overrides", because names vary
+between the tables people actually load. There are two layers, and both are
+plain mappings.
+
+```python
+@dataclass(frozen=True)
+class SpaceNaming:
+    """PHI pairing rules for one family of table instances.
+
+    Reusable: build one per project or data snapshot and pass it to every
+    ``load_embed`` call. Immutable; ``with_pairs`` returns a new instance.
+
+    Attributes
+    ----------
+    pairs : Mapping[str, Mapping[str, str | None]]
+        ``{table: {anonymized column: PHI column, or None for "no PHI partner"}}``.
+        Beats the exceptions table and the default rule.
+    column_spaces : Mapping[str, Mapping[str, SpaceName | None]]
+        ``{table: {column: space}}`` for a column that pairs with nothing,
+        such as a DICOM-named UID with no anonymized partner. None marks the
+        column space-free.
+    versions : Mapping[str, TableVersion]
+        ``{table: version}`` declarations (§4.2.3).
+    """
+    pairs: Mapping[str, Mapping[str, str | None]] = MappingProxyType({})
+    column_spaces: Mapping[str, Mapping[str, SpaceName | None]] = MappingProxyType({})
+    versions: Mapping[str, TableVersion] = MappingProxyType({})
+
+    def with_pairs(self, table: str, **pairs: str | None) -> "SpaceNaming": ...
+    def with_spaces(self, table: str, **spaces: SpaceName | None) -> "SpaceNaming": ...
+    def with_version(self, table: str, version: TableVersion) -> "SpaceNaming": ...
+
+DEFAULT_NAMING = SpaceNaming()
+```
+
+On a single load, the same three mappings can be passed directly. They are
+merged over `naming=`, and the per-load value wins per key:
+
+```python
+load_embed(magview=mv, images=meta,
+           spaces=("anon", "orig"),
+           naming=PROJECT_NAMING,                       # optional, reusable
+           phi_pairs={"magview": {"acc_anon": "ACCESSION_NUM"}},
+           column_spaces={"images": {"StudyInstanceUID": "orig"}},
+           table_versions={"images": "phi_anon"})
+```
+
+`SourceTable` (core §10.3) gains the same three fields for one table:
+`version`, `phi_pairs` and `column_spaces`. Its `header_space=` remains as
+shorthand for "every DICOM-named identity column of this table not settled
+by pairing is in this space". Precedence, highest first:
+
+1. `columns=` qualified binding (`"orig.accession": "X"`), which names the
+   field's PHI column for this load;
+2. per-load `column_spaces` and `phi_pairs`;
+3. `naming=`;
+4. `header_space=` (DICOM-named columns only);
+5. the exceptions table;
+6. the default rule.
+
+Every override that names a column absent from the table raises
+`ValueError`, so a misspelled override is caught at load and never silently
+ignored. An override that duplicates the default rule is accepted.
+
+#### 4.2.3 Table versions: declared or detected
+
+The version a table is loaded as is reported once per table as INFO
+`table_version`, with `context={"table", "version", "how": "declared" |
+"detected", "evidence": [column names]}`.
+
+**Detection**, when nothing is declared, runs over **unambiguous** evidence
+only:
+
+- *anonymized evidence:* `*_anon` columns and `anon_dicom_path`;
+- *original evidence:* PHI partners found by pairing or the reverse map that
+  are **not** DICOM tag names, such as `orig_dicom_path`, `empi`, `procdate`
+  and `accession`.
+
+| Evidence | Detected version |
+|---|---|
+| Anonymized only | `anon` |
+| Original only | `phi` |
+| Both | `phi_anon` |
+| Neither (for example a table whose only identifiers are DICOM-named) | **undetermined**. DICOM-named identity columns are not used, and WARNING `undetermined_table_version` asks for `table_versions=` |
+
+A declared version that contradicts the evidence produces WARNING
+`table_version_mismatch` with both versions. For example, `anon` might be
+declared while `orig_dicom_path` is present. The declared version wins
+(explicit beats inferred, as an explicit SOP UID beats the path today), but
+the contradicting columns are still classified by their names. A column
+named `orig_dicom_path` is therefore never stored as anonymized.
+
+**What a version decides:**
+
+| Version | Spaces present | Effect when `orig` is not requested | Effect when `orig` is requested |
+|---|---|---|---|
+| `anon` | `anon` | Normal load | Normal load; `orig` simply absent |
+| `phi_anon` | both | Paired PHI columns are left out (O2), with INFO `phi_columns_not_loaded` (names only). Unclassified columns stay, with INFO `unclassified_columns_in_phi_table` listing their names, so the caller can add overrides. | Both spaces loaded; the row teaches the crosswalk |
+| `phi` | `orig` | **`ValueError`**: a PHI-only table cannot contribute anything without its identity space, and silently loading its unclassified columns would be the riskiest outcome | `orig` loaded; primary keys resolved through learned pairs (§4.5 step 3) |
+
+#### 4.2.4 DICOM tag names: the `AccessionNumber` trap
+
+`PatientID`, `AccessionNumber`, `SOPInstanceUID`, `StudyInstanceUID` and
+`SeriesInstanceUID` (`TableSpec.header_space_columns`, core §5.2) can name
+either space. Their space is settled by the first applicable rule:
+
+1. **An explicit override** (`column_spaces`, `header_space=`, or a
+   `columns=` binding) wins.
+2. **The pairing rule.** If the column is the PHI partner of an anonymized
+   column present in the same row set, it is `orig`. This covers the
+   maintainer's metadata cases: `AccessionNumber` beside
+   `AccessionNumber_anon` (rule), `AccessionNumber` beside `acc_anon`
+   (`images` exception), `PatientID` beside `empi_anon` (exception), and
+   `SeriesInstanceUID` beside `SeriesInstanceUID_anon` (rule).
+3. **The table version:**
+   - in an `anon` table it is `anon`, because the DICOM elements come from
+     the anonymized files;
+   - in a `phi` table it is `orig`;
+   - in a `phi_anon` table, a DICOM-named column with no anonymized partner
+     is **unsettled**. The maintainer's two statements point opposite ways:
+     PHI identifiers generally use tag names, but the DICOM elements are
+     anonymized.
+4. **Unsettled or undetermined:** the value is stored with `space=None` only
+   if `orig` was requested, and is left out otherwise. It is not used as
+   identity. One WARNING `undeclared_identity_space` per table names the
+   columns and the override to use.
+
+The SOP UID has no column in the anonymized metadata. In each space it comes
+from that space's path filename (rule 1 of §4.2.5). A `SOPInstanceUID`
+column settled to a space is checked against that space's path-derived UID
+with today's `source_sop_path_mismatch`. ID-1 measures how often each
+`SOPInstanceUID` column equals each path's filename, which tells us its
+space empirically.
+
+#### 4.2.5 Rules that hold whatever the naming
+
+1. **A path's space is the column's space.** The SOP UID, and when the
+   cohort layout matches, the patient, study and series UIDs parsed from the
+   path, belong to that **same** space. This is core §9's `embed_path(space)`
+   parser. P4 cannot recur, because a path-parsed value never fills another
+   space.
+2. **Dates and ages follow the classification.** A typed view
+   (`exam.exam_date`, `exam.patient_age`) reads the primary space. A
+   secondary value is reached through `exam.ids["orig"].dates["exam_date"]`,
+   or through `source_values` filtered by space.
+3. **Unclassified columns** go into the store with `space=None`. The library
+   does not try to detect PHI in them (§5.3). In `phi`/`phi_anon` tables
+   their names are listed once (§4.2.3).
+4. **`columns=` keeps its meaning.** A plain identity binding names the
+   primary space's column. With `primary_space="orig"` and no explicit
+   binding, the loader reads the PHI partner of the default anonymized
+   binding. So a `phi_anon` MagView loads in original space without a
+   column map. Curation's explicit `ORIGINAL_IDENTITY_COLUMNS` remains
+   valid.
+
+#### 4.2.6 Worked examples
+
+| Table (version) | Columns (identity subset) | Classification |
+|---|---|---|
+| MagView `phi_anon` | `empi_anon`, `empi`, `acc_anon`, `accession`, `studydate_anon`, `studydate`, `age_at_study_anon`, `age_at_study` | Rule pairs `empi`, `studydate`, `age_at_study`; the exception pairs `accession`. Detected `phi_anon`. |
+| MagView `phi` | `empi`, `accession`, `procdate` | Reverse map → all `orig`. Detected `phi`; needs `"orig"` in `spaces`. |
+| Metadata `phi_anon`, version A | `anon_dicom_path`, `orig_dicom_path`, `empi_anon`, `PatientID`, `acc_anon`, `AccessionNumber`, `SeriesInstanceUID_anon`, `SeriesInstanceUID`, `StudyInstanceUID` | Paths by exception; `PatientID` and `AccessionNumber` by exception (§4.2.4 rule 2); `SeriesInstanceUID` by rule; `StudyInstanceUID` unsettled (WARNING; one `column_spaces` entry fixes it) |
+| Metadata `phi_anon`, version B | as A but `AccessionNumber_anon` instead of `acc_anon` | `AccessionNumber` paired by rule. The accession role reaches `AccessionNumber_anon` because the column map lists both anonymized names with role `accession` |
+| Metadata `anon` (V1c today) | `anon_dicom_path`, `empi_anon`, `acc_anon`, DICOM columns | All `anon`; DICOM-named columns `anon` by version |
+| Curation header dump | `PatientID`, `AccessionNumber`, `SOPInstanceUID` only | Undetermined → WARNING. `table_versions={"headers": "anon"}` says they came from anonymized files |
 
 ### 4.3 Per-entity space views
 
 ```python
 @dataclass(frozen=True)
 class SpaceIds:
-    """Identifiers and space-bound dates of one entity in one space.
+    """Identifiers and space-bound dates and ages of one entity in one space.
 
     Read-only view over the entity's source-value store entries whose
     provenance names this space. Fields the entity's level does not have are
@@ -310,16 +554,17 @@ class SpaceIds:
     an issue (§4.6).
     """
     space: str
-    patient_id: Optional[str] = None
-    accession: Optional[str] = None
-    sop_instance_uid: Optional[str] = None
-    paths: FrozenSet[str] = frozenset()
-    study_instance_uid: Optional[str] = None
-    series_instance_uid: Optional[str] = None
+    patient_id: str | None = None
+    accession: str | None = None
+    sop_instance_uid: str | None = None
+    paths: frozenset[str] = frozenset()
+    study_instance_uid: str | None = None
+    series_instance_uid: str | None = None
     dates: Mapping[str, str] = MappingProxyType({})  # role -> ISO day as reported
+    ages: Mapping[str, int | None] = MappingProxyType({})  # role -> age; anon ages may be top-coded
 
     @property
-    def path(self) -> Optional[str]:
+    def path(self) -> str | None:
         """The single path when exactly one is held, else the lexicographically
         first. Deterministic within a space; never mixes spaces."""
 ```
@@ -335,7 +580,7 @@ def ids(self) -> Mapping[str, SpaceIds]:
     through ``graph.set_space_ids``; the mapping itself is immutable.
     """
 
-def key_in(self, space: Optional[str] = None) -> Optional[Hashable]:
+def key_in(self, space: str | None = None) -> Hashable | None:
     """This entity's registry key expressed in ``space`` (None: primary).
 
     Finding and ROI keys derive from the parent's view:
@@ -348,7 +593,7 @@ def key_in(self, space: Optional[str] = None) -> Optional[Hashable]:
 
 Image-specific members:
 
-- `image.path(space=None) -> Optional[str]` returns the path in one space.
+- `image.path(space=None) -> str | None` returns the path in one space.
 - `image.source_path` remains `min(source_paths)`, where `source_paths` is the
   primary space's path set. **That is today's behavior for every load path
   that does not hand-mix aliases**, so it is unchanged under the freeze. The
@@ -362,7 +607,7 @@ Image-specific members:
 
 ```python
 class DatasetGraph:
-    def __init__(self, source_scope: Optional[str] = None, *,
+    def __init__(self, source_scope: str | None = None, *,
                  primary_space: str = "anon") -> None: ...
 
     primary_space: str
@@ -370,7 +615,7 @@ class DatasetGraph:
     Fixed for the graph's lifetime; change it with ``with_primary_space``."""
 
     @property
-    def spaces(self) -> FrozenSet[str]:
+    def spaces(self) -> frozenset[str]:
         """Spaces any entity holds values in, including the primary."""
 
     @property
@@ -378,15 +623,15 @@ class DatasetGraph:
         """True when any loaded space is marked ``phi``. Survives pickling,
         partition and select."""
 
-    # Every existing lookup gains keyword-only ``space: Optional[str] = None``.
-    def patient(self, patient_id: str, *, space: Optional[str] = None) -> Optional[Patient]: ...
-    def exam(self, accession: str, *, space: Optional[str] = None) -> Optional[Exam]: ...
-    def finding(self, accession: str, finding_number: Any, *, space: Optional[str] = None) -> Optional[Finding]: ...
-    def procedure(self, identity: ProcedureIdentity, *, space: Optional[str] = None) -> Optional[Procedure]: ...
-    def image(self, image_id: str, *, space: Optional[str] = None) -> Optional[MammogramImage]: ...
-    def source_image(self, sop_uid: str, *, space: Optional[str] = None) -> Optional[MammogramImage]: ...
-    def image_at_path(self, path: str, *, space: Optional[str] = None) -> Optional[MammogramImage]: ...
-    def roi(self, image_id: str, roi_key: Any, *, space: Optional[str] = None) -> Optional[RegionOfInterest]: ...
+    # Every existing lookup gains keyword-only ``space: str | None = None``.
+    def patient(self, patient_id: str, *, space: str | None = None) -> Patient | None: ...
+    def exam(self, accession: str, *, space: str | None = None) -> Exam | None: ...
+    def finding(self, accession: str, finding_number: Any, *, space: str | None = None) -> Finding | None: ...
+    def procedure(self, identity: ProcedureIdentity, *, space: str | None = None) -> Procedure | None: ...
+    def image(self, image_id: str, *, space: str | None = None) -> MammogramImage | None: ...
+    def source_image(self, sop_uid: str, *, space: str | None = None) -> MammogramImage | None: ...
+    def image_at_path(self, path: str, *, space: str | None = None) -> MammogramImage | None: ...
+    def roi(self, image_id: str, roi_key: Any, *, space: str | None = None) -> RegionOfInterest | None: ...
 
     def set_space_ids(self, entity: _EntityT, space: str, **ids: Any) -> _EntityT:
         """Set or clear (None) identifiers of ``entity`` in a non-primary space.
@@ -442,53 +687,74 @@ def require_no_phi(self) -> None:
 
 ### 4.5 Loading
 
-`load_embed` gains two keyword-only parameters. Their defaults reproduce
-today's behavior.
+`load_embed` gains keyword-only parameters. Their defaults reproduce today's
+behavior. `SourceTable` (core §10.3) carries the per-table forms.
 
 ```python
 def load_embed(..., *,
-               spaces: Optional[Iterable[str]] = None,
-               header_space: Optional[Mapping[str, str]] = None,
+               spaces: Iterable[SpaceName] | None = None,
+               naming: SpaceNaming | None = None,
+               phi_pairs: Mapping[str, Mapping[str, str | None]] | None = None,
+               column_spaces: Mapping[str, Mapping[str, SpaceName | None]] | None = None,
+               table_versions: Mapping[str, TableVersion] | None = None,
+               header_space: Mapping[str, SpaceName] | None = None,
                ...) -> LoadReport:
     """...
     spaces : iterable of str or None, optional
         Identity spaces to read from these tables. None reads the graph's
         primary space only, which matches 0.3 behavior. Columns classified
-        to a space that is not requested are kept as raw source values with
-        their space tag, but are not used as identity and are not indexed.
-        Requesting a ``phi`` space adds one INFO ``phi_space_loaded`` issue.
+        to a space that is not requested are not stored (O2, decided); one
+        INFO ``phi_columns_not_loaded`` names them. A ``phi`` table requires
+        "orig" here (ValueError otherwise). Requesting a ``phi`` space adds
+        one INFO ``phi_space_loaded`` issue.
+    naming : SpaceNaming or None, optional
+        Reusable pairing overrides, versions and column spaces (§4.2.2).
+        None uses ``DEFAULT_NAMING``: the exceptions table and the strip-
+        ``_anon`` rule.
+    phi_pairs : mapping, optional
+        ``{table: {anonymized column: PHI column or None}}`` for this load;
+        merged over ``naming.pairs``. A named column missing from the table
+        raises ValueError.
+    column_spaces : mapping, optional
+        ``{table: {column: space or None}}`` for columns that pair with
+        nothing; merged over ``naming.column_spaces``.
+    table_versions : mapping, optional
+        ``{table: "anon" | "phi" | "phi_anon"}``. Undeclared tables are
+        detected from unambiguous columns (§4.2.3); INFO ``table_version``
+        reports the outcome either way.
     header_space : mapping of table name to space, optional
-        The space of the ambiguous DICOM identity columns (``PatientID``,
-        ``AccessionNumber``, ``SOPInstanceUID``, ``StudyInstanceUID``,
-        ``SeriesInstanceUID``) in each table. Without it those columns are
-        not identity (WARNING ``undeclared_identity_space``).
+        Shorthand for the space of every DICOM-named identity column
+        (``PatientID``, ``AccessionNumber``, ``SOPInstanceUID``,
+        ``StudyInstanceUID``, ``SeriesInstanceUID``) the pairing rule does not
+        settle (§4.2.4).
     ...
     A new graph takes ``primary_space`` from ``into`` when given, else the
     first name in ``spaces``, else "anon".
     """
 ```
 
-**Where unrequested PHI columns go (open question O2).** Under §5b they would
-be preserved as raw values. Tagged `space="orig"`, they would stay out of
-projection and `to_dict`, but they would still sit inside the pickle of a
-graph the caller believes is anonymized. The proposed default is
-therefore **not to store values from unrequested PHI-space columns**. Instead,
-one INFO `phi_columns_not_loaded` issue names the columns, with no values.
-This is the only place the design does not preserve a source column. It
-matches the §0 principle because the caller declined that space, and
-`spaces=("anon", "orig")` loads them in full.
+**Unrequested PHI columns are not stored (O2, decided).** Under §5b they
+would be preserved as raw values. Tagged `space="orig"`, they would stay out
+of projection and `to_dict`, but they would still sit inside the pickle of a
+graph the caller believes is anonymized. So the loader does not store values
+from PHI columns, whether they are found by name, pairing, the reverse map or
+an override, unless `orig` is requested. One INFO `phi_columns_not_loaded`
+issue names the columns, with no values. This is the only exception to the
+core design's G1, as core §9 records. `spaces=("anon", "orig")` loads them in
+full.
 
 **`columns=` stays.** An identity binding in `columns=` means "this column
 supplies the field in the primary space". Curation's
 `ORIGINAL_IDENTITY_COLUMNS` with `DatasetGraph(primary_space="orig")` is
-therefore correct as written. Secondary-space bindings default from
-`IDENTITY_COLUMNS` and can be overridden through
+therefore correct as written. Secondary-space columns come from pairing
+(§4.2), and one can be pinned through a qualified binding:
 `columns={"images": {"orig.source_path": "orig_dicom_path"}}`. Space-qualified
-semantic names are the only new syntax.
+semantic names are the only new syntax in `columns=`.
 
 **Space resolution per row**, run before today's grain adapters:
 
-1. Read every requested space's identity columns for the row.
+1. Classify the table's columns (§4.2) once per table, then read every
+   requested space's identity columns for each row.
 2. **Both spaces present:** key in the primary space and attach the secondary
    view. The row also teaches the crosswalk pair for each level it carries
    (patient, exam, image).
@@ -502,8 +768,12 @@ semantic names are the only new syntax.
    Nothing is keyed in a secondary space.
 5. **Procedures and pathology:** the patient resolves through the crosswalk,
    but the date does not, because the library never applies or infers the
-   date shift. An original-only procedure row therefore resolves only when
-   it also carries the primary-space date (O4). Otherwise it is case 4.
+   date shift. A `phi_anon` table carries both dates (maintainer, O4), so its
+   procedures key in the primary space and carry the secondary identity. An
+   original-only row from a `phi` table resolves only when the procedure is
+   already in the graph with that secondary identity (learned from a
+   `phi_anon` load). Otherwise it is case 4. With `primary_space="orig"`,
+   the same holds in mirror image for `anon` tables.
 
 Today's reconcile semantics apply to every space (§4.6).
 
@@ -523,7 +793,7 @@ tag each value with its space. The redaction rule in §5.1 then applies.
 ### 4.7 Projection, serialization and pickle
 
 - **Tables.** Every `records`/`table`/`tables` call takes keyword-only
-  `spaces: Optional[Iterable[str]] = None`. None means the primary space
+  `spaces: Iterable[str] | None = None`. None means the primary space
   only, with today's column names (`patient_id`, `accession_number`,
   `image_id`, `source_sop_instance_uid`, `series_instance_uid`, ...). Each
   extra space appends prefixed columns (`orig_patient_id`,
@@ -568,7 +838,12 @@ whose primary space is PHI. Both are informational. A PHI graph is valid.
 |---|---|---|
 | Default projection is primary-only | `spaces=None` on tables, `to_dict`, `identity_table` requires names | An anonymized-primary graph that also holds original IDs leaking them into a CSV or JSON export |
 | PHI columns not requested are not stored | §4.5, with one INFO issue listing names only | A default load of the PHI table quietly carrying PHI in an "anonymized" graph's pickle |
-| Ambiguous DICOM names need a declared space | `header_space=`, WARNING otherwise | Anonymized header tables mislabelled as original, or the reverse (the `AccessionNumber` trap) |
+| DICOM tag names are settled by pairing, then version, then an override | §4.2.4; WARNING `undeclared_identity_space` otherwise | Anonymized header tables mislabelled as original, or the reverse (the `AccessionNumber` trap) |
+| Pairing doubles as the PHI-column finder | §4.2.1 pairs and the reverse map decide which columns to leave out (O2) | PHI columns with non-DICOM names (`empi`, `accession`, `procdate`) slipping into an anonymized load of a `phi_anon` table |
+| Table versions are reported, and a mismatch warns | INFO `table_version`, WARNING `table_version_mismatch` | Loading a `phi_anon` file believing it is `anon` without any signal |
+| A `phi` table needs `"orig"` requested | `ValueError` | Loading a PHI-only table into an anonymized graph, where only its unclassified columns would survive |
+| Unclassified columns in PHI tables are named | INFO `unclassified_columns_in_phi_table` (names only) | PHI under an unexpected name going unnoticed; the fix is one `phi_pairs` or `column_spaces` entry |
+| Misspelled overrides raise | `ValueError` for an override naming an absent column | A typo silently disabling a pairing |
 | Path-derived facts stay in the path's space | §4.2 rule 1 | Mixed-space images (P4) |
 | `contains_phi` flag, `repr`, one INFO `phi_space_loaded` issue | Graph state, survives copies | Not knowing a graph holds PHI |
 | `without_space`, `anonymized()` | One call, returns a copy | Hand-written column dropping that misses issue contexts or `SourceRef` keys |
@@ -582,7 +857,12 @@ whose primary space is PHI. Both are informational. A PHI graph is valid.
   that, and `contains_phi`, `repr` and the INFO issue say so.
 - Unclassified columns, free text (`comment`, `desc`, `SeriesDescription`,
   `StudyDescription`, report text) and DICOM-header columns not in the
-  registry. The library does not scan content.
+  registry. The library does not scan content. In `phi`/`phi_anon` tables
+  the unclassified column names are listed in an INFO issue, and that is the
+  extent of it.
+- A PHI column whose name neither pairs nor matches the reverse map, in a
+  table whose version was mis-declared as `anon`. The version mismatch
+  warning fires only when some other column is unambiguous evidence.
 - Pickles of a graph that holds an `orig` space.
 
 ### 5.3 What is deliberately not done
@@ -611,13 +891,28 @@ users.
 
 ### 6.1 Assumptions about §5b
 
+[core-model-redesign.md](core-model-redesign.md) §9 confirms all six
+assumptions below and agrees with point (ii) (O2, now decided). Revision 2
+changes three things on the core side:
+
+- **`ColumnRule` lists anonymized columns only, for identity.** PHI partners
+  are classified by pairing (§4.2.1). They are not separate rules, which
+  keeps the map from doubling.
+- **`SourceTable` gains three fields:** `version: TableVersion | None`,
+  `phi_pairs` and `column_spaces`. `header_space` stays, as shorthand.
+- **Classification needs the table's whole column set.** It runs once per
+  table, before identity resolution and level routing (core §9 "Ordering").
+  Detection and pairing need to see every column of the table.
+
+The original assumptions:
+
 1. Each entity has one source-value store. Entries carry provenance
    `(table, release, column, space)`. This design needs only the `space`
    field to exist and to be settable by the column classifier.
 2. The per-table column→level map (§5b item 2) is the same mechanism as
-   `IDENTITY_COLUMNS`. Identity classification should be **one map with a
-   `space` field**, not a second registry. If the core session lands a
-   different map shape, `IDENTITY_COLUMNS` folds into it.
+   revision 1's `IDENTITY_COLUMNS`. Identity classification is **one map
+   with a `space` field** (`ColumnRule.space` and `role`), plus the pairing
+   rules of §4.2.
 3. Typed attributes are parsed views (§5b item 1). `SpaceIds` is a parsed view
    over space-tagged entries, and typed date views read the primary space.
    The parser registry (§5b item 3) parses every space's dates with D2.
@@ -625,15 +920,15 @@ users.
    `orig_dicom_path` column in an anonymized-primary table appears only with
    `spaces=` including `"orig"`.
 5. Reconcile across rows (§5b item 2) is per `(column, space)`.
-6. The `header_space=` declaration is a per-table load option, like any
-   table-level option the core redesign adds (release or version).
+6. `header_space=`, `version`, `phi_pairs` and `column_spaces` are per-table
+   load options, like `release` (`SourceTable`, core §10.3).
 
 **Coordination points for the review lead:**
 
 - (i) The store's provenance must include `space`, and the column map must
   carry it.
-- (ii) The unrequested-PHI-column exception to "preserve every column" (O2)
-  needs the core session's agreement.
+- (ii) The unrequested-PHI-column exception to "preserve every column" (O2):
+  agreed in core §9 and decided by the maintainer.
 - (iii) The alignment parsed at load (Q-A3) is space-free, because it is
   computed from orientation and FOV columns, which are not identifiers.
 - (iv) MR and ultrasound (Q9) have the same identity roles. The path roles
@@ -643,7 +938,7 @@ users.
 
 | Curation today | After |
 |---|---|
-| `IdentitySpace` and `ORIGINAL_IDENTITY_COLUMNS` (`columns=` remap) | Keep working unchanged under the freeze. After the freeze: `load_embed(images=phi_table, into=DatasetGraph(primary_space="orig"), spaces=("orig", "anon"), header_space={"images": "orig"})`. |
+| `IdentitySpace` and `ORIGINAL_IDENTITY_COLUMNS` (`columns=` remap) | Keep working unchanged under the freeze. After the freeze: `load_embed(images=phi_anon_table, into=DatasetGraph(primary_space="orig"), spaces=("orig", "anon"))`. The `phi_anon` version is detected from `orig_dicom_path` and `anon_dicom_path`. `PatientID` and `AccessionNumber` pair with `empi_anon` and `acc_anon` through the `images` exceptions, and the original SOP UID comes from the `orig_dicom_path` filename. No column map is needed. Curation keeps one project `SpaceNaming` for its table instances (for example MR's `original_dicom_path`). |
 | `identity_table(rows, EXPORT_IDENTITIES[...])` | `graph.identity_table("image", spaces=("orig",))` or `("anon",)`, or the I-9 writer `embed_image_rows(images, identity="anon")`, which reads `image.ids[space]`. |
 | `anon_paths = dict(zip(SOPInstanceUID, anon_dicom_path))` for dcmview | `image.path(space="anon")` |
 | MR review mapping anonymized paths back to slices | `graph.image_at_path(p, space="anon")` |
@@ -663,16 +958,17 @@ days.
 
 | ID | Phase | ◆ | Effort | Item |
 |---|---|---|---|---|
-| ID-1 | P1 (with C0) | | S | Extend `reviews/audit/embed_coverage_audit.py`. List the PHI tables' **column names** (no values). For each level, count rows with both spaces present, and count violations of 1:1 pairing between spaces (counts only). Report which original date columns exist. This answers O3 and O4. |
-| ID-2 | S | | S | Synthetic both-space fixtures (fake values in the PHI shape) and the §7.2 golden tests, marked `xfail` until ID-4/5. Add the curation-surface smoke test from interop §7.3 if it is not already there. |
-| ID-3 | 2 (with §5b store) | | M | `core/identity.py` (`IdentitySpace`, `SPACES`, `SpaceIds`). Add the `space` provenance field to the source-value store, with `IDENTITY_COLUMNS` folded into the §5b column map. Internal only. |
-| ID-4 | 2 | ◆ | M | Loader space resolution (§4.5 steps 1–4) and `spaces=`/`header_space=`. Path-derived facts stay in the path's space (fixes P4, the mixed-space series). Undeclared ambiguous columns emit `undeclared_identity_space`; there is no behavior change while they are unbound by default. Unrequested PHI columns are not stored (O2). New issue codes go in the LOAD-6 registry. |
+| ID-1 | P1 (with C0) | | M | Extend `reviews/audit/embed_coverage_audit.py` to validate the pairing rule, the exceptions and the version detection on the server (§7.3). Aggregate output only. It must land before the maintainer runs the audit, together with CORE2-0. |
+| ID-2 | S | | S | Synthetic both-space fixtures (fake values in the PHI shape) and the §7.2 golden tests, marked `xfail` until ID-4/5/12. Add the curation-surface smoke test from interop §7.3 if it is not already there. |
+| ID-3 | 2 (with §5b store) | | M | `core/identity.py` (`IdentitySpace`, `SPACES`, `SpaceIds`). Add the `space` provenance field to the source-value store, and `space`/`role` on `ColumnRule` for anonymized identity, date and age columns. Internal only. |
+| ID-4 | 2 | ◆ | M | Loader space resolution (§4.5 steps 1–4) and `spaces=`. Path-derived facts stay in the path's space (fixes P4, the mixed-space series). Unrequested PHI columns are not stored (O2, decided). A `phi` table without `"orig"` raises. New issue codes go in the LOAD-6 registry. Depends on ID-12. |
 | ID-5 | 2 | | M–L | Per-space alias indexes. `space=` on every lookup. `entity.ids`, `key_in`, `image.path(space=)` and `set_space_ids`. `DatasetGraph(primary_space=)`, `spaces` and `contains_phi`. Additive. |
 | ID-6 | 2 | ◆ | M | Procedure, pathology and registry space identity (§4.5 step 5), including `missing_primary_identity` unresolved records. |
 | ID-7 | 2 (after TAB-6) | ◆ | M | `spaces=` on `records`/`table`/`tables`/`to_dict`, `identity_table`, `SourceRef.space`, and issue-context redaction. The issue redaction is a ◆ silent change for anyone already passing PHI `source_keys`. |
 | ID-8 | 2 | | M | `with_primary_space`, `without_space`, `anonymized`, `require_no_phi`, `repr`, and the `phi_space_loaded` INFO issue. `partition`/`select`/pickle and deepcopy keep spaces (the latter with UX-8b). |
 | ID-9 | 2 | | S | `validate`: `space_incomplete` and `phi_primary` (INFO). |
 | ID-10 | 2 | | S | Docs: an identity-spaces section in `docs/contract.md`, an `api.md` entry, a user-guide recipe ("load the PHI table, export anonymized"), and a runnable example in `examples/` with synthetic values. Docstrings are NumPy style, per AGENTS.md. |
+| ID-12 | 2 (with ID-3, before ID-4) | ◆ | M | Space naming (§4.2): the strip-`_anon` rule, `PHI_EXCEPTIONS` by table family (seeded from ID-1 output), the reverse map, `SpaceNaming`, the `phi_pairs`/`column_spaces`/`table_versions`/`header_space` load options and their `SourceTable` fields, version detection, and the settling of DICOM tag names. Issues: `table_version`, `table_version_mismatch`, `undetermined_table_version`, `ambiguous_phi_pair`, `undeclared_identity_space`, `unclassified_columns_in_phi_table`. Read-only `PHI_EXCEPTIONS` view exported beside `COLUMN_MAP`. |
 | ID-11 | 3 (after the curation freeze lifts) | ◆ | S | Curation migration: replace `ORIGINAL_IDENTITY_COLUMNS` with `primary_space="orig"` plus `spaces=`, and drop `identity_table`/`anon_paths`. Consider whether an identity binding in `columns=` that conflicts with a space-classified column (for example `patient_id: "acc_anon"`) should raise. |
 
 The I-7 fix stays Phase 0 step 15. I-9's writer takes
@@ -683,12 +979,13 @@ The I-7 fix stays Phase 0 step 15. I-9's writer takes
 | Kind | Old | New | Action | Item |
 |---|---|---|---|---|
 | behavior | An image row's path-parsed study and series UIDs fill those fields whatever the bindings' space | Path-parsed facts fill only the path's space | Bind the space's series column explicitly if it was relied on | ID-4 |
-| behavior | `PatientID`/`AccessionNumber`/`SOPInstanceUID`/... used as identity whenever bound | Still used when bound through `columns=` (primary). When unbound, they need `header_space=` to be read as identity in any space. | Pass `header_space={"images": "orig"}` | ID-4 |
+| behavior | `PatientID`/`AccessionNumber`/`SOPInstanceUID`/... used as identity whenever bound | Still used when bound through `columns=` (primary). When unbound, their space comes from pairing, then the table version; otherwise they are not identity (WARNING `undeclared_identity_space`). | Declare `table_versions=` or `column_spaces=`, or use `header_space=` | ID-12 |
+| behavior | A `phi`-only table loaded with an `orig` remap (0.3) | Unchanged when bound through `columns=`. Without bindings, the table needs `spaces` including `"orig"` (ValueError otherwise). | Pass `spaces=("orig",)` and `primary_space="orig"`, or `spaces=("anon", "orig")` | ID-12 |
 | behavior | Unbound PHI columns (`orig_dicom_path`, ...) silently ignored (0.3), or preserved raw (§5b) | Not stored unless `spaces` includes `"orig"`; INFO `phi_columns_not_loaded` | Pass `spaces=("anon", "orig")` | ID-4 |
-| identity | An original-only procedure or pathology row creates a procedure keyed in original space next to the anonymized one (P7) | Resolved to the primary procedure when its primary date is present; otherwise an unresolved `missing_primary_identity` | Load tables carrying both spaces, or use `primary_space="orig"` for original-only clinical tables | ID-6 |
+| identity | An original-only procedure or pathology row creates a procedure keyed in original space next to the anonymized one (P7) | Resolved to the primary procedure when the row is from a `phi_anon` table, or when a `phi_anon` load already taught that procedure's secondary identity; otherwise an unresolved `missing_primary_identity` | Load the `phi_anon` version, or use `primary_space="orig"` for `phi` tables | ID-6 |
 | schema | — | `SourceRef.to_dict()` gains `"space"` | None (additive) | ID-7 |
 | behavior | Issue-context values from PHI columns projected verbatim | Redacted unless `spaces=` includes their space | Pass `spaces=` to `table("issues")` | ID-7 |
-| schema | — | New issue codes: `undeclared_identity_space`, `phi_columns_not_loaded`, `phi_space_loaded`, `conflicting_space_identity`, `ambiguous_space_identity`, `missing_primary_identity`, `dropped_without_space_identity` | Add to filters | ID-4–8 |
+| schema | — | New issue codes: `undeclared_identity_space`, `phi_columns_not_loaded`, `phi_space_loaded`, `conflicting_space_identity`, `ambiguous_space_identity`, `missing_primary_identity`, `dropped_without_space_identity`, plus the ID-12 codes | Add to filters | ID-4–8, ID-12 |
 | schema | — | `repr(DatasetGraph)` text | None | ID-8 |
 | import | `embed_roi_curation.identity.IdentitySpace` (downstream) | `embed_data_graph.IdentitySpace` (different fields: `phi`, `date_shifted`) | Downstream rewrite, ID-11 | ID-11 |
 
@@ -716,8 +1013,44 @@ Both spaces in one table:
    it is not indexed.
 5. A both-space row binding the `orig` path with anonymized patient columns
    (P4 shape): the series UID is not mixed across spaces.
-6. A header-derived table with `AccessionNumber` and no `header_space`:
-   `undeclared_identity_space` WARNING, and no identity use.
+6. A header-only table with `AccessionNumber` and no declaration:
+   `undetermined_table_version` and `undeclared_identity_space` WARNINGs,
+   and no identity use. With `table_versions={...: "anon"}`, the column is
+   the anonymized accession.
+
+Naming and versions (ID-12):
+
+6a. A MagView `phi_anon` table with `empi`/`empi_anon`,
+    `accession`/`acc_anon`, `procdate`/`procdate_anon` and
+    `age_at_study`/`age_at_study_anon`. Detected as `phi_anon`. Pairs by rule
+    and by the MagView exception, with each slot note naming the rule.
+    `exam.ids["orig"].accession` is the `accession` value, and
+    `ids["orig"].ages["patient_age"]` is the PHI age.
+6b. The same table with `spaces=None`: none of the four PHI columns is in
+    the store, the pickle or `to_dict`, and `phi_columns_not_loaded` lists
+    exactly those four names.
+6c. A MagView `phi` table (`empi`, `accession`, `procdate` only) with
+    `spaces=None` raises `ValueError`. With `spaces=("orig",)` and an
+    `orig`-primary graph it loads through the reverse map.
+6d. Metadata `phi_anon` in both variants (`acc_anon` + `AccessionNumber`;
+    `AccessionNumber_anon` + `AccessionNumber`). Both give the same exam
+    with the same `ids["orig"].accession`.
+6e. Metadata `anon` with a `PatientID` column: the column is anonymized (by
+    version) and agrees with `empi_anon`. With `table_versions={"images":
+    "phi"}` declared, `table_version_mismatch` fires and the declared version
+    wins for DICOM tag names only.
+6f. `phi_pairs={"magview": {"acc_anon": "ACCESSION_NUM"}}` on a table with
+    `ACCESSION_NUM` pairs it. The same override on a table without that
+    column raises `ValueError`. `phi_pairs={...: {"acc_anon": None}}` leaves
+    `accession` unclassified, and the INFO issue lists it.
+6g. A table with both `orig_dicom_path` and `original_dicom_path`:
+    `ambiguous_phi_pair`, and neither is used as identity.
+6h. One `SpaceNaming` instance reused across two loads, with a per-load
+    `phi_pairs` overriding one of its entries: the per-load value wins for
+    that load only.
+6i. A `phi_anon` metadata table with an unpaired `StudyInstanceUID`:
+    `undeclared_identity_space`. With `column_spaces={"images":
+    {"StudyInstanceUID": "orig"}}` it fills `ids["orig"].study_instance_uid`.
 
 One space per table, joined later:
 
@@ -730,14 +1063,16 @@ One space per table, joined later:
 9. An original-only image table into a graph with no pairs:
    `missing_primary_identity` unresolved records. Reloading after a both-space
    table resolves them.
-10. An original-only procedure table with patient pairs learned but no
-    anonymized dates gives unresolved records (P7). With both dates present,
-    one procedure has both space identities.
+10. A `phi` procedure table, with patient pairs learned but no anonymized
+    dates, gives unresolved records (P7). The `phi_anon` version gives one
+    procedure with both space identities. Loading the `phi` table after it
+    resolves to that procedure.
 
 Partition, select and copies:
 
 11. `partition(level="image", key=...)` on a both-space graph: each part keeps
-    `primary_space`, `spaces`, `contains_phi` and `ids`. A key using
+    `primary_space`, `spaces`, `contains_phi`, `ids` and each slot's pairing
+    note. It does not keep the load-time naming, which is not graph state. A key using
     `img.ids["orig"].patient_id` works.
 12. `without_space("orig")` on a part sets `contains_phi` to False, returns
     `None` from `space="orig"` lookups, and no original value remains in
@@ -765,24 +1100,92 @@ Round trips:
 19. The curation-surface smoke test still passes: `columns=` original remap,
     `source_paths`, `source_path`, `source_image(uid)`.
 
+### 7.3 What the C0 audit collects for identity spaces (ID-1)
+
+The maintainer runs the audit once on the server, with CORE2-0's extensions.
+It follows the script's existing output policy: aggregate counts, column
+names and masked format patterns only, never values, shifts or ages. It
+writes `identity_spaces.json` per table and one cross-table summary. The
+audit imports the library's pairing code (ID-12) when available, so the
+server tests the rule that will ship, not a copy of it. Without the library
+it falls back to a copy of the rule, and the output records which one ran.
+
+**Per table:**
+
+1. **Version.** The detected version, the evidence columns behind it, and
+   the version the maintainer passes on the command line
+   (`--table magview:phi_anon=...`). A mismatch is reported.
+2. **Pairing, by rule.** For every column matching `(?i)_anon$`:
+   - the stripped name, and whether it exists in the table;
+   - whether a family exception applies, which candidates exist, and how
+     many;
+   - the outcome: `paired:rule`, `paired:exception`, `unpaired` or
+     `ambiguous`.
+3. **Collisions.** For each pair, whether the stripped name is also a known
+   space-free column in the column map, or in the catalog under another
+   meaning.
+4. **Reverse map coverage, for `phi` tables.** Which reverse-map names are
+   present. Also every identifier-like column (the script's
+   `IDENTIFIER_PATTERN`) and every date-like column (masked pattern looks
+   like a date) that is **not** classified. These are candidate exceptions,
+   reported by name.
+5. **Pair consistency for identifier pairs** (patient, accession, path, UIDs),
+   all as counts:
+   - rows with both values, with only the anonymized value, with only the
+     PHI value, and with neither;
+   - anonymized values that map to more than one PHI value, and the reverse;
+   - the number of distinct pairs.
+
+   A clean 1:1 count confirms the pair. A many-to-one count is either a data
+   defect or a wrong pairing.
+6. **Pair consistency for date pairs.** Per patient, whether
+   `phi_date − anon_date` (in days) is constant across that patient's rows.
+   The output is a count of patients with a constant offset and a count
+   without, plus the count of rows where the two dates are equal. Offsets
+   themselves are never written. This checks two things: that the pair is
+   really one date in two spaces, and the "same patient-specific shift"
+   claim.
+7. **Pair consistency for age pairs.** Counts of rows where the anonymized
+   age equals the PHI age, where they differ only because the anonymized age
+   is top-coded (anonymized age 89 or 90 with PHI age above it), and where
+   they differ otherwise.
+8. **The `AccessionNumber` trap, measured.** For each DICOM tag-named column
+   present (`PatientID`, `AccessionNumber`, `SOPInstanceUID`,
+   `StudyInstanceUID`, `SeriesInstanceUID`), count rows where its value
+   equals:
+   - the anonymized partner (`empi_anon`, `acc_anon`/`AccessionNumber_anon`,
+     the `anon_dicom_path` filename, or the matching `cohortN/...` path
+     component);
+   - the PHI partner (`orig_dicom_path` filename or path component).
+
+   Mostly equal to one side settles that column's space for this table
+   version. This answers O8 per table.
+9. **Path layout.** For each path column, how many rows match the
+   `cohortN/patient/study/series/SOP.dcm` layout, and whether the path's
+   patient component equals the same space's patient column (count). This
+   checks rule 1 of §4.2.5.
+
+**Cross-table summary:**
+
+- The proposed `PHI_EXCEPTIONS` as JSON: every `unpaired` or `ambiguous`
+  `*_anon` column, with the candidate names found nearby (names that differ
+  only in case, prefix or `_`). This gives the maintainer a reviewable seed
+  for ID-12.
+- For each level, the number of anonymized keys seen in `phi_anon` tables
+  that also appear in the `anon` tables of the same family (counts). This
+  shows whether a crosswalk learned from `phi_anon` covers the `anon`
+  tables.
+
 ## 8. Open questions for the maintainer
 
 - **O1. A closed space set?** Only `anon` and `orig` exist in 0.4, so `phi`
   can be built in. Is any other namespace expected, such as a later EMBED
   release's re-anonymization with different `acc_anon` values, or a
   collaborator's pseudonyms? If yes, add `register_space(IdentitySpace)` now.
-- **O2. Unrequested PHI columns.** The proposal is not to store them, with an
-  INFO issue naming them. The alternative is to store them space-tagged and
-  hidden, which is more faithful to §5b but puts PHI in pickles of a
-  default-loaded graph. Which do you want?
-- **O3. Original column names.** Which tables carry original identifiers and
-  dates, and under what names (MRN, original accession, original study,
-  procedure and report dates)? The audit's key lists include `empi` and `acc`.
-  Are those original-space names? ID-1 can collect the names on the server.
-- **O4. Do PHI clinical tables also carry the anonymized dates** (for example
-  both `procdate` and `procdate_anon`)? If not, original-only procedures and
-  pathology cannot join an anonymized-primary graph without the library
-  applying the date shift, which this design refuses to do (§5.3).
+- **O2, O3, O4: answered (2026-11-24).** Unrequested PHI columns are left
+  out. PHI names follow the strip-`_anon` rule with declared exceptions and
+  per-instance overrides. `phi_anon` tables carry both spaces' dates.
+  §4.2 and §4.5 implement these answers.
 - **O5. Default primary space for a graph loaded only from PHI tables.** The
   proposal takes it from the first name in `spaces=`, else `"anon"`. Should a
   load whose only identity columns are original-space raise instead of
@@ -793,3 +1196,14 @@ Round trips:
 - **O7. Issue redaction.** Is redacting space-tagged issue-context values
   wanted, or is it more machinery than the calibration calls for? Dropping it
   leaves PHI in the `issues` table whenever original space is loaded.
+- **O8. DICOM tag names without a partner in `phi_anon` tables.** The
+  proposal leaves them unsettled, with a WARNING. You said both that the
+  DICOM elements are anonymized and that PHI identifiers generally use tag
+  names. If one reading always holds for unpaired tag names in your
+  `phi_anon` tables, it can become the default. ID-1's equality counts
+  (§7.3) will show which.
+- **O9. Exceptions for other tables.** Beyond MagView `acc_anon`→`accession`
+  and the metadata cases, are there known exceptions, such as
+  `linkedaccession_anon`, `loc_num_anon`, registry columns or MR tables? ID-1
+  reports every unpaired `*_anon` column, so this can also wait for the
+  audit.
