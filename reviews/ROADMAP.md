@@ -40,10 +40,11 @@ give the full reasoning. §8 lists the specific overrides.
   no orientation or FOV types of its own; the raw values plus
   `image.alignment` are enough.
 - **ROIs (Q8).** A continuous half-open `Box` is canonical in both libraries.
-  One covering function converts it to EMBED's inclusive integers: snap,
-  floor the starts, ceil(stop) − 1, clamp, and raise on an empty result. It
-  lives next to `from_embed_coordinates`, and curation imports it. The
-  EMBED row writer stays in curation.
+  One covering function converts it to EMBED's inclusive integers. It lives
+  next to `from_embed_coordinates`, and curation imports it. The EMBED row
+  writer stays in curation. The exact semantics are those of the validated
+  notebook `embed_box`, as set out in B20, which is on hold until the
+  maintainer confirms.
 - **Python, CI and release.** Python 3.12, with CI on 3.12 and 3.13. One
   0.4.0 release. No deprecation stubs or aliases. The CHANGELOG entry is the
   migration table, plus a rebuild sentence and a pickle sentence.
@@ -107,7 +108,7 @@ Each commit carries its golden diff and one draft migration line.
 | B17 | D6: `update()` typo guard | ◆ | Raise in 0.4.0, unless `allow_new=True`. The check runs in `MutableEntity._check_update_names`, on the names the caller passed. Under Q4 it also rejects source column names. |
 | B18 | Q5 / ALIGN-8: remove ROI transforms and metrics | ◆ | Remove `realign`, `resize`, `iou`, `intersection_area`, `containment_ratio` and `center_distance`. Keep `centroid`. |
 | B19 | UX-9 / MODEL-11 (reduced) | ◆ | Add `y_stop`/`x_stop`, remove `y_max`/`x_max`, store a `Box`, and rename `**metadata` → `**options`. Remove the `frame_indices` alias after curation renames its 9 uses (§7). |
-| B20 | Q8: the EMBED covering function | | Place it next to `from_embed_coordinates`. Add a round-trip test (load → write) over integer boxes. Clamping happens only here. |
+| B20 | Q8: the EMBED covering function. **ON HOLD** pending the maintainer's confirmation of the semantics. | | **The rule to port is the validated notebook `embed_box`** (`run-curation.ipynb`, `run-mr-curation.ipynb`), **not** the old library's `export.inclusive_box`. The roadmap's first draft cited the old one, and the curation session caught it.<ul><li>Snap values within **1e-6** of an integer.</li><li>Floor the starts, and take ceil(stop) − 1 for the stops.</li><li>A **zero-extent axis** (points, axis-aligned lines, MR line annotations) covers the pixel that contains it.</li><li>Clamp to the image.</li><li>Return **`None`** (a typed outcome, not an exception) when the box is non-finite or wholly outside the image.</li><li>Raise only on wrong argument types.</li></ul>**Open detail:** `Box` accepts inverted boxes (stop < start), and `embed_box` treats one of those like a zero-extent box, covering the pixel at its start. Should it return `None` or raise instead? Implementation: place it next to `from_embed_coordinates`, and add a round-trip test (load → write) over integer boxes plus the point, line and off-image cases. Clamping happens only here. |
 | B21 | MODEL-7 (reduced), MODEL-13 (reduced), MODEL-15 (reduced) | ◆ | Strip `image_id`/`roi_key`. Coerce `source` on Patient, Exam and Finding. Make the parameters keyword-only after the key on `Finding` and `Patient`, but **not** on `RegionOfInterest`. |
 | B22 | MODEL-3 (reduced) | ◆ | Move `UnkeyedRegistryEntry` and `UnresolvedClinicalRecord` into `clinical/incomplete.py`. |
 | B23 | Additive navigation and typing | | MODEL-8 upward navigation and typed `exam`/`image`. MODEL-9 `Pathology.patient_id`/`procedure_identity`/`record_id`. UX-14. UX-4c `Code.matches`. I-11 `frame_provenance: Literal[...]`. MODEL-16 docstrings. |
@@ -141,7 +142,7 @@ marked ◆.
 | # | Item | Notes |
 |---|---|---|
 | D1 | DOCS-1: one docs pass | Covers REPO-5 (one home per topic), TAB-9 (with the generated column reference from C9), UX-7 (task index and the four-channel diagnostics map), a CORE2-14 contract section with `examples/source_values.py`, the ALIGN-9 recipe, ID-10, and a "read time columns as text" note. |
-| D2 | REPO-7b: release | Compile the migration table from the draft lines: kind, old, new, action, silent. Backfill only the breaking #20–#38 items. Fix or remove the hard-coded version strings. Run the server verification script once on 0.3.1 and 0.4.0: row and issue counts, natural keys for procedures and images, peak memory and load time. Tag `v0.4.0`. Bump curation's pinned SHA. Update ELP. |
+| D2 | REPO-7b: release | Compile the migration table from the draft lines: kind, old, new, action, silent. Backfill only the breaking #20–#38 items. Fix or remove the hard-coded version strings. Run the server verification script once on 0.3.1 and 0.4.0: row and issue counts, natural keys for procedures and images, peak memory and load time. Tag `v0.4.0`. Update ELP. **Gate:** bump curation's pinned SHA only **after curation's cutover has merged**. The old curation code breaks on B19, and the cutover also brings the mammo-aligner adoption that O-5 (in C10) waits on. The curation session will report when it merges. |
 
 ## 6. After 0.4.0
 
@@ -156,7 +157,7 @@ marked ◆.
 
 | Project | What it needs to do | When |
 |---|---|---|
-| **embed-roi-curation** | <ul><li>Import the Q8 covering function (B20) in place of `export.inclusive_box`.</li><li>Rename its 9 `frame_indices` uses and its loader key to `source_frame_indices` (before B19).</li><li>Fix its own `partition(...).get(True, DatasetGraph())` to keep `source_scope`.</li><li>Switch from `resolve_columns` to the public resolver (C2).</li><li>Drop its `rois.source_path` override after B12.</li><li>After C10, read orientation from the raw columns or `image.alignment` rather than `image.patient_orientation` (`review.py:67`), and stop importing the library's orientation and FOV types (O-5).</li><li>ID-11: migrate to `primary_space="orig"` plus `ids["anon"]`.</li><li>Keep the EMBED row writer and ROI lineage (I-9, I-10).</li><li>Move to Python 3.12.</li><li>Run the interop smoke test on its surface: `Box` module path and `RegionOfInterest(**doc)`.</li></ul> | Its cutover; then as each library item lands |
+| **embed-roi-curation** | Its cutover (`minimal-refactor`) deletes most of the old modules (`loading.py`, `persistence.py`, `translation/pipeline.py`, `visualization.py`, `review.py`, `annotation/selection.py`). The rebuilt code already plans to:<ul><li>use `source_frame_indices`;</li><li>use `DatasetGraph(source_scope=...)`;</li><li>use the public resolver, or a labelled transitional read until C2;</li><li>drop the `source_path` override;</li><li>import no graph orientation or FOV types.</li></ul>What remains:<ul><li>rename `frame_indices` in `depth/inference.py` (:65, :191, :211, :219, :222) during the cutover;</li><li>import the B20 function once its semantics are confirmed and it lands;</li><li>ID-11: migrate to `primary_space="orig"` plus `ids["anon"]` after C4;</li><li>keep the EMBED row writer and ROI lineage (I-9, I-10);</li><li>move to Python 3.12;</li><li>keep its interop smoke test (`Box` module path, `RegionOfInterest(**doc)`).</li></ul> | Its cutover; then as each library item lands |
 | **embed-label-pipeline (ELP)** | Update the `conflicting_clinical_values` constant and the context parsing to the new registry codes (C5). Keep the join between `record_key` and `entity_key` (B16). Switch `resolve_columns` (8 sites) to the public resolver (C2). Optionally replace its pathology→exam join with `exam_pathology` (C9), and its per-table loop with `tables(names=)` (B24). | Lockstep with 0.4.0 |
 | **mammo-aligner** (maintainer) | Required by C10: **A6**, half-open float boxes in `realign_box`, or **A4**, a public `transform`. Also **A5**, stable tags. Export its type classes from the package root. | Before C10 |
 | **mammo-landmark-pipeline** | Receives the B1 snippets. | B1 |
