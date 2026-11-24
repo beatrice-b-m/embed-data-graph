@@ -49,6 +49,7 @@ the table is compiled at release.
 - kind: behavior | old: missing/incomplete identity issues (`missing_<grain>_identity`, `missing_finding_identity`, `incomplete_{procedure,pathology,registry,medication_history,procedure_history}_identity`) named no columns | new: `context["missing_fields"]` (semantic) and `context["columns"]` (bound physical column, None when unbound), also in the message; issue keys change accordingly | action: none unless issue keys or messages were stored | silent: yes
 - kind: removed | old: `sources.embed.magview`, `sources.embed.histories`, `sources.embed.procedures_pathology` modules; `core.graph.ensure_graph`; `sources.embed.clinical.load_clinical`; `sources.embed.imaging.load_imaging` | new: private (`_magview`, `_histories`, `_procedures_pathology`, `_ensure_graph`, `_load_clinical`, `_load_imaging`) | action: load through `load_embed`; attach through entity `add_*` methods or `graph.attach` | silent: no
 - kind: added | old: `embed_data_graph.core.selection.Selection`, `embed_data_graph.core.source.IssueSeverity` | new: root exports `Selection`, `IssueSeverity`; the supported surface is the table in docs/api.md | action: import from `embed_data_graph` | silent: no
+- kind: added | old: none | new: `entity.source_values` (`SourceValues` of `SourceValue`, with `Provenance` and `Conflict`; root-exported) and `core.source_store`; empty until the C6 loader writes it | action: none | silent: no
 
 ### Faster graph loading and tabular projection
 

@@ -32,6 +32,7 @@ from typing import (
 from embed_data_graph.core.source import is_null_scalar
 
 if TYPE_CHECKING:
+    from embed_data_graph.core.source_store import Segment, SourceValues
     from embed_data_graph.core.graph import DatasetGraph
 
 
@@ -83,6 +84,29 @@ class MutableEntity:
 
     def __init__(self) -> None:
         object.__setattr__(self, "_graph", None)
+
+    _source_segments: Tuple["Segment", ...] = ()
+    # Raw source values, one Segment per (table, release); written by the loader.
+
+    @property
+    def source_values(self) -> "SourceValues":
+        """Every source column loaded onto this entity, raw and with provenance.
+
+        A read-only mapping from source column name to ``SourceValue``. Empty
+        for an entity that was built directly rather than loaded. Typed
+        attributes (``exam.exam_date`` and so on) are parsed from these values
+        at load; editing a typed attribute does not change them. Carried by
+        pickle, ``copy.deepcopy``, ``partition`` and ``pop``.
+
+        Examples
+        --------
+        >>> from embed_data_graph import Exam
+        >>> len(Exam("A1").source_values)
+        0
+        """
+
+        from embed_data_graph.core.source_store import SourceValues
+        return SourceValues(self._source_segments)
 
     # -- graph integration -------------------------------------------------
 

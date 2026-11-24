@@ -7,7 +7,7 @@ from embed_data_graph import (
     DbtForm, ViewModification, ViewPosition,
     DatasetGraph, Exam, Finding, Laterality, LoadReport,
     CancerRegistryEntry, MammogramImage, Patient, Pathology, RegionOfInterest,
-    Selection, UnkeyedRegistryEntry, UnresolvedClinicalRecord, load_embed,
+    Provenance, Selection, SourceValues, UnkeyedRegistryEntry, UnresolvedClinicalRecord, load_embed,
 )
 from embed_data_graph.core.tabular import TABLE_NAMES, Scalar, TableName, TableSchema
 from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding
@@ -116,3 +116,7 @@ assert_type(Pathology(patient_id="P", record_id="r").exams, Tuple[Exam, ...])
 assert_type(Finding("A", "1", laterality="L").patient, Optional[Patient])
 
 assert_type(TABLE_NAMES, Tuple[TableName, ...])
+
+values = Exam("A").source_values
+assert_type(values, SourceValues)
+assert_type(values["acc_anon"].provenance, Tuple[Provenance, ...])

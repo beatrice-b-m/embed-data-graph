@@ -55,6 +55,10 @@ checks it against `embed_data_graph.__all__`. Import these names from
 | `Issue` | value | One loading or validation diagnostic |
 | `IssueSeverity` | enum | Issue severity |
 | `SourceRef` | value | Physical source row reference |
+| `SourceValues` | mapping | `entity.source_values`: every raw source column on an entity |
+| `SourceValue` | value | One raw column value with its provenance |
+| `Provenance` | value | Table, release, scope and load of one segment |
+| `Conflict` | value | Disagreeing raw values kept for one column |
 | `validate` | function | Read-only quality inspection |
 | `ValidationResult` | value | Result of `validate` |
 
@@ -68,6 +72,7 @@ module of their own:
 | `embed_data_graph.clinical.histories` | Reported medication, procedure and cancer history |
 | `embed_data_graph.clinical.incomplete` | Records kept without a complete identity |
 | `embed_data_graph.core.anatomy` | Anatomical position, quadrant and clock values |
+| `embed_data_graph.core.source_store` | `SourceConflictError` and the segment types behind `source_values` |
 | `embed_data_graph.core.tabular` | `TableSchema`, `TableName`, `TABLE_NAMES`, `Scalar` |
 | `embed_data_graph.sources.embed.columns` | `DEFAULT_COLUMNS` and `resolve_columns` |
 | `embed_data_graph.sources.embed.vocabulary` | EMBED code vocabularies |

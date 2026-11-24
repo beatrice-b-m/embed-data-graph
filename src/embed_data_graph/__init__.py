@@ -32,6 +32,7 @@ from embed_data_graph.core.validation import ValidationResult, validate
 from embed_data_graph.core.graph import DatasetGraph
 from embed_data_graph.core.selection import Selection
 from embed_data_graph.core.source import Issue, IssueSeverity, SourceRef
+from embed_data_graph.core.source_store import Conflict, Provenance, SourceValue, SourceValues
 from embed_data_graph.imaging.images import MammogramImage
 from embed_data_graph.imaging.rois import Box, RegionOfInterest, embed_box
 from embed_data_graph.sources.embed import LoadReport, TableCounts, load_embed
@@ -39,6 +40,7 @@ from embed_data_graph.sources.embed import LoadReport, TableCounts, load_embed
 __all__ = [
     "BreastSide",
     "Code",
+    "Conflict",
     "Box",
     "DatasetGraph",
     "Exam",
@@ -49,6 +51,7 @@ __all__ = [
     "MammogramImage",
     "Patient",
     "Procedure",
+    "Provenance",
     "ProcedureIdentity",
     "Pathology",
     "CancerRegistryEntry",
@@ -64,6 +67,8 @@ __all__ = [
     "RegionOfInterest",
     "Selection",
     "SourceRef",
+    "SourceValue",
+    "SourceValues",
     "TableCounts",
     "embed_box",
     "load_embed",
