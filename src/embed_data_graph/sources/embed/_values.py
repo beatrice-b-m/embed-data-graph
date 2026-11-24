@@ -8,35 +8,12 @@ adapters never need a runtime dependency on NumPy or pandas.
 from __future__ import annotations
 
 from enum import Enum
-from math import isfinite
-from numbers import Integral, Real
 from typing import Any, Dict, Iterable, Mapping, MutableMapping, Optional, Set
 
-from embed_data_graph.core.source import Issue, IssueSeverity, is_null_scalar
+from embed_data_graph.core.parsers import code, identifier, is_missing, scalar, text, whole_number
+from embed_data_graph.core.source import Issue, IssueSeverity
 
-
-def scalar(value: Any) -> Any:
-    """Unbox a NumPy-like scalar through ``item()``; return other values unchanged."""
-
-    if value is None or type(value) is str:
-        return value
-    item = getattr(value, "item", None)
-    if callable(item) and not isinstance(value, (str, bytes)):
-        try:
-            return item()
-        except (TypeError, ValueError, OverflowError):
-            return value
-    return value
-
-
-def is_missing(value: Any) -> bool:
-    """Return whether a source value carries no fact."""
-
-    if value is None:
-        return True
-    if isinstance(value, str):
-        return not value.strip()
-    return is_null_scalar(value)
+__all__ = ["cell", "code", "identifier", "is_missing", "scalar", "text", "whole_number"]
 
 
 def cell(row: Mapping[str, Any], column: Optional[str]) -> Any:
@@ -51,64 +28,6 @@ def cell(row: Mapping[str, Any], column: Optional[str]) -> Any:
         return value if value.strip() else None
     value = scalar(value)
     return None if is_missing(value) else value
-
-
-def text(value: Any) -> Optional[str]:
-    """Return stripped text, or None when missing."""
-
-    if value is None:
-        return None
-    if type(value) is str:
-        return value.strip() or None
-    value = scalar(value)
-    return None if is_missing(value) else str(value).strip()
-
-
-def code(value: Any) -> Optional[str]:
-    """Return a MagView code trimmed and uppercased for comparison, or None.
-
-    EMBED supports comparing alphabetic codes after this normalization; it does
-    not assign a meaning to unexplained tokens.
-    """
-
-    normalized = text(value)
-    return None if normalized is None else normalized.upper()
-
-
-def identifier(value: Any) -> Optional[str]:
-    """Return an identifier as stable text: ``1.0`` and ``1`` both become ``"1"``.
-
-    Missing values, booleans and non-finite numbers return None.
-    """
-
-    if value is None:
-        return None
-    if type(value) is str:
-        return value.strip() or None
-    value = scalar(value)
-    if is_missing(value) or isinstance(value, bool):
-        return None
-    if isinstance(value, Integral):
-        return str(int(value))
-    if isinstance(value, Real):
-        number = float(value)
-        if not isfinite(number):
-            return None
-        return str(int(number)) if number.is_integer() else str(value)
-    return str(value).strip()
-
-
-def whole_number(value: Any) -> Optional[int]:
-    """Return a whole number as int, or None when missing, fractional or not numeric."""
-
-    value = scalar(value)
-    if is_missing(value) or isinstance(value, bool):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    return int(number) if isfinite(number) and number.is_integer() else None
 
 
 def same(left: Any, right: Any) -> bool:

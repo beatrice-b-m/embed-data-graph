@@ -72,6 +72,7 @@ module of their own:
 | `embed_data_graph.clinical.histories` | Reported medication, procedure and cancer history |
 | `embed_data_graph.clinical.incomplete` | Records kept without a complete identity |
 | `embed_data_graph.core.anatomy` | Anatomical position, quadrant and clock values |
+| `embed_data_graph.core.parsers` | `Parser`, `ParseError`, scalar parsers and plausibility ranges |
 | `embed_data_graph.core.source_store` | `SourceConflictError` and the segment types behind `source_values` |
 | `embed_data_graph.core.tabular` | `TableSchema`, `TableName`, `TABLE_NAMES`, `Scalar` |
 | `embed_data_graph.sources.embed.columns` | `DEFAULT_COLUMNS` and `resolve_columns` |

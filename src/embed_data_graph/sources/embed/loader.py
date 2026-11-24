@@ -51,6 +51,7 @@ from embed_data_graph.sources.embed._values import (
     scalar,
     text,
 )
+from embed_data_graph.core.parsers import number
 from embed_data_graph.sources.embed import vocabulary
 from embed_data_graph.sources.embed.columns import resolve_columns
 from embed_data_graph.sources.embed._histories import (
@@ -840,9 +841,9 @@ def _load_patients(
         "race": text,
         "ethnicity": text,
         "birth_year": _birth_year_value,
-        "menarche_age": _number,
-        "menopause_age": _number,
-        "live_births": _number,
+        "menarche_age": number,
+        "menopause_age": number,
+        "live_births": number,
     }
     groups = _group_rows(rows, columns, ("patient_id",), "patient", issues)
     for key in sorted(groups, key=repr):
@@ -925,7 +926,7 @@ def _load_body_measurements(
             for row in groups[key]:
                 measured = _date_value(row.mapping.get(date_column)) if date_column else None
                 raw = row.mapping.get(column) if column else None
-                value = _number(raw)
+                value = number(raw)
                 if value is None and not is_missing(scalar(raw)):
                     issues.append(
                         Issue(
@@ -993,14 +994,14 @@ def _load_exams(
             {
                 "exam_date": text,
                 "accession_type": text,
-                "total_left_findings": _number,
-                "total_right_findings": _number,
+                "total_left_findings": number,
+                "total_right_findings": number,
                 "exam_description": text,
                 "density": _decoder(vocabulary.DENSITY),
                 "exam_type": _decoder(vocabulary.EXAM_TYPE, uppercase=False),
                 "visit_type": _decoder(vocabulary.VISIT_TYPE),
                 "modality": _decoder(vocabulary.EXAM_MODALITY),
-                "patient_age": _number,
+                "patient_age": number,
                 "location_id": identifier,
             },
             "exam",
@@ -1901,21 +1902,6 @@ def _id_at(row: Mapping[str, Any], column: Optional[str]) -> Optional[str]:
 
 def _raw_value(value: Any) -> Any:
     return None if is_missing(value) else scalar(value)
-
-
-def _number(value: Any) -> Optional[float]:
-    """Return a finite number (whole numbers as int), or None when not numeric."""
-
-    value = scalar(value)
-    if is_missing(value) or isinstance(value, bool):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    if not isfinite(number):
-        return None
-    return int(number) if number.is_integer() else number
 
 
 def _birth_year_value(value: Any) -> Optional[int]:

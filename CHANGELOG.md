@@ -50,6 +50,8 @@ the table is compiled at release.
 - kind: removed | old: `sources.embed.magview`, `sources.embed.histories`, `sources.embed.procedures_pathology` modules; `core.graph.ensure_graph`; `sources.embed.clinical.load_clinical`; `sources.embed.imaging.load_imaging` | new: private (`_magview`, `_histories`, `_procedures_pathology`, `_ensure_graph`, `_load_clinical`, `_load_imaging`) | action: load through `load_embed`; attach through entity `add_*` methods or `graph.attach` | silent: no
 - kind: added | old: `embed_data_graph.core.selection.Selection`, `embed_data_graph.core.source.IssueSeverity` | new: root exports `Selection`, `IssueSeverity`; the supported surface is the table in docs/api.md | action: import from `embed_data_graph` | silent: no
 - kind: added | old: none | new: `entity.source_values` (`SourceValues` of `SourceValue`, with `Provenance` and `Conflict`; root-exported) and `core.source_store`; empty until the C6 loader writes it | action: none | silent: no
+- kind: added | old: none | new: `core.parsers` (`Parser`, `ParseError`, scalar parsers, `enum_parser`, `vocabulary_parser`, plausibility ranges) as a supported specialist module | action: none | silent: no
+- kind: behavior | old: `validate` applied the age/year/month/hour/birth-year ranges to any object with an attribute of that name | new: only to the class that declares it (`HistoryTimeEstimate`, `Exam`, `Patient`, `ClockFacePosition`, and their subclasses) | action: none unless a consumer type relied on the name match | silent: yes
 
 ### Faster graph loading and tabular projection
 

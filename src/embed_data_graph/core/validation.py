@@ -11,6 +11,7 @@ from embed_data_graph.core.entity import MutableEntity
 from embed_data_graph.core.primitives import ImageModality
 from embed_data_graph.core.source import Issue, IssueSeverity
 from embed_data_graph.core.dates import parse_clinical_day
+from embed_data_graph.core.parsers import plausibility_checks
 
 
 @dataclass(frozen=True)
@@ -167,15 +168,11 @@ def _quality(obj: Any) -> Iterable[Issue]:
         frames = getattr(obj, "source_frame_indices", ())
         if any(frame < 0 for frame in frames) or len(set(frames)) != len(frames):
             yield issue("roi_frame_indices", "ROI frame indices should be distinct and non-negative")
-    for field in ("age", "patient_age", "birth_year", "year", "month", "hour"):
+    # Ranges live with their parsers and apply only to the class that declares the field.
+    for field, parser in plausibility_checks(obj):
         value = getattr(obj, field, None)
-        # EMBED exam ages are top-coded to 89, and zero is a data-quality error.
-        limits = {"age": (0, 130), "patient_age": (1, 89), "birth_year": (1800, date.today().year),
-                  "year": (1, 9999), "month": (1, 12), "hour": (1, 12)}
-        if value is not None:
-            lower, upper = limits[field]
-            if not isinstance(value, Real) or not isfinite(float(value)) or not lower <= float(value) <= upper:
-                yield issue("plausible_" + field, field + " is outside the documented plausibility range", value=value)
+        if value is not None and not parser.plausible(value):
+            yield issue("plausible_" + field, field + " is outside the documented plausibility range", value=value)
     for field in ("exam_date", "report_documented_date", "performed_date"):
         value = getattr(obj, field, None)
         if value is None and field == "performed_date":
