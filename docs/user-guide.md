@@ -699,6 +699,11 @@ table, and typed diagnostic key information. `graph.unresolved_references`
 reports association endpoints that have not arrived; `graph.unresolved_records`
 holds source records whose clinical identity is insufficient or ambiguous.
 
+To reuse a loaded graph without reloading its tables, pickle it: `pickle.dumps(graph)`
+keeps entities, load issues, unresolved records and partition context, and the
+indexes are rebuilt on load. A pickle is valid only for the library version that
+wrote it; after upgrading, rebuild the graph from its source tables.
+
 These diagnostics do not turn physical rows into clinical identities. A caller
 that needs an audit ledger or a stricter rejection policy should build that
 policy around the returned report and unresolved collections.

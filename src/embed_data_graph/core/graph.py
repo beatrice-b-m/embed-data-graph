@@ -99,6 +99,30 @@ class DatasetGraph:
         self._claimants: Dict[str, Dict[int, Exam]] = defaultdict(dict)
         self._registry_groups: Dict[Tuple[str, str], Dict[int, MutableEntity]] = defaultdict(dict)
 
+    # -- pickling ------------------------------------------------------------
+
+    def __getstate__(self) -> Dict[str, Any]:
+        # Indexes are keyed by object identity, which does not survive pickling
+        # or deepcopy, so only entities and plain state are kept; the indexes
+        # are rebuilt from them on load.
+        return {
+            "source_scope": self.source_scope,
+            "entities": [list(self._entities[kind].values()) for kind in KINDS],
+            "context": [(entity.kind, entity.key) for kind in KINDS
+                        for entity in self._entities[kind].values() if id(entity) in self._context],
+            "unresolved_records": self.unresolved_records,
+            "load_issues": self.load_issues,
+        }
+
+    def __setstate__(self, state: Dict[str, Any]) -> None:
+        self.__init__(state["source_scope"])  # type: ignore[misc]
+        for entities in state["entities"]:
+            for entity in entities:
+                self._index(entity)
+        self._context = {id(self._entities[kind][key]) for kind, key in state["context"]}
+        self.unresolved_records = state["unresolved_records"]
+        self.load_issues = state["load_issues"]
+
     # -- registries ----------------------------------------------------------
 
     def _values(self, kind: str) -> Tuple[Any, ...]:

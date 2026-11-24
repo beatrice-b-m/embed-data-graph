@@ -332,6 +332,10 @@ class Issue:
     def __hash__(self) -> int:
         return hash(self._fingerprint)
 
+    def __reduce__(self) -> Tuple[Any, ...]:
+        # The read-only context view cannot be pickled; rebuild from the fields.
+        return (Issue, (self.code, self.message, self.severity, self.source, dict(self.context)))
+
     def to_dict(self) -> Dict[str, Any]:
         """Return a JSON-compatible issue representation."""
 
