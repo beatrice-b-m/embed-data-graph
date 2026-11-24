@@ -839,6 +839,33 @@ column therefore needs code. The redesign has to settle the following.
   - **Recommendation:** adopt `ImageStack` in CORE2-13, covering DICOM series
     (MR) and multi-file DBT (Siemens). Single-file DBT stays a single image
     with frames.
+  - **Curation's reply (working position, pending its user).**
+    - It has no objection, and the I-4 sentence is withdrawn. Curation would
+      read membership from the graph and drop its own series and time-point
+      grouping.
+    - **Its requirements, which go into the CORE2-13 design:**
+      - **(a) A series is not a volume.** DCE series hold several temporal
+        positions under one series UID, so a stack must expose per-member
+        `TemporalPositionIdentifier` or support sub-stacks. It must not be
+        defined as one spatial volume.
+      - **(b) Source order is not spatial order.** Order members by
+        `InstanceNumber`, documented as *source* order. Spatial sorting and
+        the checks for mixed orientation or duplicate positions stay in
+        curation. The stack promises no spatial consistency.
+      - **(c) Siemens per-frame DBT.** State explicitly which ordering defines
+        the frame index, and its base. Never infer it silently, because
+        Siemens is unvalidated. Give each stack a stable `stack_id`.
+      - **(d) ROI attachment.** A GSPS may reference one per-frame SOP UID,
+        which must resolve to (stack, frame index). Decide whether ROIs attach
+        to the stack or to a stack-level image.
+      - **(e) One frame-resolution API for both storage styles:** multi-file
+        series, and single-file multi-frame objects (Enhanced MR, Hologic DBT,
+        US cines).
+      - **(f) Placement of attributes.** Series-level attributes are
+        `SeriesDescription`, `ImageType`, `FrameOfReferenceUID`,
+        `SeriesNumber` and the anonymized series UID (identity spaces).
+        Per-member geometry (IPP, IOP, `PixelSpacing`, `SliceThickness`)
+        stays on members, raw plus parsed.
 - **Q1 (D7 correction): answered: keep.** Rename
   `label_pipeline_loading.py` and its document as `projection_workload`, and
   cut the ELP sections.
