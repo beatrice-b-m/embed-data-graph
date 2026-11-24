@@ -102,6 +102,58 @@ Pass `--version` for each table. The audit output is needed only before C2
 
 ## 3. Stage B: correctness fixes and decided behavior
 
+**Status: done (2026-11-24) on branch `refactor/v0.4.0`.** Every observable
+change has a draft line under `CHANGELOG.md` → Unreleased → Migration (draft).
+
+| Item | Commits |
+|---|---|
+| B1 | `55fb343` |
+| B2 | `6148222`, `95134d7` |
+| B3 | `b06390d` |
+| B4 | `20e7f3c` |
+| B5 | `ab5068c`, `5a23772` |
+| B6 | `1e96227` |
+| B7 | `8d70e71` |
+| B8 | `730a399` |
+| B9 | `854fdcd` |
+| B10 | `5ea014c` |
+| B11 | `ac8bdc8` |
+| B12 | `1573da6` |
+| B13 | `cd89dbf` |
+| B14 | `e42f4df` |
+| B15 | `7bc2555` |
+| B16 | `c8ebd87` |
+| B17 | `5a9be7e` |
+| B18 | `9ee9beb` |
+| B19 | `56cbe26` |
+| B20 | `98c77f0` |
+| B21 | `9281f43` |
+| B22 | `658472b` |
+| B23 | `1afc59f`, `106538d`, `091e96e`, `8dd8127`, `7c0bdc3` |
+| B24 | `eb051c7`, `0419541`, `bf6884c`, `ff69648`, `177a84a`, `1062ab9`, `53bd803`, `8696a78`, `b388090` |
+| B25 | `9366817`, `0efeeb2` |
+| B26 | `9cddba0` |
+| B27 | `ebedeca` |
+
+Notes from implementation:
+
+- `ab5068c` went in with failing tests (a pipe hid pytest's exit status) and
+  was fixed by `5a23772`. Test chains now run under `set -o pipefail`.
+- B21 reorders `Finding` to `(accession_number, finding_number, *,
+  laterality, ...)`, following the key; old positional calls raise.
+- B24's `TableCounts` and B25's `Selection`/`IssueSeverity` are new root
+  exports. The supported surface is now the table in `docs/api.md`, checked
+  by `tests/packaging/test_public_surface.py`.
+- B26 and B27 were verified against the code they replaced before it was
+  deleted: identical patient scope on the golden and scale fixtures
+  (including after mutation), and identical selection records for 64
+  selections across all 20 tables.
+- Deviations from the notes below: B26 keeps the old scan's order
+  (registry, procedure, pathology, then claiming exams) rather than `KINDS`
+  order, so pop and partition order are unchanged. CORE-6 adds a `Level`
+  fallback overload returning `Optional[MutableEntity]` instead of dropping
+  the fallback entirely, so a variable typed `Level` still type-checks.
+
 Each commit carries its golden diff and one draft migration line.
 
 | # | Item | ◆ | Notes |
