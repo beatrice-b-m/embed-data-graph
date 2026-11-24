@@ -43,6 +43,7 @@ the table is compiled at release.
 - kind: behavior | old: `graph.get(kind, key)` raised `KeyError` for an unknown kind and accepted any `str` statically | new: `kind: Level`; an unknown kind raises `ValueError` listing the eight kinds | action: catch `ValueError`; annotate dynamic kinds as `Level` | silent: no
 - kind: behavior | old: unknown selection/partition levels, `columns=` tables or semantic names, and `source_keys=` tables named only the bad value | new: the `ValueError` also lists the valid choices | action: none (match on the exception type, not the message) | silent: yes
 - kind: added | old: one `graph.table(name)` call per table, or `graph.tables()` for all 20 | new: `graph.tables(names)` / `selection.tables(names)` builds the named tables from one traversal | action: replace per-table loops | silent: no
+- kind: added | old: pandas installed separately; a bare `ModuleNotFoundError` from `table`/`tables` | new: `embed-data-graph[pandas]` extra (`pandas>=2.0`); the `ImportError` names it and `records` | action: depend on the extra if you use DataFrames | silent: no
 
 ### Faster graph loading and tabular projection
 

@@ -489,10 +489,23 @@ def project(graph: DatasetGraph, requested: Optional[Tuple[str, ...]] = None) ->
     return output
 
 
+def require_pandas() -> Any:
+    """Import optional pandas, or raise an ImportError that says how to get it."""
+
+    try:
+        import pandas as pd  # type: ignore[import-untyped]
+    except ImportError as exc:
+        raise ImportError(
+            "DataFrame output needs pandas: install embed-data-graph[pandas] (pandas>=2.0), "
+            "or use records(name), which returns the same rows without pandas"
+        ) from exc
+    return pd
+
+
 def dataframe(rows: List[Dict[str, Scalar]], schema: TableSchema) -> DataFrame:
     """Convert a projection table, importing optional pandas here only."""
 
-    import pandas as pd  # type: ignore[import-untyped]
+    pd = require_pandas()
 
     frame = pd.DataFrame.from_records(rows, columns=list(schema.columns))
     for name, dtype in schema.columns.items():

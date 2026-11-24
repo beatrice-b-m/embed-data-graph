@@ -74,6 +74,14 @@ def test_archives_contain_package_typing_marker_and_license(installed):
         assert any(name.endswith("/src/embed_data_graph/py.typed") for name in archive.getnames())
 
 
+def test_wheel_declares_only_the_optional_pandas_extra(installed):
+    with ZipFile(installed["wheel"]) as archive:
+        metadata = archive.read(next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))).decode()
+    requires = [line for line in metadata.splitlines() if line.startswith("Requires-Dist:")]
+    assert "Provides-Extra: pandas" in metadata
+    assert requires and all('extra == "pandas"' in line for line in requires)
+
+
 def test_installed_package_loads_data_outside_the_checkout(installed):
     result = subprocess.run(
         [str(installed["python"]), "-c", SMOKE],

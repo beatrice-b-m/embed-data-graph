@@ -723,9 +723,10 @@ uv run --frozen mypy
 uv run --frozen python -m examples.researcher_journeys
 ```
 
-The package has no mandatory runtime dependencies. pandas is used by the
-development and test environment; DataFrame-like support is duck-typed at the
-table boundary. The full suite includes an installed-wheel journey outside the
+The package has no mandatory runtime dependencies. DataFrame output needs
+pandas, available as the `pandas` extra (`embed-data-graph[pandas]`); without
+it `table` and `tables` raise an `ImportError` that says so, and `records`
+still works. DataFrame-like inputs are duck-typed at the table boundary. The full suite includes an installed-wheel journey outside the
 checkout. Synthetic checks establish library behavior, not private EMBED-data,
 real-pixel, or downstream scientific validity.
 

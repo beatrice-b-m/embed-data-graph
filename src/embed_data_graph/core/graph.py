@@ -1033,12 +1033,14 @@ class DatasetGraph:
         Raises
         ------
         ImportError
-            Optional pandas is not installed. Install it to use DataFrames.
+            Optional pandas is not installed; install ``embed-data-graph[pandas]``
+            or use ``records``. Raised before any projection work.
         ValueError, TypeError
             Same invalid table/key conditions as ``records``.
         """
 
-        from embed_data_graph.core.tabular import dataframe
+        from embed_data_graph.core.tabular import dataframe, require_pandas
+        require_pandas()
         return dataframe(self.records(name), self.table_schema(name))
 
     def tables(self, names: Optional[Iterable[TableName]] = None) -> Dict[str, DataFrame]:
@@ -1062,7 +1064,8 @@ class DatasetGraph:
         Raises
         ------
         ImportError
-            Optional pandas is not installed.
+            Optional pandas is not installed; install ``embed-data-graph[pandas]``
+            or use ``records``. Raised before any projection work.
         ValueError
             A name is not in ``TABLE_NAMES``; the message lists them.
         TypeError
@@ -1076,7 +1079,8 @@ class DatasetGraph:
         ['exams', 'patients']
         """
 
-        from embed_data_graph.core.tabular import TABLE_NAMES, dataframe, project, table_schema
+        from embed_data_graph.core.tabular import TABLE_NAMES, dataframe, project, require_pandas, table_schema
+        require_pandas()
         if isinstance(names, str):
             raise TypeError("names must be an iterable of table names, not one string; use table(name)")
         requested = tuple(dict.fromkeys(TABLE_NAMES if names is None else names))
