@@ -759,7 +759,138 @@ column therefore needs code. The redesign has to settle the following.
 4. P2 re-check by the six reviewers.
 5. Implementation.
 
+## 5c. Necessity pass (fresh reviewers, 2026-11-24)
+
+Four fresh reviewers re-checked 183 plan items against the current decisions.
+Their reports are in [necessity/](necessity/):
+[loading-identity](necessity/loading-identity.md),
+[core-tabular-ux](necessity/core-tabular-ux.md),
+[model-imaging](necessity/model-imaging.md) and
+[process-release](necessity/process-release.md).
+
+| Verdict | Count |
+|---|---|
+| keep | 31 |
+| keep, reduced | 74 |
+| drop | 26 |
+| superseded | 41 |
+| move to another project | 6 |
+| needs the maintainer | 5 |
+
+The lead re-verified the key consumer facts. ELP hard-codes
+`conflicting_clinical_values`. Both ELP and curation import the private
+`resolve_columns`. Curation calls only `load_embed(images=…)`.
+
+**Facts that drive the cuts:**
+
+- **Consumers.** There are two code consumers. embed-roi-curation is pinned to
+  a commit SHA, loads images only, and uses `partition`, `source_image`,
+  `replace_rois` and `update`. ELP uses `load_embed` plus `graph.table(...)`
+  for 17 tables, and reads the `issues` table.
+- **The Q4 raw store and Q-A3 alignment make much of the plan unnecessary:**
+  - binding work;
+  - the library's own orientation and FOV parsing (mammo-aligner's is already
+    total);
+  - most of workstream C;
+  - `dicom_attributes`.
+- **Several items serve no current user.** Neither consumer uses the
+  graph-internals restructuring, a composable `Selection`, the multi-space
+  lookup machinery, or the ownership-editing verbs.
+
+**Biggest proposed cuts:**
+
+1. **Process.**
+   - Drop P2, the six-reviewer re-check.
+   - Collapse the six phases into four stages: housekeeping and golden
+     snapshots, correctness fixes, the CORE2/ID core, and docs plus release.
+   - Capture golden snapshots *before* the behavior fixes, so each commit's
+     golden diff serves as its migration evidence.
+   - Do one docs pass at the end.
+   - The migration table is compiled at release and has a "silent" column.
+2. **Graph internals.** Only three items remain: CORE-2 (remove the O(graph)
+   scan), CORE-7 (Selection stops faking a graph) and TAB-3 (explicit issue
+   subject). CORE-1, CORE-5, CORE-9, CORE-11, CORE-13 and UX-10 are dropped.
+3. **Identity spaces** shrink from about 12 items to about 4:
+   - classify columns by the strip-`_anon` rule, plus exceptions and an
+     override map;
+   - leave PHI out unless requested;
+   - per-entity `ids[space]` views;
+   - `primary_space`, `contains_phi` and `without_space`.
+
+   Cross-load space resolution, secondary indexes, redaction and version
+   detection are dropped.
+4. **Column map.** Use table-grain routing plus a single hand-written MagView
+   map, which is Q4's own wording. The generator, the shipped evidence and the
+   release-scoped rules are dropped. `release=` is deferred until MR.
+5. **Parsers and alignment.**
+   - Add parsers only for values that are not directly usable: spacing, codes,
+     flags, dates and alignment.
+   - ALIGN-1, ALIGN-2, ALIGN-2c and the raw-sibling fields are dropped.
+   - CORE2-10 is reduced to `image.alignment`, plus possibly
+     `roi.realigned()`.
+   - Remove the `"dicom-pixel"` leftovers. Stamping it would make curation
+     flag every ROI as a frame mismatch.
+6. **Renames.** Drop the module and verb churn in MODEL-4, MODEL-12 and
+   MODEL-14. Under the no-stub policy, each is a breaking import change with
+   no user-facing gain.
+7. **Curation-only conveniences.**
+   - I-8 is dropped.
+   - I-10 and the I-9 row writer stay in curation.
+   - At most the covering function comes here (Q8).
+8. **Projection.**
+   - Delete the projection-time date diagnostics: dates parse at load now.
+     This removes the reason for TAB-6's complexity and for UX-3c.
+   - UX-6 shrinks to, at most, one resolved table.
+9. **`ImageStack`** stays minimal and deferred until the MR schema and the
+   Siemens DBT data exist.
+
+**New risks found:**
+
+- **Three planned issue changes would silently break ELP:**
+  - CORE2-5 renames `conflicting_clinical_values`;
+  - TAB-3 and LOAD-6 reshape `kind`, `field` and `context`;
+  - D4 changes keys.
+- **`resolve_columns` is private,** but both consumers use it, and CORE2-3
+  replaces it.
+- **Curation repeats the CORE-12 pattern** in its own code:
+  `partition(...).get(True, DatasetGraph())` loses `source_scope`.
+
+**Moves:**
+
+- **embed-roi-curation:**
+  - the I-9 row writer, I-10 lineage and the ID-11 migration;
+  - its own `source_scope` fix.
+- **mammo-landmark-pipeline:** D3.
+- **mammo-aligner:** A4 (public transform), A5 (stable tags), a new A6
+  (half-open float boxes), and exporting its type classes.
+- **ELP:** update issue-code consumers in lockstep with 0.4.0.
+
+The consolidated questions are NQ-1 to NQ-18 under §6.
+
 ## 6. Open questions for the maintainer
+
+### Necessity-pass questions (NQ)
+
+| # | Question | Lead's recommendation |
+|---|---|---|
+| NQ-1 | Accept the necessity-pass cuts above wholesale, with exceptions listed by you? | Yes |
+| NQ-2 | Release split: ship 0.4.0 after the correctness stage (#20–#38, Phase 0 fixes, 3.12) and make CORE2/ID 0.5.0? | Yes. It gets fixes to users sooner and keeps the big rewrite separate. |
+| NQ-3 | Q8 location of the EMBED covering rule: a pure function here, beside the reader, imported by curation? Or entirely in curation? | Here. One function, tested against the reader for round-trips. Clamping inside the export only counts as format conformance. |
+| NQ-4 | Column routing: table grain plus a hand-written MagView map, instead of a generated, evidence-driven map? | Yes |
+| NQ-5 | Reduced identity scope enough? Will anyone load one-space clinical tables into a graph keyed in the other space? Is the space set closed at `anon`/`orig`? | Yes; no; closed |
+| NQ-6 | Typed orientation/FOV fields: are the raw values plus `image.alignment` enough? May the library drop its duplicate types in favour of mammo-aligner's after curation's cutover (O-5)? | Yes; yes |
+| NQ-7 | Re-align API: `image.alignment` (the aligner's own methods) plus a `roi.realigned()` wrapper only? | Yes |
+| NQ-8 | `coordinate_frame_id`: keep it, with the contract "`None` = stored pixel frame, and the library never stamps it"? | Yes |
+| NQ-9 | ELP compatibility: keep issue codes and `context` shape stable in 0.4.0? Or change them, with ELP updated in lockstep? | Keep stable in 0.4.0 |
+| NQ-10 | `resolve_columns`: offer a public resolver from the new column map, or have ELP and curation stop calling it? | Public resolver |
+| NQ-11 | Raw projection: wide `source_columns=` on grain tables, the long `source_values` table, or both? | Wide only |
+| NQ-12 | D6: may `update(typo=…)` raise directly in 0.4.0, with no warning release? | Yes (no-stub policy) |
+| NQ-13 | Delete the projection-time `missing_date`/`invalid_date` issues once dates parse at load? | Yes |
+| NQ-14 | UX-6: would ELP use a library `exam_pathology` resolved table instead of its own join? | Your call; otherwise drop it |
+| NQ-15 | Does anyone edit exam ownership and claims by hand? If not, D1/CORE-3 become documentation only. | Your call |
+| NQ-16 | Who reads the CHANGELOG besides you and curation? If nobody, §4 shrinks to a short list of breaking changes. | Your call |
+| NQ-17 | D7a: delete `tools/visualization` here and copy the files to `embed-graph-vis` as they are, with no git init and no port? | Yes |
+| NQ-18 | Logistics: CI on 3.12 + 3.13 (add 3.14?). One server session covering the C0 audit, the memory measurement and later the release verification. Is `metadata_all_cohorts_new_ROIs_DBTs_PACS` still an audit input? When will the MR columns and Siemens DBT rows be available? Should curation rename its 9 `frame_indices` uses first? | 3.12 + 3.13; yes; your answers |
 
 ### Decision status (2026-11-23)
 
