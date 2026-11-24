@@ -7,7 +7,7 @@ from dataclasses import dataclass, fields, is_dataclass
 from datetime import date, datetime
 from enum import Enum
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Literal, Mapping, Optional, Tuple, Union, get_args
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Literal, Mapping, Optional, Tuple, Union, get_args
 
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.source import Issue, is_null_scalar
@@ -235,7 +235,7 @@ def _code_fields(row: Dict[str, Any], name: str, value: Any) -> None:
     row[name + "_meaning"] = value.meaning if isinstance(value, Code) else None
 
 
-def _entity_row(entity: Any, table: str, graph: DatasetGraph) -> Dict[str, Any]:
+def _entity_row(entity: Any, table: str, exam_at: Callable[[str], Any]) -> Dict[str, Any]:
     row = {field: getattr(entity, field, None) for field in _FIELDS[table].split()}
     row.update(entity_key=_encode(entity.key), incomplete=False)
     if table in {"procedures", "pathology"}:
@@ -260,7 +260,7 @@ def _entity_row(entity: Any, table: str, graph: DatasetGraph) -> Dict[str, Any]:
     if table == "pathology":
         row["incomplete"] = row.get("performed_date") is None or row.get("laterality") is None
     if table == "images":
-        row["incomplete"] = entity.accession_number is None or graph.exam(entity.accession_number) is None
+        row["incomplete"] = entity.accession_number is None or exam_at(entity.accession_number) is None
     if table == "registry":
         row["record_id"] = entity.record_id
         row["diagnosis_date"] = entity.payload.get("diagnosis_date")
@@ -324,20 +324,48 @@ def _issue_row(issue: Issue, kind: Optional[str] = None, key: Optional[str] = No
     return row
 
 
-def project(graph: DatasetGraph, requested: Optional[Tuple[str, ...]] = None) -> Dict[str, List[Dict[str, Scalar]]]:
-    """Build a fresh snapshot with no mutation or pandas import."""
+def project(
+    graph: DatasetGraph,
+    requested: Optional[Tuple[str, ...]] = None,
+    members: Optional[Iterable[Any]] = None,
+) -> Dict[str, List[Dict[str, Scalar]]]:
+    """Build a fresh snapshot with no mutation or pandas import.
+
+    ``members`` restricts every table to those entities of ``graph``: rows of
+    other entities, links resolved to them, unresolved records not addressed
+    to a member and issues about non-members are left out. None projects the
+    whole graph.
+    """
 
     from embed_data_graph.clinical.incomplete import UnkeyedFinding
     from embed_data_graph.clinical.incomplete import UnkeyedRegistryEntry, UnresolvedClinicalRecord
+
+    if members is None:
+        def included(entity: Any) -> bool:
+            return True
+        unresolved_records: Mapping[Any, Any] = graph.unresolved_records
+        load_issues: Tuple[Issue, ...] = graph.load_issues
+    else:
+        chosen = list(members)
+        member_ids = {id(entity) for entity in chosen}
+
+        def included(entity: Any) -> bool:
+            return id(entity) in member_ids
+        unresolved_records = graph._unresolved_for(chosen)
+        load_issues = graph._issues_for(chosen, unresolved_records)
+
+    def exam_at(accession: str) -> Any:
+        exam = graph.exam(accession)
+        return exam if exam is not None and included(exam) else None
 
     names: Tuple[str, ...] = TABLE_NAMES
     output: Dict[str, List[Dict[str, Scalar]]] = {name: [] for name in names}
     wanted = set(names if requested is None else requested)
     schemas = {name: table_schema(name) for name in names}
-    diagnostics = [_issue_row(issue) for issue in graph.load_issues
+    diagnostics = [_issue_row(issue) for issue in load_issues
                    if "unresolved_record" not in issue.context] if "issues" in wanted else []
     unresolved_issues: Dict[str, Dict[str, List[Issue]]] = {}
-    for issue in graph.load_issues if "issues" in wanted else ():
+    for issue in load_issues if "issues" in wanted else ():
         if "unresolved_record" in issue.context:
             address_key = _encode(issue.context["unresolved_address"])
             record_marker = _encode(issue.context["unresolved_record"])
@@ -376,9 +404,11 @@ def project(graph: DatasetGraph, requested: Optional[Tuple[str, ...]] = None) ->
         if not project_rows and "values" not in wanted:
             continue
         for entity in graph._values(kind):
+            if not included(entity):
+                continue
             key = _encode(entity.key)
             if project_rows:
-                grain_row = normalize(_entity_row(entity, table, graph), table, kind, key)
+                grain_row = normalize(_entity_row(entity, table, exam_at), table, kind, key)
                 if table in wanted:
                     output[table].append(grain_row)
             if "values" not in wanted:
@@ -392,22 +422,28 @@ def project(graph: DatasetGraph, requested: Optional[Tuple[str, ...]] = None) ->
         if table not in wanted:
             continue
         for entity in graph._values(kind):
+            if not included(entity):
+                continue
             targets = set(getattr(entity, field))
             if table == "exam_registry":
-                targets = {resolved.key for target in targets
-                           for resolved in graph._resolve_reference("registry", target)} | {
-                               target for target in targets if not graph._resolve_reference("registry", target)}
+                # A pair names a tumor group; list member tumors, else keep the pair.
+                resolved = {target: [item for item in graph._resolve_reference("registry", target) if included(item)]
+                            for target in targets}
+                targets = {item.key for items in resolved.values() for item in items} | {
+                    target for target, items in resolved.items() if not items}
             for target in targets:
                 output[table].append(dict(source_key=_encode(entity.key), target_key=_encode(target)))
 
     unresolved: List[Tuple[Any, Any, str, str]] = []
     include_unresolved = bool(wanted & {"unresolved", "unresolved_values", "issues"})
-    for address, entries in (graph.unresolved_records.items() if include_unresolved else ()):
+    for address, entries in (unresolved_records.items() if include_unresolved else ()):
         for entry in entries:
             record = entry.get("record")
             kind = getattr(record, "kind", entry.get("kind", "unknown"))
             unresolved.append((address, record, kind, entry.get("reason", "unresolved")))
     for patient in (graph.patients if include_unresolved else ()):
+        if not included(patient):
+            continue
         for record in patient.unkeyed_registry_entries:
             unresolved.append((("registry", ("patient", patient.patient_id)), record, "registry", "missing_registry_identity"))
     occurrences: Dict[str, int] = {}
@@ -452,7 +488,7 @@ def project(graph: DatasetGraph, requested: Optional[Tuple[str, ...]] = None) ->
             if row["accession_number"] is None:
                 row["accession_number"] = accession
             if row["patient_id"] is None:
-                exam = graph.exam(accession)
+                exam = exam_at(accession)
                 row["patient_id"] = exam.patient_id if exam is not None else None
         applicable_dates: Tuple[str, ...] = ()
         if isinstance(record, UnresolvedClinicalRecord):
@@ -500,6 +536,20 @@ def require_pandas() -> Any:
             "or use records(name), which returns the same rows without pandas"
         ) from exc
     return pd
+
+
+def frames(graph: DatasetGraph, names: Optional[Iterable[str]] = None,
+           members: Optional[Iterable[Any]] = None) -> Dict[str, DataFrame]:
+    """DataFrames for ``names`` (default all) from one snapshot; see DatasetGraph.tables."""
+
+    require_pandas()
+    if isinstance(names, str):
+        raise TypeError("names must be an iterable of table names, not one string; use table(name)")
+    requested = tuple(dict.fromkeys(TABLE_NAMES if names is None else names))
+    for name in requested:
+        table_schema(name)
+    rows = project(graph, requested, members)
+    return {name: dataframe(rows[name], table_schema(name)) for name in requested}
 
 
 def dataframe(rows: List[Dict[str, Scalar]], schema: TableSchema) -> DataFrame:

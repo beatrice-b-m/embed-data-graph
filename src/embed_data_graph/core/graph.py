@@ -13,6 +13,7 @@ from typing import (
     Iterable,
     List,
     Literal,
+    Mapping,
     Optional,
     Set,
     Tuple,
@@ -1078,15 +1079,8 @@ class DatasetGraph:
         ['exams', 'patients']
         """
 
-        from embed_data_graph.core.tabular import TABLE_NAMES, dataframe, project, require_pandas, table_schema
-        require_pandas()
-        if isinstance(names, str):
-            raise TypeError("names must be an iterable of table names, not one string; use table(name)")
-        requested = tuple(dict.fromkeys(TABLE_NAMES if names is None else names))
-        for name in requested:
-            table_schema(name)
-        rows = project(self, requested)
-        return {name: dataframe(rows[name], table_schema(name)) for name in requested}
+        from embed_data_graph.core.tabular import frames
+        return frames(self, names)
 
     # -- selection and copies --------------------------------------------------
 
@@ -1193,6 +1187,27 @@ class DatasetGraph:
         records = self._record_index()
         return {group: self._copy(selected, records) for group, selected in groups.items()}
 
+    def _unresolved_for(
+        self, entities: Iterable[MutableEntity], records: Optional[Dict[Any, List[Tuple[int, Any]]]] = None,
+    ) -> Dict[Any, Any]:
+        """Unresolved records addressed to any of ``entities``, in source order (not copied)."""
+
+        index = self._record_index() if records is None else records
+        matched = {entry for item in entities for entry in index.get((item.kind, item.key), ())}
+        return {address: self.unresolved_records[address] for _, address in sorted(matched, key=lambda entry: entry[0])}
+
+    def _issues_for(self, entities: Iterable[MutableEntity], unresolved: Mapping[Any, Any]) -> Tuple[Issue, ...]:
+        """Load issues about any of ``entities`` or about one of the ``unresolved`` addresses."""
+
+        from embed_data_graph.core.tabular import _encode, _issue_row
+        keys = {(item.kind, _encode(item.key)) for item in entities}
+        kept = []
+        for issue in self.load_issues:
+            row = _issue_row(issue)
+            if (row["kind"], row["entity_key"]) in keys or issue.context.get("unresolved_address") in unresolved:
+                kept.append(issue)
+        return tuple(kept)
+
     def _record_index(self) -> Dict[Any, List[Tuple[int, Any]]]:
         """Unresolved-record addresses by each entity address they name."""
 
@@ -1238,19 +1253,11 @@ class DatasetGraph:
         output = DatasetGraph(source_scope=self.source_scope)
         output._add(copies.values())
         output._context = {id(copies[marker]) for marker in context}
-        index = self._record_index() if records is None else records
-        matched = {
-            entry
-            for item in (*members.values(), *context.values())
-            for entry in index.get((item.kind, item.key), ())
-        }
-        for _, address in sorted(matched, key=lambda entry: entry[0]):
-            output.unresolved_records[deepcopy(address)] = deepcopy(self.unresolved_records[address])
-        from embed_data_graph.core.tabular import _encode, _issue_row
-        keys = {(obj.kind, _encode(obj.key)) for kind in KINDS for obj in output._values(kind)}
-        output.load_issues = tuple(issue for issue in self.load_issues
-                                  if (_issue_row(issue)["kind"], _issue_row(issue)["entity_key"]) in keys
-                                  or issue.context.get("unresolved_address") in output.unresolved_records)
+        included = [*members.values(), *context.values()]
+        unresolved = self._unresolved_for(included, records)
+        for address, entries in unresolved.items():
+            output.unresolved_records[deepcopy(address)] = deepcopy(entries)
+        output.load_issues = self._issues_for(included, unresolved)
         return output
 
     def is_context(self, entity: MutableEntity) -> bool:
