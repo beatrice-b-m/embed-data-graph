@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, fields, is_dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from enum import Enum
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Tuple, Union
 
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.source import Issue, is_null_scalar
+from embed_data_graph.core.dates import parse_clinical_date
 
 if TYPE_CHECKING:
     from pandas import DataFrame  # type: ignore[import-untyped]
@@ -206,23 +207,11 @@ def _leaves(value: Any, path: str = "") -> Iterable[Tuple[str, Scalar]]:
 
 
 def _date(value: Any) -> Optional[datetime]:
-    if value is None or value == "":
+    """Parse with the shared D2 grammar to naive UTC, within pandas nanosecond bounds."""
+
+    result = parse_clinical_date(value)
+    if result is None:
         return None
-    if isinstance(value, datetime):
-        result = value
-    elif isinstance(value, date):
-        result = datetime.combine(value, datetime.min.time())
-    else:
-        text = str(value).strip()
-        try:
-            result = datetime.fromisoformat(text.replace("Z", "+00:00"))
-        except ValueError:
-            try:
-                result = datetime.strptime(text, "%m/%d/%Y")
-            except ValueError:
-                return None
-    if result.tzinfo is not None:
-        result = result.astimezone(timezone.utc).replace(tzinfo=None)
     # Keep identical records/DataFrame semantics within nanosecond pandas bounds.
     return result if datetime(1678, 1, 1) <= result < datetime(2262, 1, 1) else None
 

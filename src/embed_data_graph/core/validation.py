@@ -10,6 +10,7 @@ from typing import Any, Callable, Iterable, Tuple
 from embed_data_graph.core.entity import MutableEntity
 from embed_data_graph.core.primitives import ImageModality
 from embed_data_graph.core.source import Issue, IssueSeverity
+from embed_data_graph.core.dates import parse_clinical_day
 
 
 @dataclass(frozen=True)
@@ -171,13 +172,11 @@ def _quality(obj: Any) -> Iterable[Issue]:
         if value is None and field == "performed_date":
             value = getattr(getattr(obj, "identity", None), field, None)
         if value is not None:
-            try:
-                parsed = date.fromisoformat(str(value)[:10])
-            except (TypeError, ValueError):
+            parsed = parse_clinical_day(value)
+            if parsed is None:
                 yield issue("date_format", "Supplied date is not a calendar date", field=field, value=value)
-            else:
-                if parsed.year < 1800 or parsed > date.today():
-                    yield issue("date_plausibility", "Supplied date is outside the plausibility range", field=field, value=value)
+            elif parsed.year < 1800 or parsed > date.today():
+                yield issue("date_plausibility", "Supplied date is outside the plausibility range", field=field, value=value)
     severity = getattr(obj, "severity", None)
     raw = getattr(obj, "raw_severity", None)
     if raw is not None:

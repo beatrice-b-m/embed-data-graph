@@ -80,7 +80,8 @@ class Exam(MutableEntity):
         Owning patient. When given, it is also recorded as a source claim.
         Default None.
     exam_date : str or None, optional
-        Exam date as supplied, conventionally ISO ``YYYY-MM-DD``. Default None.
+        Exam date as supplied, conventionally ISO ``YYYY-MM-DD``; any form of the
+        clinical date grammar (see ``core.dates``) is read as a date. Default None.
     description : str or None, optional
         Source exam (procedure) description. Default None.
     density : Code or None, optional

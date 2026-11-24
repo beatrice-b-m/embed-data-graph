@@ -97,8 +97,9 @@ completeness. A source claim is never promoted to ownership by projection.
 
 ## Dates, codes and diagnostics
 
-Date columns accept ISO dates/timestamps (including UTC offsets) and US
-`MM/DD/YYYY`, normalized to naive UTC. Supported range is 1678-01-01 inclusive
+Date columns use the library's clinical date grammar: ISO dates/timestamps
+(including UTC offsets), `YYYYMMDD` text or integers, and US `MM/DD/YYYY`,
+normalized to naive UTC. Other text, such as ISO week dates, is not a date. Supported range is 1678-01-01 inclusive
 through 2262-01-01 exclusive, so records and nanosecond DataFrames agree.
 Unparseable, out-of-range and missing dates become null and produce `invalid_date`
 or `missing_date` rows in `issues`. For the shared `unresolved` schema, only

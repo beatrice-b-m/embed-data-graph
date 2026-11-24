@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from math import isfinite
 from numbers import Integral, Real
@@ -29,6 +29,7 @@ from embed_data_graph.clinical.pathology import Pathology, UnresolvedClinicalRec
 from embed_data_graph.clinical.procedures import Procedure
 from embed_data_graph.core.anatomy import AnatomicalPosition, Quadrant
 from embed_data_graph.core.codes import Code, Vocabulary
+from embed_data_graph.core.dates import parse_clinical_day
 from embed_data_graph.core.graph import DatasetGraph
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.source import Issue, IssueSeverity, SourceRef
@@ -1836,29 +1837,9 @@ def _birth_year_value(value: Any) -> Optional[int]:
 
 
 def _date_value(value: Any) -> Optional[date]:
-    """Return a calendar date from a date, datetime or ISO/YYYYMMDD text, else None.
+    """Return the reported calendar day of a source date value, else None (D2 grammar)."""
 
-    Missing values, including pandas ``NaT`` (a ``datetime`` subclass whose
-    ``date()`` is not a ``date``), are None rather than a date-like sentinel.
-    """
-
-    value = scalar(value)
-    if is_missing(value):
-        return None
-    if isinstance(value, datetime):
-        return value.date()
-    if type(value) is date:
-        return value
-    text = str(value).strip()
-    if len(text) == 8 and text.isdigit():
-        try:
-            return date(int(text[:4]), int(text[4:6]), int(text[6:]))
-        except ValueError:
-            return None
-    try:
-        return date.fromisoformat(text)
-    except ValueError:
-        return None
+    return parse_clinical_day(scalar(value))
 
 
 __all__ = ["LoadReport", "load_embed"]

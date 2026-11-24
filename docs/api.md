@@ -223,7 +223,7 @@ on each call so exams may load before or after the history.
 `Patient.history_as_of(date, kind=None)` returns the facts known on or before
 the date and leaves out those without a resolvable date: no context accession,
 a context exam that is not loaded, owned or claimed by another patient, or
-without an ISO date. A load reports the first, third and fourth cases once per
+without a date in the clinical grammar (ISO, `YYYYMMDD` or `MM/DD/YYYY`). A load reports the first, third and fourth cases once per
 call as the WARNING `history_known_on_unresolved` with counts by reason; an
 exam not yet loaded is not reported because a later load can resolve it. The
 known-on date is not when the reported event happened.

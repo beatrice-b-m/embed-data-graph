@@ -9,6 +9,7 @@ the table is compiled at release.
 
 - kind: support | old: Python 3.9–3.13 | new: Python 3.12–3.13 (`requires-python = ">=3.12"`) | action: run on Python 3.12 or newer | silent: no
 - kind: removed | old: `embed_data_graph.imaging.landmarks` (`ImageLandmark`, `LandmarkType`, `BreastGeometry`), `core.anatomy.ContinuousAnatomicalPosition`, `MammogramImage(landmarks=...)`, `.landmarks`, `.add_landmark()`, `.breast_geometry()`, `to_dict()['landmarks']` | new: none (landmark identification and localization are downstream processing; see the separate mammo-landmark-pipeline project) | action: keep landmarks in `image.metadata` or a downstream package | silent: no
+- kind: behavior | old: four date parsers (validation and history anchors ISO-only; projection ISO + `MM/DD/YYYY`, with Python-version-dependent `fromisoformat` extensions) | new: one grammar everywhere: ISO with optional time/offset, `YYYYMMDD` text or integer, `MM/DD/YYYY` (`core.dates`) | action: expect US and `YYYYMMDD` dates to anchor history, attribute contexts and body measurements and to pass `validate` (no `date_format`); ISO-week and other extended text is no longer a date in projection; `history_as_of`/`attribute_as_of`/`attribute_resolution` also accept date text | silent: yes
 
 ### Faster graph loading and tabular projection
 

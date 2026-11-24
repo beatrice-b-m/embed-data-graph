@@ -231,8 +231,12 @@ retain one row per registered entity and deterministic semantic keys, including
 when source DataFrame indexes are duplicated or reordered. Supplemental snapshot
 records have occurrence keys that are explicitly not clinical identities.
 
-Date parsing is strict ISO (including timestamps) or US `MM/DD/YYYY`, normalized
-to naive UTC, within 1678-01-01 inclusive to 2262-01-01 exclusive. Missing or
+The library uses one clinical date grammar everywhere (loading, validation, as-of lookups
+and projection): ISO dates or timestamps with an optional UTC offset, `YYYYMMDD`
+text or integers, and US `MM/DD/YYYY`. Other text, such as ISO week dates, is
+not a date. Day-level uses (identity, validation, `history_as_of`,
+`attribute_as_of`) take the calendar day as reported, so an offset never moves
+the clinical day. Projection normalizes to naive UTC, within 1678-01-01 inclusive to 2262-01-01 exclusive. Missing or
 invalid dates are null with projection issues. `graph.load_issues` retains
 historical load diagnostics, deduplicated across loads; projection issues are
 computed on demand and do not mutate it. Partitions/selections retain load issues
