@@ -10,7 +10,8 @@ from embed_data_graph.clinical.pathology import (
 )
 from embed_data_graph.clinical.procedures import Procedure, ProcedureIdentity
 from embed_data_graph.core.primitives import Laterality
-from embed_data_graph.core.source import Issue, SourceRef
+from embed_data_graph.core.dates import parse_clinical_day
+from embed_data_graph.core.source import Issue, IssueSeverity, SourceRef
 from embed_data_graph.sources.embed._values import cell, code, identifier, text
 from embed_data_graph.sources.embed.vocabulary import PATHOLOGY_DESCRIPTOR, PROCEDURE_TYPE
 
@@ -44,7 +45,8 @@ def normalize_procedure(
     """
 
     patient_id = identifier(cell(row, columns.get("patient_id")))
-    performed_date = text(cell(row, columns.get("performed_date", columns.get("procedure_date"))))
+    raw_date = cell(row, columns.get("performed_date", columns.get("procedure_date")))
+    performed_date, date_unparsed = canonical_procedure_date(raw_date)
     procedure_type = PROCEDURE_TYPE.decode(code(cell(row, columns.get("procedure_type"))))
     laterality = Laterality.coerce(text(cell(row, columns.get("laterality"))))
     missing = tuple(
@@ -72,18 +74,24 @@ def normalize_procedure(
     assert patient_id is not None
     assert performed_date is not None
     assert procedure_type is not None
-    return (
-        Procedure(
-            identity=ProcedureIdentity(
-                patient_id=patient_id,
-                performed_date=performed_date,
-                procedure_type=procedure_type,
-                laterality=laterality,
-            ),
-            sources=[] if source is None else [source],
-        ),
-        (),
+    identity = ProcedureIdentity(
+        patient_id=patient_id,
+        performed_date=performed_date,
+        procedure_type=procedure_type,
+        laterality=laterality,
     )
+    issues: tuple[Issue, ...] = ()
+    if date_unparsed:
+        issues = (
+            Issue(
+                code="value_parse",
+                message="A populated value could not be parsed and became unknown",
+                severity=IssueSeverity.WARNING,
+                source=source,
+                context={"grain": "procedure", "identity": identity, "field": "performed_date", "value": raw_date},
+            ),
+        )
+    return Procedure(identity=identity, sources=[] if source is None else [source]), issues
 
 
 def normalize_pathology(
@@ -161,4 +169,21 @@ def _optional_bool(value: Any) -> Optional[bool]:
     return None
 
 
-__all__ = ["normalize_pathology", "normalize_procedure"]
+def canonical_procedure_date(value: Any) -> tuple[Optional[str], bool]:
+    """Return a procedure date as identity text and whether it failed to parse.
+
+    A date in the clinical grammar (ISO, ``YYYYMMDD``, ``MM/DD/YYYY``, or a typed
+    date or timestamp) becomes its reported day in ISO ``YYYY-MM-DD``, so every
+    input form of one date gives one procedure identity. Text outside the
+    grammar keeps its stripped form, as before, and is flagged as unparsed.
+    Missing values give ``(None, False)``.
+    """
+
+    day = parse_clinical_day(value)
+    if day is not None:
+        return day.isoformat(), False
+    raw = text(value)
+    return raw, raw is not None
+
+
+__all__ = ["canonical_procedure_date", "normalize_pathology", "normalize_procedure"]

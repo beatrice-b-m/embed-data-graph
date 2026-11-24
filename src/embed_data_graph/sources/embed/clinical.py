@@ -32,7 +32,11 @@ from embed_data_graph.core.graph import DatasetGraph
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.source import Issue, IssueSeverity
 from embed_data_graph.sources.embed._values import Claims, cell, code, identifier, reconcile_merge, record_claims, text
-from embed_data_graph.sources.embed.procedures_pathology import normalize_pathology, normalize_procedure
+from embed_data_graph.sources.embed.procedures_pathology import (
+    canonical_procedure_date,
+    normalize_pathology,
+    normalize_procedure,
+)
 from embed_data_graph.sources.embed.vocabulary import PROCEDURE_TYPE
 
 ColumnMap = Mapping[str, Optional[str]]
@@ -169,12 +173,21 @@ def _collect_procedure(
     _claim(state, row, "magview" if wide else "procedures", columns)
     record_attachment = _record_attachment(attachment, row, columns)
     state.addressed[("clinical", "procedure", record_attachment)] = None
-    procedure, _ = normalize_procedure(row, columns)
+    procedure, found = normalize_procedure(row, columns)
+    _report_parse_issues(state, found)
     if procedure is None:
         state.keep_unresolved("procedure", record_attachment, row, "incomplete_procedure_identity", columns)
         return
     payload = {name: column for name, column in columns.items() if name not in _PROCEDURE_IDENTITY_FIELDS}
     grouped[procedure.identity].append(_ProcedureRow(procedure, attachment, row, payload))
+
+
+def _report_parse_issues(state: _Snapshot, found: Iterable[Issue]) -> None:
+    """Keep each ``value_parse`` issue once, though procedure and pathology rows repeat it."""
+
+    for issue in found:
+        if issue.code == "value_parse" and issue not in state.issues:
+            state.issues.append(issue)
 
 
 def _collect_pathology(
@@ -194,7 +207,8 @@ def _collect_pathology(
     # The row addresses its own exam or finding even when it resolves, so a
     # corrected row replaces what an earlier incomplete one left there.
     state.addressed[("clinical", "pathology", _record_attachment(attachment, row, columns))] = None
-    procedure, _ = normalize_procedure(row, columns)
+    procedure, found = normalize_procedure(row, columns)
+    _report_parse_issues(state, found)
     if procedure is not None:
         # Pathology rows also establish the procedure they were reported for.
         procedure_rows[procedure.identity].append(_ProcedureRow(procedure, attachment, row, {}))
@@ -562,7 +576,7 @@ def _unresolved_record(
         accession_number=_id_at(payload, columns.get("accession")),
         finding_number=_id_at(payload, columns.get("finding_number")),
         laterality=Laterality.coerce(text(cell(payload, columns.get("laterality")))),
-        performed_date=text(cell(payload, columns.get("performed_date", columns.get("procedure_date")))),
+        performed_date=canonical_procedure_date(cell(payload, columns.get("performed_date", columns.get("procedure_date"))))[0],
         procedure_type=PROCEDURE_TYPE.decode(code(cell(payload, columns.get("procedure_type")))),
         severity=pathology.get("severity"),
         raw_severity=pathology.get("raw_severity"),
