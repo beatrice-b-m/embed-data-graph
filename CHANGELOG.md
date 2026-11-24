@@ -36,6 +36,7 @@ the table is compiled at release.
 - kind: added | old: `code == "S"` (always False) or `code.code == "S"` | new: `Code.matches(*codes)` (case-insensitive; comma-separated text as token sets) | action: optional | silent: no
 - kind: typing | old: `ProcedureIdentity(procedure_type: Code, laterality: Laterality)` while runtime accepted text | new: constructor accepts `Code | str` and `Laterality | str`; attributes stay `Code` and `Laterality` | action: none | silent: yes
 - kind: typing | old: `RegionOfInterest.frame_provenance: Optional[str]` | new: `Optional[Literal["source_supplied", "source_derived"]]` (`imaging.rois.FrameProvenance`); not checked at runtime | action: type checkers flag other strings | silent: yes
+- kind: added | old: unpack `pathology.identity` (`(patient_id, record_id)` or `("procedure", ProcedureIdentity)`) | new: read-only `Pathology.patient_id`, `.record_id`, `.procedure_identity` | action: optional | silent: no
 
 ### Faster graph loading and tabular projection
 

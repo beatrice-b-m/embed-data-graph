@@ -13,6 +13,7 @@ from embed_data_graph.core.source import SourceRef, optional_source
 
 if TYPE_CHECKING:
     from embed_data_graph.clinical.exams import Exam
+    from embed_data_graph.clinical.procedures import ProcedureIdentity
 
 
 
@@ -131,10 +132,17 @@ class Pathology(MutableEntity):
     TypeError
         No usable identity, or the identity is unhashable.
 
+    Notes
+    -----
+    ``patient_id``, ``procedure_identity`` and ``record_id`` are read-only views
+    of the key. Each documented key shape sets exactly one of the last two; any
+    other explicit identity leaves all three None.
+
     Examples
     --------
-    >>> Pathology(patient_id="P1", record_id="report1").identity
-    ('P1', 'report1')
+    >>> bundle = Pathology(patient_id="P1", record_id="report1")
+    >>> bundle.identity, bundle.patient_id, bundle.record_id, bundle.procedure_identity
+    (('P1', 'report1'), 'P1', 'report1', None)
     """
 
     kind = "pathology"
@@ -233,6 +241,41 @@ class Pathology(MutableEntity):
 
         self.descriptors = (*self.descriptors, descriptor)
         return descriptor
+
+    @property
+    def patient_id(self) -> Optional[str]:
+        """Patient the bundle belongs to, decoded from its key.
+
+        The procedure's patient for a procedure-keyed bundle, the explicit
+        ``patient_id`` for a record-keyed one, else None. Read-only: change the
+        key with ``graph.rekey``.
+        """
+
+        return self._scope_patient_id()
+
+    @property
+    def procedure_identity(self) -> Optional["ProcedureIdentity"]:
+        """The procedure a ``("procedure", ProcedureIdentity)`` key names, else None.
+
+        Present for MagView pathology, which belongs to the procedure it was
+        reported for. The procedure entity itself may be missing from the
+        graph; resolve it with ``graph.procedure(bundle.procedure_identity)``.
+        """
+
+        identity = self.identity
+        if isinstance(identity, tuple) and len(identity) == 2 and identity[0] == "procedure":
+            return identity[1]
+        return None
+
+    @property
+    def record_id(self) -> Optional[Hashable]:
+        """The ``record_id`` of a ``(patient_id, record_id)`` key, else None."""
+
+        identity = self.identity
+        if (isinstance(identity, tuple) and len(identity) == 2 and identity[0] != "procedure"
+                and isinstance(identity[0], str)):
+            return identity[1]
+        return None
 
     def _scope_patient_id(self) -> Optional[str]:
         # Identity is (patient_id, record_id) or ("procedure", ProcedureIdentity).

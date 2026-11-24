@@ -175,7 +175,9 @@ negative result.
 
 A pathology bundle is keyed by a supplied patient-scoped record ID,
 `(patient_id, record_id)`, or, for MagView procedure rows without one, by the
-procedure it was reported for, `("procedure", ProcedureIdentity)`. The
+procedure it was reported for, `("procedure", ProcedureIdentity)`. Read the
+parts with `bundle.patient_id`, `bundle.record_id` and
+`bundle.procedure_identity` instead of unpacking the tuple. The
 provisional report date (`pdate_anon`) is an attribute, never part of the key,
 and is not a diagnosis or event date. Descriptor slots belong to the bundle;
 duplicate values and order are preserved. Pathology without a complete
