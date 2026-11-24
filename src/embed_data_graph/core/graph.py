@@ -662,9 +662,9 @@ class DatasetGraph:
             self.set_patient_claims(exam, {*exam.asserted_patient_ids, cast(str, parent.key)})
             return child
         if ref.many:
-            self.update(holder, **{ref.field: {*getattr(holder, ref.field), target}})
+            self._apply_update(holder, {ref.field: {*getattr(holder, ref.field), target}})
         elif getattr(holder, ref.field) is None:
-            self.update(holder, **{ref.field: target})
+            self._apply_update(holder, {ref.field: target})
         return child
 
     def detach(self, parent: MutableEntity, child: _EntityT) -> _EntityT:
@@ -711,11 +711,11 @@ class DatasetGraph:
                     raise ValueError("Assign a tumor ID to the legacy entry before detaching one group member")
                 targets.remove(group)
                 targets.update(item.key for item in members)
-            self.update(holder, **{ref.field: targets - {target}})
+            self._apply_update(holder, {ref.field: targets - {target}})
         elif ref.field in holder.__key_fields__:
             raise ValueError(f"{holder.kind}.{ref.field} is part of its key; pop or rekey it instead")
         elif getattr(holder, ref.field) == target:
-            self.update(holder, **{ref.field: None})
+            self._apply_update(holder, {ref.field: None})
         return child
 
     def set_patient_claims(self, exam: Exam, patient_ids: Iterable[str]) -> None:
@@ -792,15 +792,19 @@ class DatasetGraph:
 
     # -- mutation ------------------------------------------------------------
 
-    def update(self, entity: _EntityT, **values: Any) -> _EntityT:
+    def update(self, entity: _EntityT, *, allow_new: bool = False, **values: Any) -> _EntityT:
         """Change fields of a registered entity in place, keeping indexes coherent.
 
         Parameters
         ----------
         entity : MutableEntity
             Entity owned by this graph.
+        allow_new : bool, optional
+            Default False rejects names the entity does not have (a typo
+            raises instead of adding an attribute). True adds consumer
+            attributes.
         **values
-            Field names, including consumer attributes, to new values.
+            Field names, including existing consumer attributes, to new values.
 
         Returns
         -------
@@ -810,8 +814,9 @@ class DatasetGraph:
         Raises
         ------
         ValueError
-            ``entity`` belongs elsewhere, or a new key or original-image source
-            SOP UID is held by another entity. Nothing changes in that case.
+            ``entity`` belongs elsewhere, a name is unknown and ``allow_new``
+            is False, or a new key or original-image source SOP UID is held by
+            another entity. Nothing changes in any of these cases.
 
         Notes
         -----
@@ -822,6 +827,12 @@ class DatasetGraph:
         """
 
         self._require_member(entity)
+        entity._check_update_names(values, allow_new)
+        return self._apply_update(entity, values)
+
+    def _apply_update(self, entity: _EntityT, values: Dict[str, Any]) -> _EntityT:
+        """Apply checked or internal field changes; see ``update``."""
+
         prepared = entity._prepare_update({name: entity._coerce(name, value) for name, value in values.items()})
         if not entity._indexed_fields().intersection(prepared):
             for name, value in prepared.items():

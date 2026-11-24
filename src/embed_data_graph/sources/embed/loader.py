@@ -851,7 +851,7 @@ def _load_patients(
                     values.append(item.value)
             scalars[attribute] = values[0] if len(values) == 1 else None
         if scalars:
-            graph.update(patient, **scalars)
+            graph._apply_update(patient, dict(scalars))
 
 
 _PATIENT_SCALARS = frozenset({"sex", "race", "ethnicity", "birth_year", "cohort_number"})

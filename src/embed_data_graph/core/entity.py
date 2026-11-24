@@ -22,6 +22,7 @@ from typing import (
     Dict,
     FrozenSet,
     Hashable,
+    Iterable,
     Mapping,
     Optional,
     Tuple,
@@ -144,30 +145,66 @@ class MutableEntity:
         values = tuple(overrides.get(name, getattr(self, name)) for name in self.__key_fields__)
         return values[0] if len(values) == 1 else values
 
-    def update(self: _EntitySelf, **values: Any) -> _EntitySelf:
+    def update(self: _EntitySelf, *, allow_new: bool = False, **values: Any) -> _EntitySelf:
         """Set fields in place and return this same object.
 
         Parameters
         ----------
+        allow_new : bool, optional
+            Default False rejects names this entity does not have, so a typo
+            such as ``descripton=`` raises instead of silently adding an
+            attribute. True adds consumer attributes.
         **values
-            Field names, including consumer-defined attributes, to new values.
-            A registered entity delegates to its graph, which rejects a key
-            collision before changing anything and rewrites the keys stored by
-            related entities. No quality validation runs.
+            Field names to new values: declared fields, attributes the entity
+            already has (including consumer attributes), or new names with
+            ``allow_new=True``. A registered entity delegates to its graph,
+            which rejects a key collision before changing anything and
+            rewrites the keys stored by related entities. No quality
+            validation runs.
 
         Returns
         -------
         MutableEntity
             ``self``, with its concrete type.
+
+        Raises
+        ------
+        ValueError
+            A name is unknown and ``allow_new`` is False, or (when registered)
+            a key collision. Nothing changes in either case.
         """
 
         graph = self.graph
         if graph is not None:
-            graph.update(self, **values)
+            graph.update(self, allow_new=allow_new, **values)
         else:
+            self._check_update_names(values, allow_new)
             for name, value in self._prepare_update(dict(values)).items():
                 self._assign(name, value)
         return self
+
+    def _check_update_names(self, names: Iterable[str], allow_new: bool) -> None:
+        """Reject names the caller passed that this entity does not have.
+
+        Runs on the caller's names before ``_prepare_update``, which subclasses
+        override (and which may add private bookkeeping fields). Known names
+        are declared fields and class attributes, attributes already set on
+        the instance, and private names (leading underscore) used internally.
+        """
+
+        if allow_new:
+            return
+        cls = type(self)
+        unknown = sorted(
+            name for name in names
+            if not name.startswith("_") and name not in self.__dict__ and not hasattr(cls, name)
+            and not any(name in getattr(klass, "__annotations__", {}) for klass in cls.__mro__)
+        )
+        if unknown:
+            raise ValueError(
+                f"{cls.__name__} has no field {', '.join(map(repr, unknown))}; "
+                "pass allow_new=True to add a consumer attribute"
+            )
 
     def rekey(self: _EntitySelf, **identifiers: Any) -> _EntitySelf:
         """Change key fields; like ``update`` but accepts only ``__key_fields__``.

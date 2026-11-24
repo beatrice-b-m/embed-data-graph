@@ -56,7 +56,9 @@ claims. Conflicting claims leave `patient_id` unset until
 persists on reload; source identities are unchanged.
 
 Each entity has `graph` (zero or one owner), `update(**fields)`, and
-`rekey(**key_fields)`. Changing a key, reference or source-alias field of a
+`rekey(**key_fields)`. `update` rejects a name the entity does not have, so a
+typo raises `ValueError` instead of adding an attribute; pass
+`update(allow_new=True, ...)` to add a consumer attribute. Changing a key, reference or source-alias field of a
 registered entity, by `update`, `rekey` or plain assignment, goes through the
 graph. A key change is propagated: every entity that stored the old key stores
 the new one, and entities whose own key includes it (findings of a rekeyed exam,

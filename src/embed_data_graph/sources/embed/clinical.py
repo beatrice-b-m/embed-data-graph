@@ -615,7 +615,7 @@ def _link(graph: DatasetGraph, kind: str, key: Hashable, attachment: Attachment)
     name = _REFERENCE_FIELDS[attachment[0]]
     current = getattr(entity, name)
     if attachment[1] not in current:
-        graph.update(entity, **{name: {*current, attachment[1]}})
+        graph._apply_update(entity, {name: {*current, attachment[1]}})
 
 
 def _comparison_key(value: Any) -> Optional[str]:
