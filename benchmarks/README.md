@@ -77,3 +77,19 @@ avoid constructing those tables. Projection time approximately doubled with each
 size in this fixture; sorting is O(n log n), with linear traversal and storage.
 This is synthetic evidence only, not a full private-data benchmark or a timing
 threshold. No million-row performance claim follows from these measurements.
+
+## Wide image rows (memory budget)
+
+`--wide-images ROWS` adds one case. It loads `ROWS` image rows padded to
+`--wide-columns` physical columns (default 150), as in full V1c metadata, and
+reports load time and peak and retained memory per image. The 0.4.0
+source-value store keeps every column, and its budget is about 4 GB per
+million images.
+
+```bash
+uv run --frozen python -m benchmarks.graph_loading --base 100 --repeats 1 --wide-images 100000
+```
+
+Baseline before the store: 2,000 rows × 150 columns retained about 2.2 KB per
+image, because unbound columns are dropped. Measured on Python 3.13, macOS,
+arm64.
