@@ -7,9 +7,8 @@ from embed_data_graph import (
     DbtForm, ViewModification, ViewPosition,
     DatasetGraph, Exam, Finding, Laterality, LoadReport,
     CancerRegistryEntry, MammogramImage, Patient, Pathology, RegionOfInterest,
-    UnkeyedRegistryEntry, UnresolvedClinicalRecord, load_embed,
+    Selection, UnkeyedRegistryEntry, UnresolvedClinicalRecord, load_embed,
 )
-from embed_data_graph.core.selection import Selection
 from embed_data_graph.core.tabular import TABLE_NAMES, Scalar, TableName, TableSchema
 from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding
 from embed_data_graph.clinical.attributes import AttributeResolution

@@ -19,6 +19,62 @@ the entity constructor for ordinary fields and their types. ROI factory overload
 expose base constructor options and preserve arbitrary subclass forwarding.
 These annotations do not introduce runtime validation or new root exports.
 
+## Public surface
+
+This table is the supported surface; `tests/packaging/test_public_surface.py`
+checks it against `embed_data_graph.__all__`. Import these names from
+`embed_data_graph`:
+
+| Name | Kind | Purpose |
+|---|---|---|
+| `load_embed` | function | Load EMBED tables into a graph |
+| `LoadReport` | class | Result of `load_embed`: graph, issues, counts |
+| `TableCounts` | class | Rows read and skipped for one loaded table |
+| `DatasetGraph` | class | Owns entities, lookups, projections and partitions |
+| `Selection` | class | Live entities chosen by `DatasetGraph.select` |
+| `Patient` | entity | Patient keyed by `patient_id` |
+| `Exam` | entity | Exam keyed by accession |
+| `BreastSide` | value | Per-side view of an exam's findings |
+| `Finding` | entity | Finding keyed by accession and finding number |
+| `Procedure` | entity | Performed procedure keyed by `ProcedureIdentity` |
+| `ProcedureIdentity` | value | Patient, date, type and side of a procedure |
+| `Pathology` | entity | Pathology bundle |
+| `CancerRegistryEntry` | entity | Registry tumor record |
+| `UnkeyedRegistryEntry` | value | Registry row without a registry ID |
+| `UnresolvedClinicalRecord` | value | Procedure or pathology row with incomplete identity |
+| `MammogramImage` | entity | Image metadata keyed by `image_id` |
+| `RegionOfInterest` | entity | ROI keyed by image and ROI key |
+| `Box` | value | Half-open ROI box |
+| `embed_box` | function | Convert a box to EMBED inclusive pixels |
+| `Code` | value | Source code with its meaning |
+| `Laterality` | enum | Breast side |
+| `ViewPosition` | enum | Mammography view |
+| `ImageModality` | enum | Image modality |
+| `DbtForm` | enum | DBT image form |
+| `ViewModification` | enum | View modifier |
+| `Issue` | value | One loading or validation diagnostic |
+| `IssueSeverity` | enum | Issue severity |
+| `SourceRef` | value | Physical source row reference |
+| `validate` | function | Read-only quality inspection |
+| `ValidationResult` | value | Result of `validate` |
+
+Supported specialist modules hold types that entities return or that need a
+module of their own:
+
+| Module | Contents |
+|---|---|
+| `embed_data_graph.clinical.attributes` | Patient attribute observations and resolution |
+| `embed_data_graph.clinical.findings` | Finding normalization evidence and warnings, record types |
+| `embed_data_graph.clinical.histories` | Reported medication, procedure and cancer history |
+| `embed_data_graph.clinical.incomplete` | Records kept without a complete identity |
+| `embed_data_graph.core.anatomy` | Anatomical position, quadrant and clock values |
+| `embed_data_graph.core.tabular` | `TableSchema`, `TableName`, `TABLE_NAMES`, `Scalar` |
+| `embed_data_graph.sources.embed.columns` | `DEFAULT_COLUMNS` and `resolve_columns` |
+| `embed_data_graph.sources.embed.vocabulary` | EMBED code vocabularies |
+
+Other modules, and every underscored name, are internal and may change
+without a migration note.
+
 ## Identity, relationships, and mutation
 
 The graph holds eight entity kinds, each keyed by its source identity:

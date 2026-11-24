@@ -12,7 +12,8 @@ EMBED files.
 
 ## Public surface
 
-The root facade exports the common working types:
+The root facade exports the common working types. The complete list, with the
+supported specialist modules, is the [public surface table](api.md#public-surface).
 
 ```python
 from embed_data_graph import (
