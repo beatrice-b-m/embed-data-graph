@@ -74,6 +74,10 @@ generated from the EMBED clinical-semantic catalog. After the catalog changes,
 regenerate them with `python -m tools.generate_embed_vocabulary --catalog
 <catalog-set.json>` instead of editing the tables by hand.
 
+Documentation code blocks fenced as `python` are executed by the test suite, one
+test per block; fence illustrative snippets as `pycon` or `text`. Every module
+in `examples/` is executed too.
+
 Test observable behavior through the public API. Do not assert private
 attributes, exact error-message text, docstring wording or module layout.
 
