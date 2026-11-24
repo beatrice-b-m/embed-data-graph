@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Set, Tuple, Union
 
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.entity import MutableEntity, Reference
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from embed_data_graph.clinical.pathology import Pathology
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class ProcedureIdentity:
     """Complete immutable identity for one resolved procedure.
 
@@ -28,12 +28,13 @@ class ProcedureIdentity:
     performed_date : str
         Non-empty reported procedure date, conventionally ISO YYYY-MM-DD.
         Construction checks text, validate checks dates.
-    procedure_type : Code
+    procedure_type : Code or str
         Reported procedure type (EMBED ``B`` needle biopsy, ``S`` surgical)
         with its meaning; part of the identity, compared by code. Text is
-        accepted as a code without meaning.
-    laterality : Laterality
-        Known LEFT, RIGHT or BILATERAL side. UNKNOWN raises ValueError.
+        stored as a Code without meaning, so the attribute is always a Code.
+    laterality : Laterality or str
+        Known LEFT, RIGHT or BILATERAL side, coerced to Laterality. UNKNOWN
+        raises ValueError.
     """
 
     patient_id: str
@@ -48,6 +49,15 @@ class ProcedureIdentity:
     """Reported procedure type and its meaning; compared by code."""
     laterality: Laterality
     """Known LEFT, RIGHT or BILATERAL side. UNKNOWN raises ValueError."""
+
+    def __init__(self, patient_id: str, performed_date: str, procedure_type: Union[Code, str],
+                 laterality: Union[Laterality, str]) -> None:
+        # Explicit so the signature accepts text while the attributes stay typed.
+        object.__setattr__(self, "patient_id", patient_id)
+        object.__setattr__(self, "performed_date", performed_date)
+        object.__setattr__(self, "procedure_type", procedure_type)
+        object.__setattr__(self, "laterality", laterality)
+        self.__post_init__()
 
     def __post_init__(self) -> None:
         for attribute in ("patient_id", "performed_date"):

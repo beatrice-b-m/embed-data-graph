@@ -4,10 +4,16 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple, Type, TypeVar, Union, overload
+from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Tuple, Type, TypeVar, Union, overload
 
 from embed_data_graph.core.entity import MutableEntity, Reference
 
+
+
+FrameProvenance = Literal["source_supplied", "source_derived"]
+"""Where an ROI's frame indices came from: ``"source_supplied"`` when EMBED
+listed them (``ROI_frames``), ``"source_derived"`` when EMBED derived them from
+depth (``ROI_depth_derived``). None means no frame facts were supplied."""
 
 CoordinateBox = Tuple[float, float, float, float]
 _RoiT = TypeVar("_RoiT", bound="RegionOfInterest")
@@ -97,8 +103,10 @@ class RegionOfInterest(MutableEntity):
     source_frame_indices : Tuple[int, ...], optional
         Supplied zero-based frame indices in original order. Empty means no
         frame facts, not all frames. Default: ().
-    frame_provenance : Optional[str], optional
-        Optional description of the source of frame assignments. Default: None.
+    frame_provenance : {"source_supplied", "source_derived"} or None, optional
+        Where the frame indices came from: listed by EMBED, or derived by EMBED
+        from depth (see ``FrameProvenance``). The value is not checked at
+        runtime. Default: None.
     frame_derivation_method : Optional[str], optional
         Optional method used to derive frame assignments; no depth is inferred
         here. Default: None.
@@ -157,8 +165,8 @@ class RegionOfInterest(MutableEntity):
     """Supplied zero-based frame indices in original order. Empty means no frame
     facts, not all frames. Default: ().
     """
-    frame_provenance: Optional[str]
-    """Optional description of the source of frame assignments. Default: None."""
+    frame_provenance: Optional[FrameProvenance]
+    """``"source_supplied"``, ``"source_derived"``, or None when no frame facts were supplied."""
     frame_derivation_method: Optional[str]
     """Optional method used to derive frame assignments; no depth is inferred here.
     Default: None.
@@ -187,7 +195,7 @@ class RegionOfInterest(MutableEntity):
         source_coordinates: Optional[CoordinateBox] = None,
         source_coordinate_convention: Optional[str] = None,
         source_frame_indices: Tuple[int, ...] = (),
-        frame_provenance: Optional[str] = None,
+        frame_provenance: Optional[FrameProvenance] = None,
         frame_derivation_method: Optional[str] = None,
         metadata: Optional[Mapping[str, Any]] = None,
     ) -> None:
@@ -249,7 +257,7 @@ class RegionOfInterest(MutableEntity):
         annotation_source: Optional[str] = None, confidence: Optional[float] = None,
         coordinate_frame_id: Optional[str] = None,
         source_frame_indices: Tuple[int, ...] = (),
-        frame_provenance: Optional[str] = None,
+        frame_provenance: Optional[FrameProvenance] = None,
         frame_derivation_method: Optional[str] = None,
         metadata: Optional[Mapping[str, Any]] = None,
     ) -> _RoiT: ...

@@ -1,6 +1,6 @@
 """Static consumer journey: checked by mypy, not executed by pytest."""
 from datetime import date
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Dict, List, Literal, Optional, Tuple, Union
 from typing_extensions import assert_type
 
 from embed_data_graph import (
@@ -14,6 +14,8 @@ from embed_data_graph.core.tabular import Scalar, TableSchema
 from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding
 from embed_data_graph.clinical.attributes import AttributeResolution
 from embed_data_graph.clinical.histories import CancerHistoryObservation, PatientHistoryObservation
+from embed_data_graph.clinical.procedures import ProcedureIdentity
+from embed_data_graph.core.codes import Code
 
 
 class ResearchPatient(Patient):
@@ -100,3 +102,9 @@ assert_type(registry_tumor.identity, Union[Tuple[str, str], Tuple[str, str, str]
 assert_type(registry_tumor.exams, Tuple[Exam, ...])
 assert_type(graph.registry_entry("P", "R", "1"), Optional[CancerRegistryEntry])
 assert_type(Exam("A", registry_references=[("P", "R", "1")]).registry_entries, Tuple[CancerRegistryEntry, ...])
+
+identity = ProcedureIdentity("P", "2020-01-01", "B", "L")
+assert_type(identity.procedure_type, Code)
+assert_type(identity.laterality, Laterality)
+assert_type(RegionOfInterest((0, 0, 1, 1), "I", "0", frame_provenance="source_supplied").frame_provenance,
+            Optional[Literal["source_supplied", "source_derived"]])

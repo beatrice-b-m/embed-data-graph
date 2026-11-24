@@ -34,6 +34,8 @@ the table is compiled at release.
 - kind: behavior | old: `MammogramImage`/`RegionOfInterest` kept surrounding whitespace in `image_id`/`roi_key` | new: stripped, like patient, accession and finding keys | action: none unless keys relied on padding | silent: yes
 - kind: move | old: `embed_data_graph.clinical.pathology.UnkeyedRegistryEntry` / `.UnresolvedClinicalRecord` | new: `embed_data_graph.clinical.incomplete` (beside `UnkeyedFinding` and `InvalidAccessionRecord`); root exports unchanged | action: import from `embed_data_graph` | silent: no
 - kind: added | old: `code == "S"` (always False) or `code.code == "S"` | new: `Code.matches(*codes)` (case-insensitive; comma-separated text as token sets) | action: optional | silent: no
+- kind: typing | old: `ProcedureIdentity(procedure_type: Code, laterality: Laterality)` while runtime accepted text | new: constructor accepts `Code | str` and `Laterality | str`; attributes stay `Code` and `Laterality` | action: none | silent: yes
+- kind: typing | old: `RegionOfInterest.frame_provenance: Optional[str]` | new: `Optional[Literal["source_supplied", "source_derived"]]` (`imaging.rois.FrameProvenance`); not checked at runtime | action: type checkers flag other strings | silent: yes
 
 ### Faster graph loading and tabular projection
 
