@@ -81,8 +81,11 @@ def load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mapping
                     graph.register(Patient(claim))
             record_claims(claims, accession, "images", patient_values)
 
-    automatic: dict[str, list[tuple[Mapping[str, Any], MammogramImage]]] = defaultdict(list)
-    explicit: dict[str, list[tuple[Mapping[str, Any], MammogramImage]]] = defaultdict(list)
+    # Each ROI row keeps the column map it was read with: image rows use the
+    # image's path and ID bindings, explicit ROI rows use the ROI bindings.
+    RoiRow = tuple[Mapping[str, Any], MammogramImage, Mapping[str, Optional[str]]]
+    automatic: dict[str, list[RoiRow]] = defaultdict(list)
+    explicit: dict[str, list[RoiRow]] = defaultdict(list)
     metadata_roi_columns = dict(roi_columns)
     for field in ("image_id", "source_path"):
         if image_columns.get(field) is not None:
@@ -93,7 +96,7 @@ def load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mapping
         for row in rows:
             image = _roi_image(row, cmap, image_columns, graph, issues, None if create_images else outside[table])
             if image is not None:
-                target_groups[image.image_id].append((row, image))
+                target_groups[image.image_id].append((row, image, cmap))
     if outside["rois"]:
         # Image rows were scoped by the loader; only explicit ROI rows are new here.
         issues.append(outside_graph_issue("rois", len(outside["rois"])))
@@ -102,12 +105,12 @@ def load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mapping
         image = roi_rows[0][1]
         collections: list[tuple[RegionOfInterest, ...]] = []
         invalid = False
-        for row, _ in roi_rows:
-            raw = _mapped(row, roi_columns, "coordinates")
+        for row, _, cmap in roi_rows:
+            raw = _mapped(row, cmap, "coordinates")
             if is_missing(raw):
                 continue
             try:
-                collection = _collection(row, roi_columns, image)
+                collection = _collection(row, cmap, image)
             except (ValueError, TypeError, SyntaxError) as exc:
                 _issue(issues, "invalid_roi_collection", str(exc), image_id=image_id)
                 invalid = True
