@@ -1,4 +1,4 @@
-"""Time the graph and DataFrame stages used by embed-label-pipeline's default inputs."""
+"""Time graph construction and a 17-table DataFrame projection workload on synthetic EMBED rows."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import pandas as pd
 from embed_data_graph import load_embed
 from embed_data_graph.sources.embed.columns import DEFAULT_COLUMNS
 
-# inputs.parameters.views in embed-label-pipeline at eb4f8a1
+# The 17 tables a label-pipeline consumer requests (embed-label-pipeline inputs.yaml at eb4f8a1)
 VIEWS = (
     "patients", "exams", "findings", "procedures", "pathology", "registry",
     "exam_registry", "exam_patients", "exam_links", "procedure_findings", "procedure_exams",

@@ -15,7 +15,7 @@ the table is compiled at release.
   when projecting graph data. In a synthetic ELP load with 96,000 MagView rows
   and 1,600 registry rows, median loading time fell from 26.35 s to 16.01 s
   and median peak RSS rose from 1,666 to 1,857 MiB.
-  [Loading profile and reproduction steps](benchmarks/label-pipeline-loading.md)
+  [Loading profile and reproduction steps](benchmarks/projection-workload.md)
 
 ### Descriptor slots on unresolved pathology rows (#38)
 

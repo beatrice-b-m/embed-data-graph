@@ -1,9 +1,8 @@
 # EMBED Data Graph loading measurements
 
-For the clinical MagView and registry path used by `elp.run()`, see the
-[label pipeline loading profile](label-pipeline-loading.md). It measures graph
-construction and the 17 requested DataFrames separately, compares the two
-optimizations enabled in this library, and includes a downstream profiler.
+For graph construction plus a 17-table DataFrame projection on wide MagView and
+registry rows, see the [projection workload](projection-workload.md). It records
+where loading and projection time go and which data properties matter.
 
 Measured 2026-09-23 against `b180feb` on branch `refactor/catalog-alignment`.
 Python 3.13.11, macOS-26.5.1-arm64-arm-64bit-Mach-O.
