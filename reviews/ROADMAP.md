@@ -57,6 +57,24 @@ give the full reasoning. §8 lists the specific overrides.
 
 ## 2. Stage A: housekeeping and goldens
 
+**Status: done (2026-11-24) on branch `refactor/v0.4.0`.**
+
+| Item | Commit |
+|---|---|
+| A1 | `825d3ef` |
+| A2 | `ee24f93` |
+| A3 | `772814b` |
+| A4 | `e290b8d` |
+| A5 | `3096791` |
+| A6 | `2241083` |
+| A7 | local deletion only |
+| A8 | `b1988b2` |
+
+Capturing the goldens exposed one unplanned bug, fixed in `1f781cc`.
+`graph.unresolved_records` and `Patient.unresolved_clinical_records` were
+ordered by string hash seed, so their order differed between processes. A
+regression test runs the load under several seeds.
+
 No observable library behavior changes in this stage. It can start now.
 
 | # | Item | Notes |
