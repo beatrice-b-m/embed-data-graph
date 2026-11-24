@@ -79,8 +79,10 @@ source and normalized laterality, stages, receptors and vital status. Their
 `registry_id` is null; the `registry` entity table still contains keyed entities
 only. Raw registry payload remains in `unresolved_values` for audit.
 
-`record_key` encodes the address and semantic record
-contents plus an occurrence number for identical rows. It identifies a snapshot
+`record_key` is a fixed-length digest of the address and semantic record
+contents, followed by `:` and an occurrence number for identical rows
+(for example `3f2a…c9:0`). The same value appears in `unresolved`,
+`unresolved_values` and, for issues about that record, `issues.entity_key`. It identifies a snapshot
 occurrence only, never a clinical identity or cross-load match. Duplicates stay
 visible. `unresolved_values` exposes their remaining semantic leaves; raw physical
 clinical-row payloads are excluded. Invalid-accession mapped values retain their

@@ -1,6 +1,7 @@
 """Deterministic scalar projections; pandas is imported only by DataFrame calls."""
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass, fields, is_dataclass
 from datetime import date, datetime
@@ -405,7 +406,11 @@ def project(graph: DatasetGraph, requested: Optional[Tuple[str, ...]] = None) ->
         base = _encode((address, leaves, kind, reason))
         occurrence = occurrences.get(base, 0)
         occurrences[base] = occurrence + 1
-        key = _encode((base, occurrence))
+        # A fixed-length digest of the canonical record encoding (D4): opaque and
+        # deterministic like before, but no longer the whole record repeated on
+        # every unresolved_values row. unresolved.record_key,
+        # unresolved_values.record_key and issues.entity_key all use this value.
+        key = f"{hashlib.sha256(base.encode('utf-8')).hexdigest()[:32]}:{occurrence}"
         if "unresolved_values" in wanted:
             for field, value in leaves.items():
                 output["unresolved_values"].append(dict(record_key=key, field=field, value=value))

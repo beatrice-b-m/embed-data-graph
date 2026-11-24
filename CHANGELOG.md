@@ -22,6 +22,7 @@ the table is compiled at release.
 - kind: removed | old: `normalize_magview_location(clock_code=...)` and its `unknown_clock_code` warning | new: none; the clock hour is read from `location_code`, as EMBED writes it | action: pass clock hours in `location_code` | silent: no
 - kind: behavior | old: `graph.attach(patient, exam)` set an explicit owner without a claim, `patient.add_exam` set the owner even on a contested exam, and `detach` left the claim behind | new: both add the patient's claim and reconcile (a contested exam stays unowned); `detach` removes the claim and reconciles; a key collision during `update`/`rekey` names the entity you changed | action: use `graph.assign_patient` to choose an owner explicitly | silent: yes
 - kind: removed | old: `graph.claim_patient(exam, ids)` | new: `graph.set_patient_claims(exam, {*exam.asserted_patient_ids, *ids})` | action: replace the call | silent: no
+- kind: key | old: `unresolved.record_key` / `unresolved_values.record_key` were the full canonical encoding of the record (averaging ~5 KB per row at scale) | new: `<32 hex sha256>:<occurrence>`, e.g. `3f2a…c9:0`; `issues.entity_key` for issues about unresolved records uses the same value, so their `issue_key` values change too | action: rebuild any cache keyed by these values; joins between the three tables are unchanged | silent: yes
 
 ### Faster graph loading and tabular projection
 
