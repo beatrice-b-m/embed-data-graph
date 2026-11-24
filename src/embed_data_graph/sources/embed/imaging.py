@@ -5,7 +5,7 @@ import ast
 from collections import defaultdict
 from numbers import Real
 from pathlib import PurePosixPath
-from typing import Any, Iterable, Mapping, Optional
+from typing import Any, Iterable, Mapping, Optional, Tuple
 
 from embed_data_graph.clinical.exams import Exam
 from embed_data_graph.clinical.patients import Patient
@@ -16,6 +16,7 @@ from embed_data_graph.imaging.rois import RegionOfInterest
 from embed_data_graph.sources.embed._values import (
     Claims, cell, identifier, is_missing, outside_graph_issue, record_claims, text, whole_number)
 from embed_data_graph.sources.embed._reconcile import reconcile_merge
+from embed_data_graph.sources.embed.issue_codes import IssueCode, issue
 
 
 def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mapping[str, Any]]],
@@ -46,7 +47,8 @@ def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mappin
         for field in sorted(managed):
             values = _distinct(item["fields"].get(field) for item in observations)
             if len(values) > 1:
-                _issue(issues, "conflicting_image_values", "Conflicting populated image values become unknown", identity=key, field=field)
+                _issue(issues, "conflicting_value", "Conflicting populated image values become unknown",
+                       subject=("image", key), grain="image", identity=key, field=field, values=values)
                 fields[field] = _unknown(field)
             elif values:
                 fields[field] = values[0]
@@ -382,5 +384,6 @@ def _parse_embed_path(path: Optional[str]) -> Optional[dict[str, str]]:
     return dict(patient_id=patient, study_instance_uid=study, series_instance_uid=series, source_sop_instance_uid=uid)
 
 
-def _issue(issues: list[Issue], code: str, message: str, **context: Any) -> None:
-    issues.append(Issue(code, message, context=context))
+def _issue(issues: list[Issue], code: IssueCode, message: str, *, subject: Optional[Tuple[str, Any]] = None,
+           **context: Any) -> None:
+    issues.append(issue(code, message, subject=subject, context=context))

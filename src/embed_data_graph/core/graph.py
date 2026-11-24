@@ -1199,14 +1199,9 @@ class DatasetGraph:
     def _issues_for(self, entities: Iterable[MutableEntity], unresolved: Mapping[Any, Any]) -> Tuple[Issue, ...]:
         """Load issues about any of ``entities`` or about one of the ``unresolved`` addresses."""
 
-        from embed_data_graph.core.tabular import _encode, _issue_row
-        keys = {(item.kind, _encode(item.key)) for item in entities}
-        kept = []
-        for issue in self.load_issues:
-            row = _issue_row(issue)
-            if (row["kind"], row["entity_key"]) in keys or issue.context.get("unresolved_address") in unresolved:
-                kept.append(issue)
-        return tuple(kept)
+        subjects = {(item.kind, item.key) for item in entities}
+        return tuple(issue for issue in self.load_issues
+                     if issue.subject in subjects or issue.context.get("unresolved_address") in unresolved)
 
     def _record_index(self) -> Dict[Any, List[Tuple[int, Any]]]:
         """Unresolved-record addresses by each entity address they name."""

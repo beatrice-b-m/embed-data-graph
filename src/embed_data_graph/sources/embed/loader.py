@@ -36,7 +36,8 @@ from embed_data_graph.core.codes import Code, Vocabulary
 from embed_data_graph.core.dates import parse_clinical_day
 from embed_data_graph.core.graph import DatasetGraph
 from embed_data_graph.core.primitives import Laterality
-from embed_data_graph.core.source import Issue, IssueSeverity, SourceRef
+from embed_data_graph.core.source import Issue, SourceRef
+from embed_data_graph.sources.embed.issue_codes import issue, registered
 from embed_data_graph.core.tables import TableNormalizationError, TableRecord, _TableInput, iter_records
 from embed_data_graph.sources.embed._values import (
     cell,
@@ -522,20 +523,16 @@ def _retain_invalid_accessions(
             clinical_snapshots.setdefault(patient_id, []).extend(
                 _invalid_accession_clinical_records(row.mapping, table, columns)
             )
-            issues.append(Issue("invalid_accession", "Invalid accession retained without an exam identity",
-                                source=row.source, context={"patient_id": patient_id, "accession_number": accession, "table": table}))
+            issues.append(issue("invalid_accession", "Invalid accession retained without an exam identity", source=row.source, subject=("patient", patient_id) if patient_id is not None else None, context={"patient_id": patient_id, "accession_number": accession, "table": table}))
         if context_rows:
-            issues.append(Issue("invalid_accession_context",
-                                "Rows with an invalid accession loaded without an exam link",
-                                IssueSeverity.INFO, context={"table": table, "rows": context_rows}))
+            issues.append(issue("invalid_accession_context", "Rows with an invalid accession loaded without an exam link", context={"table": table, "rows": context_rows}))
         for patient_id, records in snapshots.items():
             patient = (graph.patient(patient_id) or (_ensure_patient(graph, patient_id) if records else None)) if patient_id is not None else None
             address = ("invalid_accession", table, ("patient", patient_id))
             if mode == "merge":
                 if not records:
                     continue
-                issues.append(Issue("unkeyed_merge_requires_identity", "Incoming invalid-accession rows appended without identity matching",
-                                    context={"patient_id": patient_id, "table": table}))
+                issues.append(issue("unkeyed_merge_requires_identity", "Incoming invalid-accession rows appended without identity matching", subject=("patient", patient_id), context={"patient_id": patient_id, "table": table}))
                 previous = graph.unresolved_records.get(address, ())
                 records = [entry["record"] for entry in previous] + records
             if patient is not None:
@@ -591,17 +588,14 @@ def _retain_unkeyed_findings(
             ),
         )
         snapshots[(accession, row.table)].append(record)
-        issues.append(Issue("missing_finding_identity",
-                            f"Assessment retained on exam without finding number ({columns.get('finding_number') or 'unbound'})",
-                            source=row.source, context={"accession_number": accession, "missing_fields": ("finding_number",),
+        issues.append(issue("missing_finding_identity", f"Assessment retained on exam without finding number ({columns.get('finding_number') or 'unbound'})", source=row.source, subject=("exam", accession), context={"accession_number": accession, "missing_fields": ("finding_number",),
                                                         "columns": {"finding_number": columns.get("finding_number")}}))
     for (accession, table), records in snapshots.items():
         exam = _ensure_exam(graph, accession)
         if mode == "merge":
             if not records:
                 continue
-            issues.append(Issue("unkeyed_merge_requires_identity", "Incoming unkeyed assessments appended without identity matching",
-                                context={"accession_number": accession}))
+            issues.append(issue("unkeyed_merge_requires_identity", "Incoming unkeyed assessments appended without identity matching", subject=("exam", accession), context={"accession_number": accession}))
             records = [*exam._unkeyed_findings.get(table, ()), *records]
         exam._unkeyed_findings[table] = tuple(records)
         address = ("unkeyed_finding", table, ("exam", accession))
@@ -678,18 +672,12 @@ def _materialize(
             source = _record_source(record, source_scope, table_name)
             for table_issue in record.issues:
                 issues.append(
-                    Issue(
-                        code=table_issue.code,
-                        message=table_issue.message,
-                        severity=IssueSeverity(table_issue.severity),
-                        source=source,
-                        context={
+                    issue(registered(table_issue.code), table_issue.message, source=source, context={
                             "table": table_name,
                             "ordinal": table_issue.ordinal,
                             "key_name": table_issue.key_name,
                             "raw_key": table_issue.raw_key,
-                        },
-                    )
+                        })
                 )
             result.append(
                 _InputRow(
@@ -702,12 +690,7 @@ def _materialize(
         return result
     except TableNormalizationError as error:
         issues.append(
-            Issue(
-                code=error.code,
-                message=str(error),
-                severity=IssueSeverity.ERROR,
-                context={"table": table_name, "ordinal": error.ordinal},
-            )
+            issue(registered(error.code), str(error), context={"table": table_name, "ordinal": error.ordinal})
         )
         return []
 
@@ -928,13 +911,7 @@ def _load_body_measurements(
                 value = number(raw)
                 if value is None and not is_missing(scalar(raw)):
                     issues.append(
-                        Issue(
-                            "body_measurement_numeric_parse",
-                            "Body measurement is not a number and is dropped",
-                            IssueSeverity.WARNING,
-                            row.source,
-                            context={"patient_id": key, "measure": measure, "value": raw},
-                        )
+                        issue("body_measurement_numeric_parse", "Body measurement is not a number and is dropped", subject=("patient", key), context={"patient_id": key, "measure": measure, "value": raw}, source=row.source)
                     )
                 values = by_date.setdefault(measured, [])
                 if value is not None and value not in values:
@@ -946,12 +923,7 @@ def _load_body_measurements(
                     continue  # Nothing was measured for this measure on this date.
                 if len(values) > 1:
                     issues.append(
-                        Issue(
-                            "conflicting_body_measurement",
-                            "Same-day body measurements disagree and become unknown",
-                            IssueSeverity.WARNING,
-                            context={"patient_id": key, "measure": measure, "date": measured, "values": values},
-                        )
+                        issue("conflicting_body_measurement", "Same-day body measurements disagree and become unknown", subject=("patient", key), context={"patient_id": key, "measure": measure, "date": measured, "values": values})
                     )
                 incoming[measured] = values[0] if len(values) == 1 else None
             if mode == "merge":
@@ -961,12 +933,7 @@ def _load_body_measurements(
                     if existing is not None and existing != value:
                         updates[measured] = None
                         issues.append(
-                            Issue(
-                                "conflicting_body_measurement",
-                                "Merged body measurement conflicts with the stored value and became unknown",
-                                IssueSeverity.WARNING,
-                                context={"patient_id": key, "measure": measure, "date": measured, "values": [existing, value]},
-                            )
+                            issue("conflicting_body_measurement", "Merged body measurement conflicts with the stored value and became unknown", subject=("patient", key), context={"patient_id": key, "measure": measure, "date": measured, "values": [existing, value]})
                         )
                 incoming = {**current, **updates}
             patient.replace_attribute_history(
@@ -1082,12 +1049,9 @@ def _split_finding_groups(
         sides = set(buckets) | set(siblings)
         if existing is not None and existing.laterality is not Laterality.UNKNOWN:
             sides.add(existing.laterality)
-        issues.append(Issue(
-            "duplicate_finding_number", "Finding number is shared by different sides",
-            context={"grain": "finding", "key": key, "accession": accession,
+        issues.append(issue("duplicate_finding_number", "Finding number is shared by different sides", context={"grain": "finding", "key": key, "accession": accession,
                      "finding_number": number,
-                     "sides": sorted(side.value for side in sides)},
-        ))
+                     "sides": sorted(side.value for side in sides)}))
         if existing is not None:
             # Existing number-only clinical links must not silently choose the
             # side of an object we reuse. Keep their original unresolved key.
@@ -1302,12 +1266,7 @@ def _report_history_anchors(graph: DatasetGraph, patient_ids: set[str], issues: 
                 reasons[reason] = reasons.get(reason, 0) + 1
     if reasons:
         issues.append(
-            Issue(
-                "history_known_on_unresolved",
-                "Reported history without a resolvable context exam date is left out of history_as_of",
-                IssueSeverity.WARNING,
-                context={"observations": sum(reasons.values()), "reasons": dict(sorted(reasons.items()))},
-            )
+            issue("history_known_on_unresolved", "Reported history without a resolvable context exam date is left out of history_as_of", context={"observations": sum(reasons.values()), "reasons": dict(sorted(reasons.items()))})
         )
 
 
@@ -1341,7 +1300,7 @@ def _apply_history_snapshot(
                 if value is not None and not any(_same(comparable, existing[0]) for existing in candidates):
                     candidates.append((comparable, value))
             if len(candidates) > 1:
-                issues.append(Issue("conflicting_history_field", "Conflicting reported record values become unknown", context={"patient_id":patient.patient_id,"record_id":record_id,"field":field}))
+                issues.append(issue("conflicting_history_field", "Conflicting reported record values become unknown", subject=("patient", patient.patient_id), context={"patient_id":patient.patient_id,"record_id":record_id,"field":field}))
                 updates[field] = None
             elif candidates:
                 updates[field] = candidates[0][1]
@@ -1353,7 +1312,7 @@ def _apply_history_snapshot(
         keyed[record_id] = target
     if mode == "merge":
         if facts:
-            issues.append(Issue("history_merge_requires_record_id", "Unkeyed history merge requires supplied record IDs; existing facts preserved", context={"patient_id":patient.patient_id,"kind":kind}))
+            issues.append(issue("history_merge_requires_record_id", "Unkeyed history merge requires supplied record IDs; existing facts preserved", subject=("patient", patient.patient_id), context={"patient_id":patient.patient_id,"kind":kind}))
         facts = old_facts
     elif not facts and incoming_groups:
         facts = old_facts
@@ -1464,14 +1423,8 @@ def _group_rows(
             bound = {name: columns.get(name) for name in missing}
             named = ", ".join(f"{name} ({column or 'unbound'})" for name, column in bound.items())
             issues.append(
-                Issue(
-                    code=f"missing_{grain}_identity",
-                    message=f"{grain} row has no usable semantic identity; missing {named}",
-                    severity=IssueSeverity.ERROR,
-                    source=row.source,
-                    context={"table": row.table, "ordinal": row.ordinal, "missing_fields": missing,
-                             "columns": bound},
-                )
+                issue(registered(f"missing_{grain}_identity"), f"{grain} row has no usable semantic identity; missing {named}", source=row.source, context={"table": row.table, "ordinal": row.ordinal, "missing_fields": missing,
+                             "columns": bound})
             )
             continue
         result.setdefault(key, []).append(row)
@@ -1640,13 +1593,7 @@ def _finding_anatomy(
             )
         for warning in normalized.warnings:
             issues.append(
-                Issue(
-                    code=warning.code,
-                    message=warning.message,
-                    severity=IssueSeverity.WARNING,
-                    source=source,
-                    context={"identity": key},
-                )
+                issue(registered(warning.code), warning.message, source=source, context={"identity": key})
             )
     distance: Optional[float] = None
     if distance_raw is not None:
@@ -1656,13 +1603,7 @@ def _finding_anatomy(
                 raise ValueError
         except (TypeError, ValueError, OverflowError):
             issues.append(
-                Issue(
-                    code="invalid_finding_distance",
-                    message="finding distance could not be parsed as a finite number",
-                    severity=IssueSeverity.WARNING,
-                    source=source,
-                    context={"identity": key, "value": distance_raw},
-                )
+                issue("invalid_finding_distance", "finding distance could not be parsed as a finite number", source=source, subject=("finding", key), context={"identity": key, "value": distance_raw})
             )
         if distance is not None and distance < 0:
             # EMBED uses negative values such as -2 and -99 as undocumented
@@ -1670,13 +1611,7 @@ def _finding_anatomy(
             # The raw code stays in source_distance_codes.
             distance = None
             issues.append(
-                Issue(
-                    code="exceptional_finding_distance",
-                    message="negative finding distance is an exceptional source code, not a measurement",
-                    severity=IssueSeverity.WARNING,
-                    source=source,
-                    context={"identity": key, "value": distance_raw},
-                )
+                issue("exceptional_finding_distance", "negative finding distance is an exceptional source code, not a measurement", source=source, subject=("finding", key), context={"identity": key, "value": distance_raw})
             )
         if distance is not None and position is None and laterality is not Laterality.UNKNOWN:
             position = AnatomicalPosition(

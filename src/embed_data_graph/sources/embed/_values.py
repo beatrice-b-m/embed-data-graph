@@ -10,7 +10,8 @@ from __future__ import annotations
 from typing import Any, Dict, Iterable, Mapping, Optional, Set
 
 from embed_data_graph.core.parsers import code, identifier, is_missing, scalar, text, whole_number
-from embed_data_graph.core.source import Issue, IssueSeverity
+from embed_data_graph.core.source import Issue
+from embed_data_graph.sources.embed.issue_codes import issue
 
 __all__ = ["cell", "code", "identifier", "is_missing", "scalar", "text", "whole_number"]
 
@@ -46,9 +47,4 @@ def outside_graph_issue(table: str, rows: int) -> Issue:
     graph. Skipping them is requested behavior, so the severity is INFO.
     """
 
-    return Issue(
-        code="rows_outside_graph",
-        message="Rows addressing entities absent from the target graph were not loaded",
-        severity=IssueSeverity.INFO,
-        context={"table": table, "rows": rows},
-    )
+    return issue("rows_outside_graph", "Rows addressing entities absent from the target graph were not loaded", context={"table": table, "rows": rows})

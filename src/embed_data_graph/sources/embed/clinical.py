@@ -26,7 +26,8 @@ from embed_data_graph.clinical.procedures import Procedure
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.graph import DatasetGraph, Level
 from embed_data_graph.core.primitives import Laterality
-from embed_data_graph.core.source import Issue, IssueSeverity
+from embed_data_graph.core.source import Issue
+from embed_data_graph.sources.embed.issue_codes import issue, registered
 from embed_data_graph.sources.embed._reconcile import combine, for_mode, reconcile_merge
 from embed_data_graph.sources.embed._values import Claims, cell, code, identifier, record_claims, text
 from embed_data_graph.sources.embed._procedures_pathology import (
@@ -80,21 +81,14 @@ class _Snapshot:
             {"payload": payload, "attachment": attachment, "reason": reason, "record": record}
         )
         if candidates and original_attachment is not None:
-            self.issues.append(Issue(
-                "ambiguous_finding_reference", "Clinical record retains its exam; finding needs review",
-                context={"record_kind": kind, "unresolved_address": address,
+            self.issues.append(issue("ambiguous_finding_reference", "Clinical record retains its exam; finding needs review", context={"record_kind": kind, "unresolved_address": address,
                          "unresolved_record": record.to_dict(), "finding_key": original_attachment[1],
-                         "candidates": candidates},
-            ))
+                         "candidates": candidates}))
         bound = physical_columns(columns, missing)
         named = ", ".join(f"{name} ({column or 'unbound'})" for name, column in bound.items())
         self.issues.append(
-            Issue(
-                reason,
-                "Clinical record needs explicit identity" + (f"; missing {named}" if named else ""),
-                context={"attachment": attachment, "patient_id": record.patient_id,
-                         "missing_fields": missing, "columns": bound},
-            )
+            issue(registered(reason), "Clinical record needs explicit identity" + (f"; missing {named}" if named else ""), subject=_unresolved_subject(attachment, record.patient_id), context={"attachment": attachment, "patient_id": record.patient_id,
+                         "missing_fields": missing, "columns": bound})
         )
 
 
@@ -185,21 +179,29 @@ def _collect_procedure(
     grouped[procedure.identity].append(_ProcedureRow(procedure, attachment, row, payload))
 
 
+def _unresolved_subject(attachment: Attachment, patient_id: Optional[str]) -> Optional[Tuple[str, Hashable]]:
+    """An unresolved record's issue concerns its attachment, else the patient it names."""
+
+    if attachment is not None:
+        return (attachment[0], attachment[1])
+    return ("patient", patient_id) if patient_id is not None else None
+
+
 def _missing_fields(found: Iterable[Issue]) -> Tuple[str, ...]:
     """Semantic procedure-identity fields that normalize_procedure reported missing."""
 
-    for issue in found:
-        if issue.code == "incomplete_procedure_identity":
-            return tuple(issue.context.get("missing_fields", ()))
+    for item in found:
+        if item.code == "incomplete_procedure_identity":
+            return tuple(item.context.get("missing_fields", ()))
     return ()
 
 
 def _report_parse_issues(state: _Snapshot, found: Iterable[Issue]) -> None:
     """Keep each ``value_parse`` issue once, though procedure and pathology rows repeat it."""
 
-    for issue in found:
-        if issue.code == "value_parse" and issue not in state.issues:
-            state.issues.append(issue)
+    for item in found:
+        if item.code == "value_parse" and item not in state.issues:
+            state.issues.append(item)
 
 
 def _collect_pathology(
@@ -276,13 +278,8 @@ def _apply_pathology(state: _Snapshot, key: Hashable, group: List[_PathologyRow]
     for slot, candidates in slots.items():
         if len(candidates) > 1:
             state.issues.append(
-                Issue(
-                    "conflicting_value",
-                    "Conflicting descriptor slot becomes unknown",
-                    IssueSeverity.WARNING,
-                    context={"grain": "pathology", "identity": key, "field": f"descriptor_{slot}", "slot": slot,
-                             "values": candidates},
-                )
+                issue("conflicting_value", "Conflicting descriptor slot becomes unknown", subject=("pathology", key), context={"grain": "pathology", "identity": key, "field": f"descriptor_{slot}", "slot": slot,
+                             "values": candidates})
             )
     scalar_columns = [
         (item.row, {name: column for name, column in item.columns.items() if name in _PATHOLOGY_FIELDS})
@@ -351,11 +348,8 @@ def _retain_ambiguous_exam_links(state: _Snapshot) -> None:
             if not candidates:
                 continue
             _link(state.graph, cast(Level, entity.kind), entity.key, ("exam", finding_key[0]))
-            state.issues.append(Issue(
-                "ambiguous_finding_reference", "Clinical record retains its exam; finding needs review",
-                context={"grain": entity.kind, "identity": entity.key,
-                         "finding_key": finding_key, "candidates": candidates},
-            ))
+            state.issues.append(issue("ambiguous_finding_reference", "Clinical record retains its exam; finding needs review", subject=(entity.kind, entity.key), context={"grain": entity.kind, "identity": entity.key,
+                         "finding_key": finding_key, "candidates": candidates}))
 
 
 def _store_unresolved(state: _Snapshot) -> None:
@@ -411,8 +405,7 @@ def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns
         if patient_id is None:
             column = columns.get("patient_id")
             state.issues.append(
-                Issue("incomplete_registry_identity", f"Registry needs a patient ID ({column or 'unbound'})",
-                      context={"payload": dict(row), "missing_fields": ("patient_id",),
+                issue("incomplete_registry_identity", f"Registry needs a patient ID ({column or 'unbound'})", context={"payload": dict(row), "missing_fields": ("patient_id",),
                                "columns": {"patient_id": column}})
             )
             continue
@@ -448,12 +441,7 @@ def _apply_unkeyed_registry(
         if state.merge:
             if rows:
                 state.issues.append(
-                    Issue(
-                        "registry_merge_requires_registry_id",
-                        "Unkeyed registry merge requires registry IDs; stored records preserved",
-                        IssueSeverity.WARNING,
-                        context={"patient_id": patient_id, "rows": len(rows)},
-                    )
+                    issue("registry_merge_requires_registry_id", "Unkeyed registry merge requires registry IDs; stored records preserved", subject=("patient", patient_id), context={"patient_id": patient_id, "rows": len(rows)})
                 )
             continue
         patient = state.graph.patient(patient_id)
@@ -469,12 +457,7 @@ def _apply_unkeyed_registry(
         loaded += len(entries)
     if loaded:
         state.issues.append(
-            Issue(
-                "unkeyed_registry_entries",
-                "Registry rows without a registry ID were loaded as unkeyed patient records",
-                IssueSeverity.INFO,
-                context={"rows": loaded},
-            )
+            issue("unkeyed_registry_entries", "Registry rows without a registry ID were loaded as unkeyed patient records", context={"rows": loaded})
         )
 
 
@@ -499,11 +482,7 @@ def _apply_associations(state: _Snapshot, rows: Iterable[Mapping[str, Any]], col
             for registry_id in _identifiers(cell(row, assignment_column)):
                 if patient_id is None:
                     state.issues.append(
-                        Issue(
-                            "incomplete_registry_assignment",
-                            "Confirmed registry assignment lacks source patient",
-                            context={"accession": accession, "registry_id": registry_id},
-                        )
+                        issue("incomplete_registry_assignment", "Confirmed registry assignment lacks source patient", context={"accession": accession, "registry_id": registry_id})
                     )
                 else:
                     assignments[accession].add((patient_id, registry_id))

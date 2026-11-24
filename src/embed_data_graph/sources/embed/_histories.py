@@ -12,7 +12,8 @@ from embed_data_graph.clinical.histories import (
     ProcedureHistoryObservation,
 )
 from embed_data_graph.core.primitives import Laterality
-from embed_data_graph.core.source import Issue, IssueSeverity, SourceRef
+from embed_data_graph.core.source import Issue, SourceRef
+from embed_data_graph.sources.embed.issue_codes import issue, registered
 from embed_data_graph.core.codes import Code, Vocabulary
 from embed_data_graph.sources.embed._values import cell, code, text, whole_number
 from embed_data_graph.sources.embed.vocabulary import (
@@ -72,15 +73,10 @@ def normalize_medication_history(
     raw_code = _upper(row, columns["medication"])
     if not raw_category or not raw_code:
         return None, (
-            Issue(
-                code="incomplete_medication_history_identity",
-                message=f"medication history requires category ({columns['category']}) and medication code "
-                        f"({columns['medication']})",
-                source=source,
-                context={"missing_fields": tuple(name for name, value in (("category", raw_category),
+            issue("incomplete_medication_history_identity", f"medication history requires category ({columns['category']}) and medication code "
+                        f"({columns['medication']})", source=source, context={"missing_fields": tuple(name for name, value in (("category", raw_category),
                                                                           ("medication", raw_code)) if not value),
-                         "columns": {"category": columns["category"], "medication": columns["medication"]}},
-            ),
+                         "columns": {"category": columns["category"], "medication": columns["medication"]}}),
         )
     category, medication = _decode_pair(
         raw_category, raw_code, EXPOSURE_CATEGORY, _MEDICATIONS, "medication", source, issues
@@ -152,15 +148,10 @@ def normalize_procedure_history(
     raw_code = _upper(row, columns["procedure"])
     if not raw_category or not raw_code:
         return None, (
-            Issue(
-                code="incomplete_procedure_history_identity",
-                message=f"procedure history requires category ({columns['category']}) and procedure code "
-                        f"({columns['procedure']})",
-                source=source,
-                context={"missing_fields": tuple(name for name, value in (("category", raw_category),
+            issue("incomplete_procedure_history_identity", f"procedure history requires category ({columns['category']}) and procedure code "
+                        f"({columns['procedure']})", source=source, context={"missing_fields": tuple(name for name, value in (("category", raw_category),
                                                                           ("procedure", raw_code)) if not value),
-                         "columns": {"category": columns["category"], "procedure": columns["procedure"]}},
-            ),
+                         "columns": {"category": columns["category"], "procedure": columns["procedure"]}}),
         )
     category, procedure = _decode_pair(
         raw_category, raw_code, PROCEDURE_HISTORY_CATEGORY, _PROCEDURES, "procedure", source, issues
@@ -168,13 +159,7 @@ def normalize_procedure_history(
     result = PROCEDURE_HISTORY_RESULT.decode(_upper(row, columns["result"]))
     if result is not None and not result.is_known:
         issues.append(
-            Issue(
-                code="unknown_procedure_history_result",
-                message="procedure history result is not in the EMBED vocabulary",
-                severity=IssueSeverity.WARNING,
-                source=source,
-                context={"result": result.code},
-            )
+            issue("unknown_procedure_history_result", "procedure history result is not in the EMBED vocabulary", source=source, context={"result": result.code})
         )
     observation = ProcedureHistoryObservation(
         source=source,
@@ -229,13 +214,7 @@ def normalize_cancer_history(
     about_relative = {1: False, 0: True}.get(flag) if flag is not None else None
     if subject and about_relative is None:
         issues.append(
-            Issue(
-                code="unknown_cancer_history_subject",
-                message="cancer-history subject is neither 1 (patient) nor 0 (relative)",
-                severity=IssueSeverity.WARNING,
-                source=source,
-                context={"value": subject},
-            )
+            issue("unknown_cancer_history_subject", "cancer-history subject is neither 1 (patient) nor 0 (relative)", source=source, context={"value": subject})
         )
     observation = CancerHistoryObservation(
         source=source,
@@ -277,23 +256,11 @@ def _decode_pair(
     assert category is not None and decoded is not None
     if not category.is_known:
         issues.append(
-            Issue(
-                code=f"unknown_{kind}_history_category",
-                message=f"{kind} history category is not in the EMBED vocabulary",
-                severity=IssueSeverity.WARNING,
-                source=source,
-                context={"category": raw_category},
-            )
+            issue(registered(f"unknown_{kind}_history_category"), f"{kind} history category is not in the EMBED vocabulary", source=source, context={"category": raw_category})
         )
     if not decoded.is_known:
         issues.append(
-            Issue(
-                code=f"unknown_{kind}_history_code",
-                message=f"{kind} history code is not in the EMBED vocabulary",
-                severity=IssueSeverity.WARNING,
-                source=source,
-                context={"category": raw_category, "code": raw_code},
-            )
+            issue(registered(f"unknown_{kind}_history_code"), f"{kind} history code is not in the EMBED vocabulary", source=source, context={"category": raw_category, "code": raw_code})
         )
     return category, decoded
 
@@ -321,13 +288,7 @@ def _flag(
     if value in _UNKNOWN_FLAGS:
         return None
     issues.append(
-        Issue(
-            code="unrecognized_history_flag",
-            message="patient-history boolean flag was not recognized",
-            severity=IssueSeverity.WARNING,
-            source=source,
-            context={"field": semantic, "value": value},
-        )
+        issue("unrecognized_history_flag", "patient-history boolean flag was not recognized", source=source, context={"field": semantic, "value": value})
     )
     return None
 
@@ -360,13 +321,7 @@ def _number(
         value = float("nan")
     if not isfinite(value):
         issues.append(
-            Issue(
-                code="invalid_history_time_component",
-                message="patient-history time component could not be normalized",
-                severity=IssueSeverity.WARNING,
-                source=source,
-                context={"field": semantic, "value": text},
-            )
+            issue("invalid_history_time_component", "patient-history time component could not be normalized", source=source, context={"field": semantic, "value": text})
         )
         return None
     if integer and value.is_integer():

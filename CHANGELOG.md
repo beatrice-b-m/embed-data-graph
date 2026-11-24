@@ -53,6 +53,8 @@ the table is compiled at release.
 - kind: added | old: none | new: `core.parsers` (`Parser`, `ParseError`, scalar parsers, `enum_parser`, `vocabulary_parser`, plausibility ranges) as a supported specialist module | action: none | silent: no
 - kind: behavior | old: `validate` applied the age/year/month/hour/birth-year ranges to any object with an attribute of that name | new: only to the class that declares it (`HistoryTimeEstimate`, `Exam`, `Patient`, `ClockFacePosition`, and their subclasses) | action: none unless a consumer type relied on the name match | silent: yes
 - kind: rename | old: `conflicting_<grain>_<field>` (for example `conflicting_exam_density`) and `conflicting_clinical_values` | new: `conflicting_value`, with `context["grain"]`, `["field"]` (`descriptor_<n>` for pathology slots), `["identity"]`, `["values"]` in first-seen order, and `["reason"] == "merge"` for merge conflicts | action: filter on `code == "conflicting_value"` plus `grain`/`field`; ELP updates its constant | silent: no
+- kind: added | old: issue codes undocumented; the entity an issue concerns was inferred by parsing its code and context | new: `sources.embed.issue_codes` (`ISSUE_SEVERITY`, `IssueCode`) with a table in docs/api.md; `Issue.subject` `(kind, key)` set by the loader and included in `Issue.to_dict()` | action: none; `issues` table `kind`/`entity_key` are unchanged | silent: no
+- kind: rename | old: `conflicting_image_values` (ERROR, no values in context) | new: `conflicting_value` (WARNING) with `grain="image"`, `field`, `values` | action: filter on `conflicting_value` | silent: no
 
 ### Faster graph loading and tabular projection
 

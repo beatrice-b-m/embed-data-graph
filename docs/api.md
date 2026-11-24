@@ -74,6 +74,7 @@ module of their own:
 | `embed_data_graph.core.anatomy` | Anatomical position, quadrant and clock values |
 | `embed_data_graph.core.parsers` | `Parser`, `ParseError`, scalar parsers and plausibility ranges |
 | `embed_data_graph.core.source_store` | `SourceConflictError` and the segment types behind `source_values` |
+| `embed_data_graph.sources.embed.issue_codes` | `ISSUE_SEVERITY` and the `IssueCode` type |
 | `embed_data_graph.core.tabular` | `TableSchema`, `TableName`, `TABLE_NAMES`, `Scalar` |
 | `embed_data_graph.sources.embed.columns` | `DEFAULT_COLUMNS` and `resolve_columns` |
 | `embed_data_graph.sources.embed.vocabulary` | EMBED code vocabularies |
@@ -236,6 +237,89 @@ source patient claims, keys, children and assignment sets have separate rules.
 History snapshots replace each addressed patient's supplied history kind when no
 explicit event ID is bound; merge of unkeyed history collections requires explicit
 record IDs rather than guessing event equality.
+
+### Issue codes
+
+`embed_data_graph.sources.embed.issue_codes.ISSUE_SEVERITY` is the registry of
+every code `load_embed` emits; each code has one severity. `error` means a row
+or fact was set aside or lost, `warning` that a value became unknown or was
+read with a caveat, and `info` expected handling worth counting. Every load
+issue also carries `Issue.subject`, the `(kind, key)` of the entity it
+concerns, or None for table- and row-level issues; the `issues` table's `kind`
+and `entity_key` are read from it. A conflict between rows, or between a merge
+and the stored value, is always `conflicting_value`, with `grain`, `field`,
+`identity` and `values` in its context (and `reason="merge"` for merges).
+
+| Code | Severity | Group |
+|---|---|---|
+| `unsupported_table` | error | rows and tables |
+| `row_not_mapping` | error | rows and tables |
+| `invalid_dataframe_records` | error | rows and tables |
+| `invalid_dataframe_index` | error | rows and tables |
+| `missing_source_key` | warning | rows and tables |
+| `source_key_callback_failed` | warning | rows and tables |
+| `unusable_source_key` | warning | rows and tables |
+| `duplicate_source_key` | warning | rows and tables |
+| `rows_outside_graph` | info | rows and tables |
+| `invalid_accession` | error | rows and tables |
+| `invalid_accession_context` | info | rows and tables |
+| `missing_patient_identity` | error | identity |
+| `missing_exam_identity` | error | identity |
+| `missing_finding_identity` | error | identity |
+| `missing_body_measurement_identity` | error | identity |
+| `missing_medication_history_identity` | error | identity |
+| `missing_reported_procedure_history_identity` | error | identity |
+| `missing_cancer_history_identity` | error | identity |
+| `duplicate_finding_number` | error | identity |
+| `unkeyed_merge_requires_identity` | error | identity |
+| `incomplete_procedure_identity` | error | identity |
+| `incomplete_pathology_identity` | error | identity |
+| `ambiguous_pathology_identity` | error | identity |
+| `ambiguous_finding_reference` | error | identity |
+| `incomplete_registry_identity` | error | identity |
+| `incomplete_registry_assignment` | error | identity |
+| `unkeyed_registry_entries` | info | identity |
+| `registry_merge_requires_registry_id` | warning | identity |
+| `incomplete_medication_history_identity` | error | identity |
+| `incomplete_procedure_history_identity` | error | identity |
+| `history_merge_requires_record_id` | error | identity |
+| `value_parse` | warning | values |
+| `conflicting_value` | warning | values |
+| `conflicting_history_field` | error | values |
+| `body_measurement_numeric_parse` | warning | values |
+| `conflicting_body_measurement` | warning | values |
+| `unrecognized_history_flag` | warning | values |
+| `invalid_history_time_component` | warning | values |
+| `history_known_on_unresolved` | warning | values |
+| `unknown_medication_history_category` | warning | values |
+| `unknown_procedure_history_category` | warning | values |
+| `unknown_medication_history_code` | warning | values |
+| `unknown_procedure_history_code` | warning | values |
+| `unknown_procedure_history_result` | warning | values |
+| `unknown_cancer_history_subject` | warning | values |
+| `invalid_finding_distance` | warning | values |
+| `exceptional_finding_distance` | warning | values |
+| `unsupported_laterality` | warning | MagView location |
+| `unknown_location_code` | warning | MagView location |
+| `unknown_depth_code` | warning | MagView location |
+| `conflicting_depth_code` | warning | MagView location |
+| `conflicting_clock_code` | warning | MagView location |
+| `conflicting_clock_quadrant` | warning | MagView location |
+| `conflicting_location_category` | warning | MagView location |
+| `conflicting_ml` | warning | MagView location |
+| `conflicting_si` | warning | MagView location |
+| `conflicting_depth` | warning | MagView location |
+| `image_registration_failed` | error | images and ROIs |
+| `derivative_requires_image_id` | error | images and ROIs |
+| `unresolved_image_identity` | error | images and ROIs |
+| `source_sop_path_mismatch` | error | images and ROIs |
+| `source_patient_path_mismatch` | error | images and ROIs |
+| `image_flag_parse` | error | images and ROIs |
+| `image_numeric_parse` | error | images and ROIs |
+| `invalid_roi_collection` | error | images and ROIs |
+| `conflicting_roi_collections` | error | images and ROIs |
+| `unresolved_roi_identity` | error | images and ROIs |
+| `roi_image_collision` | error | images and ROIs |
 
 ## Coded values
 

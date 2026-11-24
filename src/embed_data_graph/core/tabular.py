@@ -297,26 +297,9 @@ def _descriptor_slot(descriptors: Any, name: str) -> Any:
 
 def _issue_row(issue: Issue, kind: Optional[str] = None, key: Optional[str] = None) -> Dict[str, Scalar]:
     context = issue.context
-    if key is None and issue.code == "invalid_accession":
-        # The sentinel never names an exam; retain patient-scoped diagnostics.
-        if context.get("patient_id") is not None:
-            kind, key = "patient", _encode(context["patient_id"])
-    elif key is None:
-        if "identity" in context and context.get("grain") in _GRAINS.values():
-            kind, key = context["grain"], _encode(context["identity"])
-        elif "identity" in context:
-            for candidate in _GRAINS.values():
-                if candidate in issue.code.split("_"):
-                    kind, key = candidate, _encode(context["identity"])
-                    break
-        attachment = context.get("attachment")
-        if isinstance(attachment, tuple) and len(attachment) == 2:
-            kind, identity = attachment
-            key = _encode(identity)
-        elif key is None and context.get("accession_number") is not None:
-            kind, key = "exam", _encode(context["accession_number"])
-        elif key is None and context.get("patient_id") is not None:
-            kind, key = "patient", _encode(context["patient_id"])
+    if key is None and issue.subject is not None:
+        # The loader states which entity an issue concerns (Issue.subject).
+        kind, key = issue.subject[0], _encode(issue.subject[1])
     row: Dict[str, Scalar] = dict(kind=kind, entity_key=key, field=_scalar(context.get("field")),
                                  code=issue.code, message=issue.message, severity=issue.severity.value,
                                  context=_encode(dict(context)))

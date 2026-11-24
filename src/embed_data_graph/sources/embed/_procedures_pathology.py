@@ -11,7 +11,8 @@ from embed_data_graph.clinical.pathology import (
 from embed_data_graph.clinical.procedures import Procedure, ProcedureIdentity
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.dates import parse_clinical_day
-from embed_data_graph.core.source import Issue, IssueSeverity, SourceRef
+from embed_data_graph.core.source import Issue, SourceRef
+from embed_data_graph.sources.embed.issue_codes import issue
 from embed_data_graph.sources.embed._values import cell, code, identifier, text
 from embed_data_graph.sources.embed.vocabulary import PATHOLOGY_DESCRIPTOR, PROCEDURE_TYPE
 
@@ -82,12 +83,7 @@ def normalize_procedure(
     )
     if missing:
         return None, (
-            Issue(
-                code="incomplete_procedure_identity",
-                message="procedure evidence cannot establish its governed identity",
-                source=source,
-                context={"missing_fields": missing, "columns": physical_columns(columns, missing)},
-            ),
+            issue("incomplete_procedure_identity", "procedure evidence cannot establish its governed identity", source=source, context={"missing_fields": missing, "columns": physical_columns(columns, missing)}),
         )
     assert patient_id is not None
     assert performed_date is not None
@@ -101,13 +97,7 @@ def normalize_procedure(
     issues: tuple[Issue, ...] = ()
     if date_unparsed:
         issues = (
-            Issue(
-                code="value_parse",
-                message="A populated value could not be parsed and became unknown",
-                severity=IssueSeverity.WARNING,
-                source=source,
-                context={"grain": "procedure", "identity": identity, "field": "performed_date", "value": raw_date},
-            ),
+            issue("value_parse", "A populated value could not be parsed and became unknown", source=source, subject=("procedure", identity), context={"grain": "procedure", "identity": identity, "field": "performed_date", "value": raw_date}),
         )
     return Procedure(identity=identity, sources=[] if source is None else [source]), issues
 

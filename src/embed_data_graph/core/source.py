@@ -7,7 +7,7 @@ from datetime import date, datetime
 from enum import Enum
 import math
 from types import MappingProxyType
-from typing import Any, Dict, Mapping, Optional, Tuple
+from typing import Any, Dict, Hashable, Mapping, Optional, Tuple
 
 
 class IssueSeverity(str, Enum):
@@ -283,6 +283,12 @@ class Issue:
     context : Mapping[str, Any]
         Shallow-copied read-only diagnostic mapping. Nested mutable values are
         not frozen. Default: a fresh empty mapping.
+    subject : (str, hashable) or None
+        The entity the issue is about, as ``(kind, key)``, such as
+        ``("exam", "A1")``; set by the loader when it creates the issue. None
+        for issues about a table or a row without identity. The ``issues``
+        table's ``kind`` and ``entity_key`` and graph partitions read it.
+        Default: None.
     """
 
     code: str
@@ -299,6 +305,8 @@ class Issue:
     """Shallow-copied read-only diagnostic mapping. Nested mutable values are not
     frozen. Default: a fresh empty mapping.
     """
+    subject: Optional[Tuple[str, Hashable]] = None
+    """The ``(kind, key)`` of the entity the issue is about, or None."""
     _fingerprint: Tuple[Any, ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -320,6 +328,7 @@ class Issue:
                 self.severity.value,
                 self.source,
                 _freeze_value(context),
+                _freeze_value(self.subject),
             ),
         )
 
@@ -334,7 +343,7 @@ class Issue:
 
     def __reduce__(self) -> Tuple[Any, ...]:
         # The read-only context view cannot be pickled; rebuild from the fields.
-        return (Issue, (self.code, self.message, self.severity, self.source, dict(self.context)))
+        return (Issue, (self.code, self.message, self.severity, self.source, dict(self.context), self.subject))
 
     def to_dict(self) -> Dict[str, Any]:
         """Return a JSON-compatible issue representation."""
@@ -345,6 +354,7 @@ class Issue:
             "severity": self.severity.value,
             "source": None if self.source is None else self.source.to_dict(),
             "context": _json_value(self.context),
+            "subject": _json_value(self.subject),
         }
 
 

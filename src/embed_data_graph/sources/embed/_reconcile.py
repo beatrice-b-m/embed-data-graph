@@ -27,7 +27,8 @@ from enum import Enum
 from typing import Any, Callable, Dict, Hashable, Iterable, List, Mapping, MutableMapping, Optional, Set, Tuple
 
 from embed_data_graph.core.parsers import is_missing, scalar
-from embed_data_graph.core.source import Issue, IssueSeverity
+from embed_data_graph.core.source import Issue
+from embed_data_graph.sources.embed.issue_codes import issue
 
 Converter = Callable[[Any], Any]
 Comparison = Callable[[Any], Optional[Hashable]]
@@ -52,6 +53,13 @@ def is_unknown(value: Any) -> bool:
     """Return whether a stored value carries no populated fact."""
 
     return value is None or (isinstance(value, Enum) and value.name == "UNKNOWN")
+
+
+def _subject(grain: Optional[str], key: Any) -> Optional[Tuple[str, Hashable]]:
+    """The entity an issue about ``key`` concerns: only entity grains name one."""
+
+    from embed_data_graph.core.graph import KINDS
+    return (grain, key) if grain in KINDS else None
 
 
 def _context(grain: Optional[str], key: Any, field: str, **extra: Any) -> Dict[str, Any]:
@@ -117,10 +125,7 @@ def combine(
                 if value is None:
                     if field not in unparsed:
                         unparsed.add(field)
-                        issues.append(Issue(
-                            "value_parse", "A populated value could not be parsed and became unknown",
-                            IssueSeverity.WARNING, context=_context(grain, key, field, value=raw),
-                        ))
+                        issues.append(issue("value_parse", "A populated value could not be parsed and became unknown", subject=_subject(grain, key), context=_context(grain, key, field, value=raw)))
                     continue
             if compare is not None:
                 compared = compare(value)
@@ -136,10 +141,7 @@ def combine(
         values[field] = seen[0] if len(seen) == 1 else None
         if len(seen) > 1:
             conflicts.add(field)
-            issues.append(Issue(
-                "conflicting_value", "Conflicting populated values became unknown",
-                IssueSeverity.WARNING, context=_context(grain, key, field, values=list(seen)),
-            ))
+            issues.append(issue("conflicting_value", "Conflicting populated values became unknown", subject=_subject(grain, key), context=_context(grain, key, field, values=list(seen))))
     return values, conflicts
 
 
@@ -170,7 +172,4 @@ def reconcile_merge(
         if is_unknown(value) or is_unknown(existing) or same(existing, value):
             continue
         updates[name] = getattr(type(existing), "UNKNOWN", None) if isinstance(existing, Enum) else None
-        issues.append(Issue(
-            "conflicting_value", "Merged value conflicts with the current value and became unknown",
-            IssueSeverity.WARNING, context=_context(grain, key, name, values=[existing, value], reason="merge"),
-        ))
+        issues.append(issue("conflicting_value", "Merged value conflicts with the current value and became unknown", subject=_subject(grain, key), context=_context(grain, key, name, values=[existing, value], reason="merge")))
