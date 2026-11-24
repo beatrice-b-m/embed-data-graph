@@ -211,7 +211,19 @@ class DatasetGraph:
         return self.get("finding", (accession, str(finding_number)))
 
     def procedure(self, identity: ProcedureIdentity) -> Optional[Procedure]:
-        """Return the procedure with this ProcedureIdentity, or None."""
+        """Return the procedure with this ProcedureIdentity, or None.
+
+        A plain ``(patient_id, performed_date, procedure_type, laterality)``
+        tuple is converted to a ``ProcedureIdentity`` first; any other value
+        raises ``TypeError`` instead of silently finding nothing.
+        """
+        from embed_data_graph.clinical.procedures import ProcedureIdentity
+
+        if not isinstance(identity, ProcedureIdentity):
+            if isinstance(identity, tuple) and len(identity) == 4:
+                identity = ProcedureIdentity(*identity)
+            else:
+                raise TypeError("procedure() takes a ProcedureIdentity or a 4-tuple of its fields")
         return self.get("procedure", identity)
 
     def image(self, image_id: str) -> Optional[MammogramImage]:

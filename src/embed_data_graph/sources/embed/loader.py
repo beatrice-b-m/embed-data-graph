@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -312,6 +313,12 @@ def load_embed(
     ):
         raise ValueError("source_scope must be a non-empty string or None")
 
+    for table, value in (("patients", patients), ("exams", exams), ("findings", findings), ("images", images),
+                         ("rois", rois), ("hormone_history", hormone_history), ("procedure_history", procedure_history),
+                         ("body_measurements", body_measurements), ("cancer_history", cancer_history),
+                         ("procedures", procedures), ("pathology", pathology), ("magview", magview),
+                         ("registry", registry)):
+        _check_table_input(table, value)
     column_maps = resolve_columns(columns)
     selectors = _resolve_source_keys(source_keys)
     graph = into or DatasetGraph(source_scope=source_scope)
@@ -562,6 +569,18 @@ def _retain_unkeyed_findings(
         else:
             graph.unresolved_records.pop(address, None)
     return keyed
+
+
+def _check_table_input(table: str, value: Any) -> None:
+    """Reject inputs that are clearly not rows, instead of loading nothing from them."""
+
+    if isinstance(value, (str, bytes, os.PathLike)):
+        raise TypeError(
+            f"{table}= received a path or text ({value!r}); this library does not read files. "
+            "Read the table first and pass its rows or a DataFrame."
+        )
+    if isinstance(value, Mapping):
+        raise TypeError(f"{table}= received a single mapping; pass an iterable of row mappings, such as [row].")
 
 
 def _resolve_source_keys(
