@@ -609,7 +609,7 @@ def _resolve_source_keys(
     unknown = set(source_keys).difference(resolved)
     if unknown:
         names = ", ".join(sorted(str(name) for name in unknown))
-        raise ValueError(f"Unknown source_keys table(s): {names}")
+        raise ValueError(f"Unknown source_keys table(s): {names}; valid tables: {', '.join(resolved)}")
     for table, selector in source_keys.items():
         if not callable(selector) and not (
             isinstance(selector, str) and selector.strip()

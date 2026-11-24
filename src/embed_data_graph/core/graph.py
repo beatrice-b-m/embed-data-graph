@@ -1101,7 +1101,7 @@ class DatasetGraph:
         from embed_data_graph.core.selection import Selection
 
         if level not in self._entities:
-            raise ValueError("Unknown selection level: " + str(level))
+            raise ValueError(f"Unknown selection level {level!r}; valid levels: {', '.join(KINDS)}")
         return Selection(self, level, tuple(obj for obj in self._values(level) if predicate(obj)))
 
     @overload
@@ -1157,7 +1157,7 @@ class DatasetGraph:
         """
 
         if level not in self._entities:
-            raise ValueError("Unknown partition level: " + str(level))
+            raise ValueError(f"Unknown partition level {level!r}; valid levels: {', '.join(KINDS)}")
         groups: Dict[Any, List[MutableEntity]] = {}
         for obj in self._values(level):
             result = key(obj)

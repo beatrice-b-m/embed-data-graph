@@ -308,7 +308,7 @@ def resolve_columns(
     unknown_tables = set(overrides).difference(DEFAULT_COLUMNS)
     if unknown_tables:
         names = ", ".join(sorted(str(name) for name in unknown_tables))
-        raise ValueError(f"Unknown columns table(s): {names}")
+        raise ValueError(f"Unknown columns table(s): {names}; valid tables: {', '.join(DEFAULT_COLUMNS)}")
 
     for table, field_overrides in overrides.items():
         if not isinstance(field_overrides, Mapping):
@@ -316,7 +316,8 @@ def resolve_columns(
         unknown_fields = set(field_overrides).difference(DEFAULT_COLUMNS[table])
         if unknown_fields:
             names = ", ".join(sorted(str(name) for name in unknown_fields))
-            raise ValueError(f"Unknown {table} semantic column(s): {names}")
+            raise ValueError(f"Unknown {table} semantic column(s): {names}; "
+                             f"valid names: {', '.join(DEFAULT_COLUMNS[table])}")
         for semantic, physical in field_overrides.items():
             if physical is not None and (
                 not isinstance(physical, str) or not physical.strip()
