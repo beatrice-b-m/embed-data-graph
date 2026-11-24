@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Dict, Generic, Iterator, List, Tuple, TypeVar
 
-from embed_data_graph.core.tabular import Scalar, TableSchema
+from embed_data_graph.core.tabular import Scalar, TableName, TableSchema
 
 if TYPE_CHECKING:
     from pandas import DataFrame  # type: ignore[import-untyped]
@@ -62,13 +62,13 @@ class Selection(Generic[_SelectedT]):
                                   or issue.context.get("unresolved_address") in result.unresolved_records)
         return result
 
-    def records(self, name: str) -> List[Dict[str, Scalar]]:
+    def records(self, name: TableName) -> List[Dict[str, Scalar]]:
         """Project selected roots, descendants and ancestor context as flat rows.
 
         Parameters
         ----------
-        name : str
-            Table name accepted by DatasetGraph.records.
+        name : TableName
+            Table name accepted by DatasetGraph.records (see ``TABLE_NAMES``).
 
         Returns
         -------
@@ -86,13 +86,13 @@ class Selection(Generic[_SelectedT]):
 
         return self._projection().records(name)
 
-    def table_schema(self, name: str) -> TableSchema:
+    def table_schema(self, name: TableName) -> TableSchema:
         """Return a graph-compatible schema, including for an empty selection.
 
         Parameters
         ----------
-        name : str
-            Projection table name.
+        name : TableName
+            Projection table name (see ``TABLE_NAMES``).
 
         Returns
         -------
@@ -102,13 +102,13 @@ class Selection(Generic[_SelectedT]):
 
         return self.graph.table_schema(name)
 
-    def table(self, name: str) -> DataFrame:
+    def table(self, name: TableName) -> DataFrame:
         """Return selected records as a detached pandas DataFrame.
 
         Parameters
         ----------
-        name : str
-            Projection table name.
+        name : TableName
+            Projection table name (see ``TABLE_NAMES``).
 
         Returns
         -------

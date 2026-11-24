@@ -7,7 +7,7 @@ from dataclasses import dataclass, fields, is_dataclass
 from datetime import date, datetime
 from enum import Enum
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Literal, Mapping, Optional, Tuple, Union, get_args
 
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.source import Issue, is_null_scalar
@@ -18,6 +18,19 @@ if TYPE_CHECKING:
     from embed_data_graph.core.graph import DatasetGraph
 
 Scalar = Union[str, int, float, bool, datetime, None]
+
+TableName = Literal[
+    "patients", "exams", "findings", "procedures", "pathology", "registry", "images", "rois",
+    "exam_registry", "exam_links", "exam_patients", "procedure_findings", "procedure_exams",
+    "pathology_procedures", "pathology_findings", "pathology_exams",
+    "values", "unresolved", "unresolved_values", "issues",
+]
+"""Name of one projection table accepted by ``records``, ``table`` and ``table_schema``."""
+
+TABLE_NAMES: Tuple[TableName, ...] = get_args(TableName)
+"""Every projection table name, in the order ``tables`` returns them: the eight
+entity grains, the link tables, then ``values``, ``unresolved``,
+``unresolved_values`` and ``issues``."""
 """A projected cell: scalar data only, with naive UTC datetime values."""
 
 
@@ -138,7 +151,7 @@ def table_schema(name: str) -> TableSchema:
                    "code": "string", "message": "string", "severity": "string", "context": "string"}
         key = ("issue_key",)
     else:
-        raise ValueError("Unknown projection table: " + str(name))
+        raise ValueError(f"Unknown projection table {name!r}; valid names: {', '.join(TABLE_NAMES)}")
     return TableSchema(name, MappingProxyType(columns), key)
 
 
@@ -317,7 +330,7 @@ def project(graph: DatasetGraph, requested: Optional[Tuple[str, ...]] = None) ->
     from embed_data_graph.clinical.incomplete import UnkeyedFinding
     from embed_data_graph.clinical.incomplete import UnkeyedRegistryEntry, UnresolvedClinicalRecord
 
-    names = (*_GRAINS, *_LINKS, "values", "unresolved", "unresolved_values", "issues")
+    names: Tuple[str, ...] = TABLE_NAMES
     output: Dict[str, List[Dict[str, Scalar]]] = {name: [] for name in names}
     wanted = set(names if requested is None else requested)
     schemas = {name: table_schema(name) for name in names}
@@ -492,4 +505,4 @@ def dataframe(rows: List[Dict[str, Scalar]], schema: TableSchema) -> DataFrame:
     return frame
 
 
-__all__ = ["Scalar", "TableSchema"]
+__all__ = ["Scalar", "TABLE_NAMES", "TableName", "TableSchema"]

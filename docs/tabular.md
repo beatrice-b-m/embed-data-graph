@@ -5,6 +5,9 @@
 20 tables from one snapshot. Selections expose the same methods. Install pandas
 separately for DataFrames. `graph.table_schema(name)` returns an immutable
 `TableSchema(name, columns, key)`; schemas do not depend on present data.
+`embed_data_graph.core.tabular.TABLE_NAMES` lists every name in `tables()` order,
+and `TableName` is the matching `Literal` for annotations; an unknown name
+raises `ValueError` listing them.
 
 Each entity grain has exactly one row per registered entity, including ancestor
 context in partitions. All rows are sorted by schema key; input indexes and

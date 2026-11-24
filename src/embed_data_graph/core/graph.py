@@ -24,7 +24,7 @@ from typing import (
 
 from embed_data_graph.core.entity import MutableEntity, Reference
 from embed_data_graph.core.source import Issue, UnresolvedReference
-from embed_data_graph.core.tabular import Scalar, TableSchema
+from embed_data_graph.core.tabular import Scalar, TableName, TableSchema
 
 if TYPE_CHECKING:
     from pandas import DataFrame  # type: ignore[import-untyped]
@@ -920,15 +920,16 @@ class DatasetGraph:
         for roi in replacement:
             self.register(roi)
 
-    def records(self, name: str) -> List[Dict[str, Scalar]]:
+    def records(self, name: TableName) -> List[Dict[str, Scalar]]:
         """Return detached flat records for one grain or supplementary table.
 
         Parameters
         ----------
-        name : str
-            patients, exams, findings, procedures, pathology, registry, images,
-            rois, one of the link tables, values, unresolved, unresolved_values,
-            or issues. See ``table_schema`` and docs/tabular.md.
+        name : TableName
+            One of ``TABLE_NAMES``: patients, exams, findings, procedures,
+            pathology, registry, images, rois, one of the link tables, values,
+            unresolved, unresolved_values, or issues. See ``table_schema`` and
+            docs/tabular.md.
 
         Returns
         -------
@@ -942,7 +943,7 @@ class DatasetGraph:
         Raises
         ------
         ValueError
-            Unknown table name.
+            Unknown table name; the message lists ``TABLE_NAMES``.
         TypeError
             A custom semantic identity or value cannot be serialized. Supported
             keys are scalars, dates, enums, Code, dataclasses and nested tuples.
@@ -966,12 +967,12 @@ class DatasetGraph:
         table_schema(name)
         return project(self, (name,))[name]
 
-    def table_schema(self, name: str) -> TableSchema:
+    def table_schema(self, name: TableName) -> TableSchema:
         """Return the ordered columns, logical types and unique key of a table.
 
         Parameters
         ----------
-        name : str
+        name : TableName
             Same table names as ``records``; schemas also describe empty tables.
 
         Returns
@@ -988,12 +989,12 @@ class DatasetGraph:
         from embed_data_graph.core.tabular import table_schema
         return table_schema(name)
 
-    def table(self, name: str) -> DataFrame:
+    def table(self, name: TableName) -> DataFrame:
         """Return one detached pandas DataFrame with a fresh RangeIndex.
 
         Parameters
         ----------
-        name : str
+        name : TableName
             Table accepted by ``records``.
 
         Returns

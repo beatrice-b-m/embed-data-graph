@@ -10,7 +10,7 @@ from embed_data_graph import (
     UnkeyedRegistryEntry, UnresolvedClinicalRecord, load_embed,
 )
 from embed_data_graph.core.selection import Selection
-from embed_data_graph.core.tabular import Scalar, TableSchema
+from embed_data_graph.core.tabular import TABLE_NAMES, Scalar, TableName, TableSchema
 from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding
 from embed_data_graph.clinical.attributes import AttributeResolution
 from embed_data_graph.clinical.histories import CancerHistoryObservation, PatientHistoryObservation
@@ -115,3 +115,5 @@ assert_type(image.patient, Optional[Patient])
 assert_type(RegionOfInterest((0, 0, 1, 1), "I", "0").image, Optional[MammogramImage])
 assert_type(Pathology(patient_id="P", record_id="r").exams, Tuple[Exam, ...])
 assert_type(Finding("A", "1", laterality="L").patient, Optional[Patient])
+
+assert_type(TABLE_NAMES, Tuple[TableName, ...])
