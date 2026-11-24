@@ -194,3 +194,12 @@ def test_exam_partition_does_not_pull_in_the_patients_unattached_entities():
 
     assert [entry.registry_id for entry in part.registry_entries] == ["1"]
     assert part.procedures == ()
+
+
+def test_partition_by_validation_keeps_source_scope_on_an_empty_side():
+    from embed_data_graph import load_embed
+
+    graph = load_embed(exams=[{"acc_anon": "A", "studydate_anon": "2020-01-01"}], source_scope="site-1").graph
+    valid, invalid = graph.partition_by_validation(level="exam")
+    assert len(valid.exams) == 1 and invalid.exams == ()
+    assert valid.source_scope == invalid.source_scope == "site-1"

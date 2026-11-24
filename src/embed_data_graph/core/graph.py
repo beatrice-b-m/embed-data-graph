@@ -1181,14 +1181,38 @@ class DatasetGraph:
     ) -> Tuple[DatasetGraph, DatasetGraph]:
         """Partition into ``(valid, invalid)`` graphs using ``validate`` by default.
 
-        Either graph may be empty. Copy rules match ``partition``.
+        Parameters
+        ----------
+        level : {"patient", "exam", "finding", "procedure", "pathology", "registry", "image", "roi"}
+            Kind of entity each graph is split by; its ancestors come along as
+            context, as in ``partition``.
+        validator : callable or None, optional
+            Function returning a ``ValidationResult`` for one entity. Default
+            None uses ``validate``.
+
+        Returns
+        -------
+        tuple of DatasetGraph
+            ``(valid, invalid)``. Either may be empty. Both keep this graph's
+            ``source_scope``, so later loads into them label sources the same
+            way. Copy rules match ``partition``.
+
+        Examples
+        --------
+        >>> from embed_data_graph import load_embed
+        >>> graph = load_embed(exams=[{"acc_anon": "A", "studydate_anon": "2999-01-01"}]).graph
+        >>> valid, invalid = graph.partition_by_validation(level="exam")
+        >>> len(valid.exams), len(invalid.exams), valid.source_scope == graph.source_scope
+        (0, 1, True)
         """
 
         from embed_data_graph.core.validation import validate
 
         check = validator or validate
         parts = self.partition(level=level, key=lambda obj: check(obj).valid)
-        return parts.get(True, DatasetGraph()), parts.get(False, DatasetGraph())
+        valid = parts.get(True) or DatasetGraph(source_scope=self.source_scope)
+        invalid = parts.get(False) or DatasetGraph(source_scope=self.source_scope)
+        return valid, invalid
 
     def to_dict(self) -> Dict[str, Any]:
         """Return ``{kind: [entity.to_dict(), ...]}`` in registration order.
