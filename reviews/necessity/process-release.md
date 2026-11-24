@@ -55,15 +55,16 @@ need.
 
 | Verdict | Count |
 |---|---|
-| keep | 3 |
+| keep | 4 |
 | keep, reduced | 21 |
 | drop | 5 |
 | superseded | 4 |
-| needs maintainer | 1 |
+| needs maintainer | 0 |
 
 The full breakdown:
 
-- **keep (3):** CORE2-11, §4.6 rebuild sentence, §4 pickle policy.
+- **keep (4):** CORE2-11, §4.6 rebuild sentence, §4 pickle policy, and the
+  single 0.4.0 release (M1, decided by the maintainer on 2026-11-24).
 - **keep, reduced (21):** REPO-1, REPO-2/D7a, REPO-3, REPO-4, REPO-5, REPO-6,
   REPO-7a, REPO-7b, REPO-10, REPO-11, REPO-13, D7b/Q1, phase structure, Phase S
   goldens, §4.1, §4.3, §4.4, §4.5, §4.7, §4.8, CORE2-1. Some of these are
@@ -71,7 +72,7 @@ The full breakdown:
 - **drop (5):** P2, REPO-8, REPO-9, REPO-12, §4.2 schema and `to_dict` diffs.
 - **superseded (4):** the Phase S wide-benchmark bullet (by Q1), TAB-9,
   UX-7 and CORE2-14, all three by the single docs pass (DOCS-1).
-- **needs maintainer (1):** release split, question M1.
+- **needs maintainer (0):** M1 (release split) was answered: a single 0.4.0.
 
 **Biggest cuts:**
 
@@ -122,14 +123,14 @@ the verdict is taken.
 | **REPO-9** | Merge over-split test files; create `tests/tabular/` | **drop** | Cosmetic. The suite runs in 5 s and the layout works. CORE2 reshapes the tests anyway. Moving `test_tabular.py` can happen opportunistically when CORE2-9 touches it. | Removed from Phase S. |
 | **REPO-10** | `pyproject`: pandas extra, explicit dev deps, urls and classifiers, drop `pythonpath` | **keep, reduced** | Declare `numpy` and `typing-extensions` in the dev group (2 lines). Drop `pythonpath` with REPO-4. The pandas extra is TAB-11, another reviewer's item. **Drop urls and classifiers:** the package is git-only and cannot go to PyPI while it uses a direct reference, so the metadata has no reader. | Fold into the CORE2-11 `pyproject` commit. |
 | **REPO-11** | Remove the personal catalog path; name `embed-context` provenance | **keep, reduced** | A real but tiny problem. Replace the path with `<catalog-set.json>` and add one CONTRIBUTING line. CORE2-3 adds `tools/generate_column_map.py` with the same catalog dependency (O-7), so document both generators in that one line. | Do it with CORE2-3. |
-| **REPO-12** | Move the policy from AGENTS.md to CONTRIBUTING; slim AGENTS.md | **drop** | For a one-maintainer repo that is developed mostly with agents, AGENTS.md is the operative policy. Moving it only causes churn. The one required edit is the 3.9 bullet (`AGENTS.md:25`), which CORE2-11 already owns. | None. |
+| **REPO-12** | Move the policy from AGENTS.md to CONTRIBUTING; slim AGENTS.md | **drop** | For a one-maintainer repo that is developed mostly with agents, AGENTS.md is the operative policy. Moving it only causes churn. The one required edit is the 3.9 bullet (`AGENTS.md:25`), which CORE2-11 already owns. Maintainer (2026-11-24): AGENTS.md stays the policy document. Other correctness edits to it are allowed, but each one needs the maintainer's approval before it is committed. | None. |
 | **REPO-13** | Delete stale local `dist/`; `.dev` version after release | **keep, reduced** | Run `rm -rf dist/` locally, with no commit. The `.dev` version is part of REPO-7a. | None. |
 | **D7b / Q1** | Rename `label_pipeline_loading.py` to `projection_workload.py`; cut ELP sections; update `benchmarks/README.md:3-6` | **keep, reduced** | Q1 is decided, so the "if Q1 is declined, port the flags" fallback is moot; delete it from the plan. The "after Q1, before Phase S" gate is moot too. One commit with REPO-1, any time. | No gating. Also moots the Phase S "wide-MagView benchmark" bullet (below). |
 | **Phase S: wide-MagView benchmark bullet** | Add a `--wide` loading benchmark | **superseded by Q1** | `--wide` already exists in the kept `label_pipeline_loading.py`, which becomes `projection_workload.py`. | Remove the bullet. |
 | **Phase structure (0/1/S/2/3/4)** | Six phases with a strict order: correctness → additive UX → goldens → internal consolidation → breaking → hygiene | **keep, reduced** | The phases exist to stage observable changes across releases and to keep Phase 2 "outputs unchanged". Everything ships in **one** 0.4.0 with no stubs, so staging between 2 and 3 buys nothing; only real dependencies matter. Goldens placed *after* Phase 0 and Phase 1 waste the best evidence: the ◆ fixes would land without a before-and-after snapshot. The Phase 1 docs work and C1 bindings are redone by CORE2. **Replace with four stages** (§3): **A** housekeeping and goldens → **B** correctness and decided behavior → **C** CORE2/ID core → **D** docs and release. Items keep their own dependency edges (D2 → LOAD-1, CORE2-2 → 7, and so on). | Goldens move to the front. Phase 3 items move to wherever their dependencies allow. Phase 4 hygiene mostly moves to A. |
 | **Phase S: golden tests** | All 20 schemas; `records()` of every table for fixtures (a), (b) partition and (c) `Selection`; `to_dict` of the fixture, `pop` and partition graphs; `validate` codes; loader issue codes and addresses | **keep, reduced** | This is the one piece of process that protects a real risk: CORE2-5 to CORE2-7 are L-effort loader rewrites promised as "golden-equal". **Smallest version:** one synthetic fixture with the edge rows (unkeyed, invalid accession, ambiguous, unresolved pathology), and one JSON snapshot holding, per table, `records()` in column order (which already pins the schemas), plus `report.issues` (code, severity, address) and `validate` codes. Add an `--update-goldens` flag. Add CORE2-1's typed-attribute snapshot to the same file. Drop (c), the `Selection` equivalence; a plain test does that. Drop the partition and `pop` `to_dict` snapshots unless CORE-2's index rewrite survives the other necessity passes. | Must land **before** the first ◆ correctness fix (stage A), so each ◆ commit carries its golden diff. |
 | **P2** | The six original reviewers re-check the whole plan after CORE2 and ID | **drop** | Its stated purpose, re-checking Phases 0, 1 and 3 against the new model, is what this necessity pass does. Six more sign-offs on a design the maintainer has already decided would mostly repeat what is known, and the history (§7: three rounds) shows diminishing returns. Remaining risk is implementation risk, which goldens, tests and the release verification run catch better. **Replacement:** the lead merges the necessity-pass outputs into one revised roadmap, and the maintainer reads it. At most one fresh reviewer does a consistency read of that single document, and only if the maintainer wants it. | Removes a blocking step before implementation. Implementation can start with stage A now. |
-| **§4.1 Migration table** | Columns kind, old, new, action and item id; every documented import path; private names used downstream | **keep, reduced** | Real need, but small: it serves curation (SHA-pinned, refactored by the same person) and team notebooks. Columns: kind, old, new, action, **silent (y/n)**. Item ids may stay in a final column, but they mean nothing to users. Import rows: only names that actually moved, checked against curation's real imports (root exports, `core.primitives`, `sources.embed.columns.resolve_columns`). Don't enumerate every documented specialist path whether or not it changed. Compile it at release from the ◆ draft lines (REPO-7a). | Replaces §4.5's separate section. |
+| **§4.1 Migration table** | Columns kind, old, new, action and item id; every documented import path; private names used downstream | **keep, reduced** | Real need, but small. Maintainer (2026-11-24): no one reads the CHANGELOG except to migrate downstream projects. So the migration table *is* the 0.4.0 entry, written for whoever migrates curation and the label pipeline, not as release prose. Columns: kind, old, new, action, **silent (y/n)**. Item ids may stay in a final column, but they mean nothing to users. Import rows: only names that actually moved, checked against curation's real imports (root exports, `core.primitives`, `sources.embed.columns.resolve_columns`). Don't enumerate every documented specialist path whether or not it changed. Compile it at release from the ◆ draft lines (REPO-7a). | Replaces §4.5's separate section. |
 | **§4.2 Per-table schema diff and per-entity `to_dict` diff, generated from goldens** | Generated artifact at release | **drop** | CORE2 appends many columns and adds `source_values`, so a generated diff would be long and nobody would read it. Each ◆ commit's golden diff in git is the full record. The migration table gets one "schema" row per table that gains or loses columns. | Removes release-time tooling. |
 | **§4.3 Key encodings with before/after examples** | `record_key` (D4), LOAD-1 `entity_key` | **keep, reduced** | One migration row each, with one example in the "new" cell. No separate section. | None. |
 | **§4.4 Issue-code table, generated from the LOAD-6 registry and tested for coverage** | Old→new codes and severities | **keep, reduced** | A test that every emitted code is in the registry is real; it belongs to LOAD-6, not to the CHANGELOG. The old→new table is printed once at release from the registry. Don't add a test that checks the CHANGELOG. | The coverage test belongs to LOAD-6. |
@@ -137,10 +138,10 @@ the verdict is taken.
 | **§4.6 Rebuild instruction** | "Rebuild graphs from source; do not refresh old graphs; do not load 0.3.x pickles" | **keep** | One sentence that prevents a real silent failure (LOAD-1 duplicates on refresh). | None. |
 | **§4 Pickle policy** | A pickle is valid only for the version that wrote it | **keep** | One documentation sentence (UX-8). | None. |
 | **§4.7 Verification recipe** | Load one snapshot under 0.3.1 and 0.4.0; compare per-table row counts and natural-key sets against the expected shifts | **keep, reduced** | This is the only real-data check of the whole refactor. **Smallest version:** one script that the maintainer runs once on the server, on one release. For each version it reports per-table row counts, issue counts by code, peak memory and load time, so CORE2-1's server measurement and the O-11 budget check fold in. Compare natural keys only for procedures (LOAD-1) and images. Output is aggregate only, like the audit. | Merges with CORE2-1's server measurement, which saves one server session. |
-| **§4.8 Backfill #20–#38** | Normalize the existing 238-line `Unreleased` into the migration table | **keep, reduced** | Do it at release (REPO-7b), not in Phase 0. Add migration rows only for the breaking items (finding-number split, registry tumor split, `unresolved` schema append). Move the benchmark figures to a link. Don't rewrite the narrative sections. | Moves from Phase 0 to release. |
+| **§4.8 Backfill #20–#38** | Normalize the existing 238-line `Unreleased` into the migration table | **keep, reduced** | Do it at release (REPO-7b), not in Phase 0. Add migration rows only for the breaking items (finding-number split, registry tumor split, `unresolved` schema append). Move the benchmark figures to a link. Don't rewrite or normalize the narrative sections: no one reads them except to migrate, so they stay as they are under the 0.4.0 heading. | Moves from Phase 0 to release. |
 | **CORE2-1** | Typed-attribute snapshot; 150-column × 100k memory and time benchmark; one server measurement | **keep, reduced** | The snapshot joins the single golden file (above). The synthetic benchmark is real because O-11 sets a budget (≈4 GB per million images), but add it as one case in `graph_loading.py` after REPO-4, not as a new harness. The server measurement folds into the §4.7 release run. A mid-way run is needed only if the synthetic number exceeds the budget. | Snapshot in stage A; benchmark before CORE2-2; server figure at release. |
 | **CORE2-11** | Python 3.12 floor: `requires-python`, CI matrix, mypy `python_version`, AGENTS.md, docs, CHANGELOG row | **keep** | Decided and needed (mammo-aligner). Smallest version: `requires-python = ">=3.12"`, matrix `["3.12", "3.13"]`, mypy `python_version = "3.12"`, `AGENTS.md:25`, `CONTRIBUTING.md:11`, and one migration row. **Drop** the optional modernization pass. **Moots:** the D2 "identical on 3.9–3.13" requirement (keep the explicit grammar; test on 3.12 and 3.13 only); the tabular-feedback 3.9-vs-3.12 `_date` bug, as a bug class; the §4.5 3.9/3.10 note. The paired curation change is curation's item, so record it there rather than in this plan. | First in stage A. Unblocks CORE2-10 and PEP 695 in CORE2-4. |
-| **Release split (M1)** | Whether the #20–#38 changes and the Phase 0 fixes should ship before CORE2 | **needs maintainer** | `Unreleased` already holds five weeks of breaking changes. Curation pins a SHA, so a release is mainly a label. One 0.4.0 is decided, and this pass doesn't overturn it, but a 0.4.0 after stage B (fixes plus 3.12) and a 0.5.0 after CORE2 would shorten the backfill and give the verification run two smaller diffs. | If yes, REPO-7b runs twice; nothing else changes. |
+| **Release split (M1)** | Whether the #20–#38 changes and the Phase 0 fixes should ship before CORE2 | **keep (decided: single 0.4.0)** | Maintainer answer, 2026-11-24: keep a single 0.4.0, with no interim release after stage B. Stage A's goldens and the per-commit draft migration lines keep the larger backfill and the verification diff manageable. | REPO-7b runs once, at the end of stage D. The verification run compares 0.3.1 with the final 0.4.0. |
 
 ## 3. Recommended sequence to 0.4.0
 
@@ -202,23 +203,21 @@ round. Implementation risk is better caught by the stage-A goldens and the
 release verification run. If the maintainer wants a second opinion, have one
 fresh reviewer read the single merged roadmap for internal consistency only.
 
-## 4. Questions only the maintainer can answer
+## 4. Maintainer questions (all answered 2026-11-24)
 
-1. **M1. Release split.** Should 0.4.0 ship after stage B (#20–#38, the
-   correctness fixes and 3.12), with CORE2 becoming 0.5.0? Or keep the single
-   0.4.0?
-2. **Who reads the CHANGELOG?** Besides curation (SHA-pinned) and your own
-   notebooks, does anyone on the team install by tag or read migration notes?
-   If no one does, §4 can shrink further, to a short list of breaking changes.
-3. **D7a.** Is it OK to delete `tools/visualization` here and copy it to
-   `embed-graph-vis` as-is, with no git init, re-pinning or test port, until
-   you actually want that page again?
-4. **Server time.** Can the release verification run also be the CORE2-1
-   memory measurement? That is one server session, with aggregate output only.
-5. **CI matrix after 3.12.** Is `3.12` + `3.13` enough, or do you want `3.14`
-   added?
-6. **REPO-12.** Confirm that AGENTS.md stays the policy document, with only
-   the 3.9 bullet amended.
+1. **M1. Release split.** Keep a single 0.4.0.
+2. **Who reads the CHANGELOG?** No one else. Its only job is to inform
+   downstream projects about migration. So the 0.4.0 entry is the migration
+   table (§4.1) plus the rebuild and pickle sentences. The old narrative text
+   stays as it is, and no release prose is added.
+3. **D7a.** Approved. Delete `tools/visualization` here and copy it to
+   `embed-graph-vis` as-is, with no git init, re-pinning or test port.
+4. **Server time.** Approved. One release-time server run covers both the
+   0.3.1-vs-0.4.0 verification and the CORE2-1 memory measurement.
+5. **CI matrix.** `3.12` + `3.13`.
+6. **REPO-12.** AGENTS.md stays the policy document. The 3.9 bullet is
+   amended in CORE2-11. Other correctness edits to AGENTS.md are allowed, but
+   each one goes to the maintainer for approval first.
 
 ---
 

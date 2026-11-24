@@ -60,10 +60,9 @@ CORE2-9):
 | Verdict | Count | Items |
 |---|---|---|
 | keep | 8 | CORE-12, TAB-1, TAB-8, TAB-11, UX-2, UX-9, UX-14, D4 |
-| keep, reduced | 19 | CORE-2, -3, -4, -6, -7; TAB-3, -6, -9, -10; UX-1, -3, -4, -5, -7, -8, -11; D1, D6, CORE2-9 |
+| keep, reduced | 20 | CORE-2, -3, -4, -6, -7; TAB-3, -6, -9, -10; UX-1, -3, -4, -5, -6, -7, -8, -11; D1, D6, CORE2-9 |
 | drop | 6 | CORE-1, CORE-5, CORE-9, CORE-11, CORE-13, UX-10 |
 | superseded | 9 | CORE-8, CORE-10, TAB-2, TAB-4, TAB-5, TAB-7, UX-12, UX-13, UX-15 |
-| needs maintainer | 1 | UX-6 |
 | move | 0 numbered items. Three coordination items go to ELP and curation (§3) | |
 
 **Biggest cuts:**
@@ -170,7 +169,7 @@ taken.
 | UX-3 | Diagnostics map; `unused_columns`; missing-identity names the physical column; projection severities; code constants | **keep, reduced** | Keep the one-paragraph channel map (in UX-7) and missing-identity naming the physical column (XS; it tells a mapping error from bad data). `unused_columns` is **superseded by CORE2-6** (nothing is unused under Q4; `default_level_columns` replaces it). Severity re-tuning (UX-3c) is **moot** after TAB-6 removes projection diagnostics. Code constants belong to LOAD-6. | Phase 1 "UX-3 additive parts" shrinks to one bullet. Phase 3's UX-3c bullet goes. |
 | UX-4 | Fail fast: `str`/`Path`/`Mapping` table input; `procedure(tuple)`; `Code.matches`; typo-safe `update` | **keep, reduced** | (a) and (b) are XS and turn silent wrong answers into errors. (c) `Code.matches("S")` is XS and stays; there is no `__eq__` warning (already decided). (d) is D6. Under CORE2-12 the `Mapping` check must not reject a `SourceTable`. | Phase 0 step 14 is unchanged. |
 | UX-5 | "Valid choices" in name errors; reversed-`columns` detection; `hormone` error; `TABLE_NAMES` | **keep, reduced** | Listing valid choices is XS and real (unknown table, level and kind names). Reversed-mapping detection should be **designed into CORE2-3's new `columns=` / per-instance override validation** (identity-spaces O3/O4), not bolted onto today's resolver, which CORE2-3 replaces. `TABLE_NAMES` is TAB-8. | Hands one requirement to CORE2-3. |
-| UX-6 | Resolved link tables; structural parent columns; derived image columns; history tables | **needs maintainer** (parts superseded or dropped) | Derived image columns (`dbt_form`, `view_modification`, `recovered_*`) are **superseded by CORE2-9**: grain schemas are generated from views, so they appear as columns. History tables: **drop**; nobody reads them (ELP's 17 views exclude `values`). Structural parent columns (`findings.exam_date`): **drop**; ELP joins `exams` itself, and they invite co-location misuse (guardrail). Resolved `exam_pathology`: ELP **already owns** this three-way join (`pathology_events.py:158-183`). A second link semantics ("supplied" vs "resolved") is worth adding only if ELP would delete its join. | If the answer is "no", Phase 2.6's UX-6 step is deleted. |
+| UX-6 | Resolved link tables; structural parent columns; derived image columns; history tables | **keep, reduced** (maintainer, 2026-11-24: add `exam_pathology`) | Derived image columns (`dbt_form`, `view_modification`, `recovered_*`) are **superseded by CORE2-9**: grain schemas are generated from views, so they appear as columns. History tables: **drop**; nobody reads them (ELP's 17 views exclude `values`). Structural parent columns (`findings.exam_date`): **drop**; ELP joins `exams` itself, and they invite co-location misuse (guardrail). Resolved `exam_pathology`: ELP **already owns** this three-way join (`pathology_events.py:158-183`). The maintainer chose to add it so ELP can drop that join. Document it as the one *resolved* link table, distinct from the supplied-only link tables. | Phase 2.6's UX-6 step shrinks to this one table. ELP then deletes its join. |
 | UX-7 | Task index; diagnostics map; label recipe in both views; fix stale lists | **keep, reduced** | Docs debt is real (stale input lists; `get`, `image_at_path` and pickle undocumented). Smallest version: one task index in the user guide, the four-channel map, and stale-list fixes. The label recipe can link to ELP's approach instead of re-deriving it. | Merge with TAB-9 so the guide is written once. |
 | UX-8 | (a) JSON-safe `to_dict`; (b) picklable graph with rebuilt indexes; (c) `from_dict` | **keep, reduced: (a), (b) minimal; drop (c)** | (a) Verified bug against a documented contract. CORE2-9's `to_dict(source=)` relies on it. (b) Verified: every real graph has issues, so pickle and deepcopy always fail, and an issue-free unpickled graph breaks on `rekey`. Neither consumer pickles a graph today (cur has its own persistence; ELP reuses `Inputs` in the kernel), but pickling is the obvious path for a 22-minute clinical load. Minimal fix: `Issue.context` picklable plus `__getstate__`/`__setstate__` that rebuild the `id()`-keyed indexes (deepcopy uses the same path). No deepcopy-specific code. Layout re-interning belongs in CORE2-2. (c) has no consumer. | Phase 0 steps 11–12 stand, smaller. Phase 1 docs keep the version-bound caveat. |
 | UX-9 | `RegionOfInterest.y_stop`/`x_stop`; remove `y_max`/`x_max` | **keep** | A real off-by-one trap for pixel crops, and an API issue independent of ROI regeneration. Freeze-safe: cur uses `y_stop`/`x_stop`/`coordinates` and never `y_max`/`x_max` (grep). | Phase 1 add and Phase 3 removal are unchanged. |
@@ -187,7 +186,7 @@ taken.
 |---|---|---|---|---|
 | D1 | `attach(patient, exam)` is a claim; `add_exam` routes through `attach`; `detach` removes the claim | **keep, reduced** | Maintainer-decided. Implement as CORE-3 (reduced). It affects only hand-built graphs (the loader uses `set_patient_claims`), so its three migration rows can be one "ownership verbs" row. | — |
 | D4 | `record_key` as a fixed-length digest, shared by `unresolved`, `unresolved_values` and `issues.entity_key` | **keep** | Measured memory problem (TAB-10a). ELP joins `unresolved.record_key` with `issues.entity_key` (`pathology_events.py:107, 234`), so the "compute once, use in all three" constraint is load-bearing. Keep it exactly. | Add an ELP check to the verification recipe (§3). |
-| D6 | `update()` with an unknown name warns in 0.4, then raises unless `allow_new=True` | **keep, reduced** | A real silent typo (UX-4d). Cur's `roi.update(source_frame_indices=…, frame_provenance=…, frame_derivation_method=…)` and `update(metadata=…)` all use declared fields (`rois.py:157-163`), so cur is safe. Two reductions. First, raise directly in 0.4.0: the migration policy already says no transitional stubs, and the warn stage is the plan's only two-release item. Second, under Q4 the check must also reject **source column names**, because the store is loader-only (core-model-redesign §4.3). The message should point to `source_values`. | One Phase 3 commit instead of a staged pair. Q2 in §4. |
+| D6 | `update()` with an unknown name warns in 0.4, then raises unless `allow_new=True` | **keep, reduced** | A real silent typo (UX-4d). Cur's `roi.update(source_frame_indices=…, frame_provenance=…, frame_derivation_method=…)` and `update(metadata=…)` all use declared fields (`rois.py:157-163`), so cur is safe. **Maintainer (2026-11-24): no warning stage; raise in 0.4.0**, consistent with the no-stub policy. The warn-then-raise wording came from the first-round synthesis, not from a maintainer choice. Implementation note: under Q4 the check must also reject **source column names**, because the store is loader-only (core-model-redesign §4.3); the message should point to `source_values`. | One Phase 3 commit. README §4 "the one staged change is D6" no longer holds. |
 | CORE2-9 | Grain schemas generated from views + golden order test; the `source_values` long table; `source_columns=`; `to_dict(source=)`; `IMAGE_DICOM_KEYWORDS`/`dicom_attributes()` | **keep, reduced** | Generated schemas with a golden order test are the point: they replace TAB-5 and give UX-6's derived columns for free. Two cuts. First, **remove `IMAGE_DICOM_KEYWORDS`/`dicom_attributes()`**: Q-A6 dropped them, but §12.1 still lists them. Second, **ship one raw-projection path, not two.** The long `source_values` table (fixed schema, ~170 rows per image) and wide `source_columns=` (unstable schema) solve the same need, "see a column the library does not parse". Objects already expose `source_values` with provenance. Recommend `source_columns=` on grain tables, because researchers live in DataFrames and the wide form needs no pivot. Add the long table only if a consumer asks. `to_dict(source=)`: keep, since it is a flag on an existing path. | Shrinks CORE2-9 from M toward S. The §11 migration row for the `tables()` behavior goes if the long table is cut. Q1 in §4. |
 
 ### Roadmap steps (README §5) in scope
@@ -214,7 +213,7 @@ taken.
 | P3 CORE-4 | keep, reduced | Remove `claim_patient` and document the rest. Do not move the verbs. |
 | P3 LOAD-6 UX-3c projection severities | drop | Moot after TAB-6 removes projection diagnostics. |
 | P3 D4 | keep | — |
-| P3 D6 | keep, reduced | Raise in 0.4.0. |
+| P3 D6 | keep, reduced | Raise in 0.4.0 (maintainer, 2026-11-24). |
 | P3 MODEL-11/UX-9 `y_max`/`x_max` removal | keep | Freeze-safe (cur does not use them). |
 | P3 UX-10 | drop | — |
 
@@ -253,21 +252,24 @@ Also kept outside this library:
 - stratified and ratio splitting (consumer recipes);
 - history pivots (consumers pivot `values`).
 
-## 4. Questions only the maintainer can answer
+## 4. Maintainer answers (2026-11-24)
 
-1. **Raw projection.** One path for unparsed columns in DataFrames: wide
-   `source_columns=` on grain tables (recommended), the long `source_values`
-   table, or both as CORE2-9 plans?
-2. **D6 staging.** May `update(typo=…)` raise directly in 0.4.0, with no warning
-   release, consistent with the no-stub policy?
-3. **UX-6.** Would ELP replace its own pathology→exam join with a library
-   `exam_pathology` (resolved) table? If not, UX-6 is dropped apart from
-   what CORE2-9 gives for free.
-4. **`resolve_columns`.** Should the new column map have a public resolver,
-   or should ELP and cur stop calling the private one?
-5. **Projection diagnostics.** Agree to delete projection-time
-   `missing_date`/`invalid_date` from the `issues` table once dates parse at
-   load (TAB-6 reduced; UX-3c dropped)?
-6. **Hand curation.** Is editing exam ownership and claims by hand
-   (`attach`/`add_exam`/claims) a workflow anyone runs? If not, CORE-3/D1
-   could be documentation only, with no behavior change.
+1. **Raw EMBED columns in DataFrames (CORE2-9):** **(a) only.** Opt-in wide
+   `src.<column>` columns on the grain tables. No long `source_values` table.
+2. **A resolved pathology-to-exam table (UX-6):** **yes.** Add an
+   `exam_pathology` table that matches `exam.pathology` (pathology →
+   procedure → finding → exam), so ELP can drop its own join
+   (`pathology_events.py:158-183`). The rest of UX-6 stays as above: derived
+   image columns come from CORE2-9; history tables and structural parent
+   columns are dropped.
+3. **D6:** raise in 0.4.0, with no warning release.
+
+**Settled by default (implementation detail; no maintainer input needed):**
+
+- D1 stands as decided. It affects only hand-built graphs.
+- `resolve_columns`: CORE2-3 provides a public resolver over the new column
+  map, so ELP and curation switch imports instead of breaking.
+- Projection-time `missing_date`/`invalid_date` are removed once dates parse
+  at load; load-time `value_parse` covers bad dates (TAB-6 reduced, UX-3c
+  dropped). ELP does not read these codes.
+- ELP's issue-code and context dependency is tracked as README NQ-9.
