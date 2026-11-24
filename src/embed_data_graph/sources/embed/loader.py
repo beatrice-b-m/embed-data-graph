@@ -46,12 +46,11 @@ from embed_data_graph.sources.embed._values import (
     is_missing,
     outside_graph_issue,
     record_claims,
-    reconcile_merge,
-    same as _same,
     scalar,
     text,
 )
 from embed_data_graph.core.parsers import number
+from embed_data_graph.sources.embed._reconcile import combine, for_mode, reconcile_merge, same as _same
 from embed_data_graph.sources.embed import vocabulary
 from embed_data_graph.sources.embed.columns import resolve_columns
 from embed_data_graph.sources.embed._histories import (
@@ -1498,59 +1497,15 @@ def _combine_fields(
     key: Any,
     issues: list[Issue],
 ) -> tuple[dict[str, Any], dict[str, bool]]:
-    values: dict[str, Any] = {}
-    conflicts: dict[str, bool] = {}
-    unparsed: set[str] = set()
-    for semantic, converter in converters.items():
-        physical = columns.get(semantic)
-        if physical is None:
-            continue
-        supplied = False
-        candidates: list[Any] = []
-        for row in rows:
-            value = row.mapping.get(physical, _MISSING)
-            if value is _MISSING:
-                continue
-            supplied = True
-            raw = scalar(value)
-            if is_missing(raw):
-                continue
-            try:
-                candidate = converter(raw)
-            except (TypeError, ValueError, OverflowError, InvalidOperation):
-                candidate = None
-            if candidate is None and semantic not in unparsed:
-                # A populated value the converter cannot read becomes unknown, as
-                # before, but is now reported instead of being nulled silently.
-                unparsed.add(semantic)
-                issues.append(
-                    Issue(
-                        code="value_parse",
-                        message="A populated value could not be parsed and became unknown",
-                        severity=IssueSeverity.WARNING,
-                        context={"grain": grain, "identity": key, "field": semantic, "value": raw},
-                    )
-                )
-            if candidate is not None and (not candidates or not any(_same(candidate, item) for item in candidates)):
-                candidates.append(candidate)
-        if not supplied:
-            continue
-        if len(candidates) > 1:
-            candidates.sort(key=repr)
-            conflicts[semantic] = True
-            values[semantic] = None
-            issues.append(
-                Issue(
-                    code=f"conflicting_{grain}_{semantic}",
-                    message="Conflicting populated values became unknown",
-                    severity=IssueSeverity.WARNING,
-                    context={"identity": key, "field": semantic, "values": candidates},
-                )
-            )
-        else:
-            conflicts[semantic] = False
-            values[semantic] = candidates[0] if candidates else None
-    return values, conflicts
+    """Combine one group's converted fields; see ``_reconcile.combine``.
+
+    Returns the values and, for every supplied field, whether its rows conflicted.
+    """
+
+    bound = {semantic: columns.get(semantic) for semantic in converters}
+    values, conflicted = combine(((row.mapping, bound) for row in rows), grain=grain, key=key, issues=issues,
+                                 convert=converters)
+    return values, {semantic: semantic in conflicted for semantic in values}
 
 
 def _updates_for_mode(
@@ -1560,11 +1515,7 @@ def _updates_for_mode(
 ) -> dict[str, Any]:
     """Select supplied field values to apply: all in refresh, populated in merge."""
 
-    result: dict[str, Any] = {}
-    for semantic, value in fields.items():
-        if mode == "refresh" or conflicts.get(semantic, False) or value is not None:
-            result[semantic] = value
-    return result
+    return for_mode(fields, {name for name, conflicted in conflicts.items() if conflicted}, mode == "merge")
 
 
 def _current(entity: Any, updates: Mapping[str, Any]) -> dict[str, Any]:

@@ -52,6 +52,7 @@ the table is compiled at release.
 - kind: added | old: none | new: `entity.source_values` (`SourceValues` of `SourceValue`, with `Provenance` and `Conflict`; root-exported) and `core.source_store`; empty until the C6 loader writes it | action: none | silent: no
 - kind: added | old: none | new: `core.parsers` (`Parser`, `ParseError`, scalar parsers, `enum_parser`, `vocabulary_parser`, plausibility ranges) as a supported specialist module | action: none | silent: no
 - kind: behavior | old: `validate` applied the age/year/month/hour/birth-year ranges to any object with an attribute of that name | new: only to the class that declares it (`HistoryTimeEstimate`, `Exam`, `Patient`, `ClockFacePosition`, and their subclasses) | action: none unless a consumer type relied on the name match | silent: yes
+- kind: rename | old: `conflicting_<grain>_<field>` (for example `conflicting_exam_density`) and `conflicting_clinical_values` | new: `conflicting_value`, with `context["grain"]`, `["field"]` (`descriptor_<n>` for pathology slots), `["identity"]`, `["values"]` in first-seen order, and `["reason"] == "merge"` for merge conflicts | action: filter on `code == "conflicting_value"` plus `grain`/`field`; ELP updates its constant | silent: no
 
 ### Faster graph loading and tabular projection
 

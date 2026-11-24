@@ -133,7 +133,7 @@ def test_date_contract_is_shared_by_records_and_frames(value, expected):
 def test_issue_history_is_deduplicated_and_subset_addressed():
     graph = load_embed(exams=[{"acc_anon": "A", "studydate_anon": "first"}, {"acc_anon": "A", "studydate_anon": "second"}]).graph
     first = graph.records("issues")
-    conflicts = [r for r in first if r["code"] == "conflicting_exam_exam_date"]
+    conflicts = [r for r in first if r["code"] == "conflicting_value" and r["field"] == "exam_date"]
     assert len(conflicts) == 1 and conflicts[0]["entity_key"] == graph.records("exams")[0]["entity_key"]
     before = graph.load_issues
     load_embed(exams=[{"acc_anon": "A", "studydate_anon": "first"}, {"acc_anon": "A", "studydate_anon": "second"}], into=graph)
@@ -277,7 +277,7 @@ def test_clinical_conflict_issues_join_the_record_whose_value_they_nulled():
     graph = load_embed(pathology=[row, {**row, "path_severity": 5}], columns=columns,
                        registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "R", "T_Stage": stage}
                                  for stage in ("T1", "T2")]).graph
-    issues = [r for r in graph.records("issues") if r["code"] == "conflicting_clinical_values"]
+    issues = [r for r in graph.records("issues") if r["code"] == "conflicting_value"]
     pathology, = graph.records("pathology")
     registry, = graph.records("registry")
     assert pathology["severity"] is None and pathology["raw_severity"] is None

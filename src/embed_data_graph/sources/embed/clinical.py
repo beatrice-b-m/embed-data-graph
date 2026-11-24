@@ -27,7 +27,8 @@ from embed_data_graph.core.codes import Code
 from embed_data_graph.core.graph import DatasetGraph, Level
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.source import Issue, IssueSeverity
-from embed_data_graph.sources.embed._values import Claims, cell, code, identifier, reconcile_merge, record_claims, text
+from embed_data_graph.sources.embed._reconcile import combine, for_mode, reconcile_merge
+from embed_data_graph.sources.embed._values import Claims, cell, code, identifier, record_claims, text
 from embed_data_graph.sources.embed._procedures_pathology import (
     canonical_procedure_date,
     normalize_pathology,
@@ -276,10 +277,11 @@ def _apply_pathology(state: _Snapshot, key: Hashable, group: List[_PathologyRow]
         if len(candidates) > 1:
             state.issues.append(
                 Issue(
-                    "conflicting_clinical_values",
+                    "conflicting_value",
                     "Conflicting descriptor slot becomes unknown",
                     IssueSeverity.WARNING,
-                    context={"identity": key, "grain": "pathology", "slot": slot, "values": candidates},
+                    context={"grain": "pathology", "identity": key, "field": f"descriptor_{slot}", "slot": slot,
+                             "values": candidates},
                 )
             )
     scalar_columns = [
@@ -680,47 +682,16 @@ def _combine(
     key: Any,
     grain: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], Set[str]]:
-    """Combine supplied columns across rows; conflicting values become None.
+    """Combine clinical rows' raw values, compared after numeric normalization.
 
-    Returns the combined values and the names of fields that conflicted. A
-    column absent from every row is not part of the result. ``grain`` names
-    the entity kind ``key`` identifies, so a conflict issue joins to the
-    record whose value it nulled; None for rows with no entity identity.
+    See ``_reconcile.combine``; ``grain`` None marks rows without an entity identity.
     """
 
-    # The first supplied value of each distinct comparison key is kept.
-    grouped: Dict[str, Dict[str, Any]] = defaultdict(dict)
-    for row, columns in rows:
-        for name, column in columns.items():
-            if column is None or column not in row:
-                continue
-            seen = grouped[name]
-            value = cell(row, column)
-            compared = _comparison_key(value)
-            if compared is not None and compared not in seen:
-                seen[compared] = value
-    result: Dict[str, Any] = {}
-    conflicts: Set[str] = set()
-    for name, seen in grouped.items():
-        values = list(seen.values())
-        result[name] = values[0] if len(values) == 1 else None
-        if len(values) > 1:
-            conflicts.add(name)
-            issues.append(
-                Issue(
-                    "conflicting_clinical_values",
-                    "Conflicting populated values become unknown",
-                    IssueSeverity.WARNING,
-                    context={"identity": key, **({"grain": grain} if grain else {}), "field": name, "values": values},
-                )
-            )
-    return result, conflicts
+    return combine(rows, grain=grain, key=key, issues=issues, compare=_comparison_key)
 
 
 def _for_mode(values: Mapping[str, Any], conflicts: Set[str], merge: bool) -> Dict[str, Any]:
-    """Keep every supplied value in refresh; in merge only populated or conflicting ones."""
-
-    return {name: value for name, value in values.items() if not merge or value is not None or name in conflicts}
+    return for_mode(values, conflicts, merge)
 
 
 def _current(entity: Any, updates: Mapping[str, Any]) -> Dict[str, Any]:

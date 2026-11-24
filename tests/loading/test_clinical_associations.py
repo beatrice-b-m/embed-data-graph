@@ -233,7 +233,7 @@ def test_scalar_conflict_is_unknown_and_unbound_pathology_fields_survive():
         ],
     )
     assert obj.diagnosis is None
-    assert "conflicting_clinical_values" in {i.code for i in issues}
+    assert "conflicting_value" in {i.code for i in issues}
 
 
 def test_registry_assignment_resolves_when_the_entry_arrives_later():
@@ -413,7 +413,7 @@ def test_conflicting_registry_rows_make_the_field_unknown():
     entry = graph.registry_entry("P", "7")
     assert entry.laterality.value == "UNKNOWN" and entry.source_laterality is None
     assert entry.histology == "8500"
-    assert "conflicting_clinical_values" in {issue.code for issue in issues}
+    assert "conflicting_value" in {issue.code for issue in issues}
 
 
 def test_procedure_keyed_severity_conflict_keeps_each_report_unresolved():

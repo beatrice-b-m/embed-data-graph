@@ -62,7 +62,7 @@ def test_merge_reports_a_value_that_contradicts_the_graph_and_makes_it_unknown()
     report = load_embed(exams=[{"acc_anon": "A1", "desc": "diagnostic"}], into=graph, mode="merge")
 
     assert graph.exam("A1").description is None
-    assert "conflicting_exam_description" in {issue.code for issue in report.issues}
+    assert ("conflicting_value", "exam", "description") in {(i.code, i.context.get("grain"), i.context.get("field")) for i in report.issues}
 
 
 def test_merge_fills_gaps_and_accepts_an_agreeing_value_silently():
@@ -89,8 +89,8 @@ def test_merge_conflict_on_an_enum_field_becomes_its_unknown_member():
     finding = graph.finding("A1", "1")
     assert finding.laterality is Laterality.UNKNOWN
     assert finding.interpretation.assessment is None
-    codes = {issue.code for issue in report.issues}
-    assert {"conflicting_finding_laterality", "conflicting_finding_assessment"} <= codes
+    codes = {(i.code, i.context.get("grain"), i.context.get("field")) for i in report.issues}
+    assert {("conflicting_value", "finding", "laterality"), ("conflicting_value", "finding", "assessment")} <= codes
 
 
 def test_merge_conflict_in_image_metadata_is_reported():
@@ -99,7 +99,7 @@ def test_merge_conflict_in_image_metadata_is_reported():
     report = load_embed(images=[{"anon_dicom_path": path, "ViewPosition": "MLO"}], into=graph, mode="merge")
 
     assert graph.images[0].view_position.value == "UNKNOWN"
-    assert "conflicting_image_view_position" in {issue.code for issue in report.issues}
+    assert ("conflicting_value", "image", "view_position") in {(i.code, i.context.get("grain"), i.context.get("field")) for i in report.issues}
 
 
 def test_patient_attribute_that_changes_between_exams_is_kept_per_exam():
@@ -115,7 +115,7 @@ def test_patient_attribute_that_changes_between_exams_is_kept_per_exam():
     assert patient.sex is None
     assert patient.attribute_as_of("sex", date(2021, 1, 1)) == "F"
     assert patient.attribute_as_of("sex", date(2022, 1, 1)) == "U"
-    assert not [issue for issue in report.issues if issue.code.startswith("conflicting_patient")]
+    assert not [i for i in report.issues if i.code == "conflicting_value" and i.context.get("grain") == "patient"]
 
 
 def test_patient_attribute_that_agrees_across_exams_is_a_scalar():
@@ -137,7 +137,7 @@ def test_conflicting_patient_values_within_one_exam_are_reported():
     report = load_embed(magview=rows)
 
     assert report.graph.patient("P1").sex is None
-    assert "conflicting_patient_sex" in {issue.code for issue in report.issues}
+    assert ("conflicting_value", "patient", "sex") in {(i.code, i.context.get("grain"), i.context.get("field")) for i in report.issues}
 
 
 LOCATED = {"empi_anon": "P1", "acc_anon": "A1", "numfind": 1, "side": "L", "location": "10", "depth": "P", "distance": 3}

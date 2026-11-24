@@ -48,7 +48,7 @@ def test_wide_and_narrow_complementary_rows_group_without_precedence():
     graph = load_embed(exams=[{"acc_anon":"A", "desc":"old"}]).graph
     report = load_embed(exams=[{"acc_anon":"A", "desc":"x"},{"acc_anon":"A", "desc":"y"}], into=graph, mode="merge")
     assert graph.exam("A").description is None
-    assert any("conflicting_exam" in issue.code for issue in report.issues)
+    assert any(i.code == "conflicting_value" and i.context.get("grain") == "exam" for i in report.issues)
 
 
 def test_child_only_rows_preserve_parent_fields_and_establish_ownership():

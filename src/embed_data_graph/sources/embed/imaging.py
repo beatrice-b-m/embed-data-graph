@@ -14,7 +14,8 @@ from embed_data_graph.core.source import Issue
 from embed_data_graph.imaging.images import MammogramImage
 from embed_data_graph.imaging.rois import RegionOfInterest
 from embed_data_graph.sources.embed._values import (
-    Claims, cell, identifier, is_missing, outside_graph_issue, reconcile_merge, record_claims, text, whole_number)
+    Claims, cell, identifier, is_missing, outside_graph_issue, record_claims, text, whole_number)
+from embed_data_graph.sources.embed._reconcile import reconcile_merge
 
 
 def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mapping[str, Any]]],

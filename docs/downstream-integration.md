@@ -171,7 +171,7 @@ report = load_embed(
     into=graph,
 )
 assert exam.description is None
-assert any("conflicting_exam" in issue.code for issue in report.issues)
+assert any(i.code == "conflicting_value" and i.context.get("grain") == "exam" for i in report.issues)
 ```
 
 Do not split one repeated MagView object across separate refresh calls when the
