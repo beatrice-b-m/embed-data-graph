@@ -54,7 +54,9 @@ class _Snapshot:
     issues: List[Issue]
     claims: Claims
     split_findings: Dict[Tuple[str, str], List[Dict[str, Any]]] = field(default_factory=dict)
-    addressed: Set[Any] = field(default_factory=set)
+    # Insertion-ordered (a dict used as an ordered set): iteration order decides the
+    # order of unresolved snapshots, which must not depend on string hash seeds.
+    addressed: Dict[Any, None] = field(default_factory=dict)
     unresolved: Dict[Any, List[Dict[str, Any]]] = field(default_factory=lambda: defaultdict(list))
 
     def keep_unresolved(
@@ -65,10 +67,10 @@ class _Snapshot:
         if candidates and attachment is not None:
             attachment = ("exam", attachment[1][0])
             # Clear the old finding-addressed snapshot on refresh as well.
-            self.addressed.add(("clinical", kind, original_attachment))
+            self.addressed[("clinical", kind, original_attachment)] = None
         address = (("clinical", kind, attachment, original_attachment) if candidates
                    else ("clinical", kind, attachment))
-        self.addressed.add(address)
+        self.addressed[address] = None
         payload = deepcopy(dict(row))
         record = _unresolved_record(kind, reason, payload, columns)
         self.unresolved[address].append(
@@ -145,7 +147,7 @@ def load_clinical(
     for address in tuple(state.addressed):
         attachment = address[2]
         if attachment and attachment[0] == "finding" and attachment[1] in state.split_findings:
-            state.addressed.add(("clinical", address[1], ("exam", attachment[1][0]), attachment))
+            state.addressed[("clinical", address[1], ("exam", attachment[1][0]), attachment)] = None
     _store_unresolved(state)
     _apply_registry(state, registry, columns["registry"])
     _apply_associations(state, magview, {**columns["exams"], **columns["magview"]})
@@ -166,7 +168,7 @@ def _collect_procedure(
     attachment = _attachment(row, columns)
     _claim(state, row, "magview" if wide else "procedures", columns)
     record_attachment = _record_attachment(attachment, row, columns)
-    state.addressed.add(("clinical", "procedure", record_attachment))
+    state.addressed[("clinical", "procedure", record_attachment)] = None
     procedure, _ = normalize_procedure(row, columns)
     if procedure is None:
         state.keep_unresolved("procedure", record_attachment, row, "incomplete_procedure_identity", columns)
@@ -191,14 +193,14 @@ def _collect_pathology(
     attachment = _attachment(row, columns)
     # The row addresses its own exam or finding even when it resolves, so a
     # corrected row replaces what an earlier incomplete one left there.
-    state.addressed.add(("clinical", "pathology", _record_attachment(attachment, row, columns)))
+    state.addressed[("clinical", "pathology", _record_attachment(attachment, row, columns))] = None
     procedure, _ = normalize_procedure(row, columns)
     if procedure is not None:
         # Pathology rows also establish the procedure they were reported for.
         procedure_rows[procedure.identity].append(_ProcedureRow(procedure, attachment, row, {}))
         attachment = ("procedure", procedure.identity)
     record_attachment = _record_attachment(attachment, row, columns)
-    state.addressed.add(("clinical", "pathology", record_attachment))
+    state.addressed[("clinical", "pathology", record_attachment)] = None
     patient_id = _id_at(row, columns.get("patient_id"))
     if record_id is not None and patient_id is not None:
         key: Hashable = (patient_id, record_id)
