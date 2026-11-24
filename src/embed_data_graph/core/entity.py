@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, fields, is_dataclass
+from datetime import date, datetime
 from enum import Enum
 from types import MappingProxyType
 from typing import (
@@ -26,6 +27,8 @@ from typing import (
     Tuple,
     TypeVar,
 )
+
+from embed_data_graph.core.source import is_null_scalar
 
 if TYPE_CHECKING:
     from embed_data_graph.core.graph import DatasetGraph
@@ -231,11 +234,24 @@ def readonly_mapping(values: Optional[Mapping[Any, Any]] = None) -> Mapping[Any,
 def plain_value(value: Any) -> Any:
     """Convert enums, dataclasses, collections and ``to_dict`` values to JSON types.
 
-    Sets are sorted by ``repr`` so output is deterministic.
+    Sets are sorted by ``repr`` so output is deterministic. Dates and
+    datetimes (including pandas ``Timestamp``) become ISO text; missing
+    scalars (NaN, pandas ``NaT``/``NA``) become None; NumPy scalars become
+    Python scalars. The result can be passed to ``json.dumps`` directly.
     """
 
+    if value is None or isinstance(value, (str, bool, int)):
+        return value
+    if is_null_scalar(value):
+        return None
     if isinstance(value, Enum):
         return value.value
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, float):
+        return value
     if isinstance(value, Mapping):
         return {plain_value(key): plain_value(item) for key, item in value.items()}
     if isinstance(value, (tuple, list, set, frozenset)):
@@ -246,6 +262,12 @@ def plain_value(value: Any) -> Any:
     to_dict = getattr(value, "to_dict", None)
     if callable(to_dict) and not isinstance(value, (str, bytes, type)):
         return plain_value(to_dict())
+    item = getattr(value, "item", None)
+    if callable(item) and not isinstance(value, (bytes, type)):
+        try:
+            return plain_value(item())  # NumPy scalar
+        except (TypeError, ValueError):
+            pass
     if is_dataclass(value) and not isinstance(value, type):
         return {item.name: plain_value(getattr(value, item.name)) for item in fields(value)}
     return value
