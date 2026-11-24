@@ -188,6 +188,37 @@ Each commit carries its golden diff and one draft migration line.
 
 ## 4. Stage C: the CORE2 and identity core
 
+**Status: in progress (2026-11-24).** Done without the C0 audit:
+
+| Item | Commits |
+|---|---|
+| C1 | `fc86da9` |
+| C3 | `3721aaf` |
+| C5 | `cb506e5` (one reconcile engine, `conflicting_value`), `9bf87b4` (code registry, `Issue.subject`) |
+
+Waiting:
+
+- **C2, C4:** the C0 audit output (`TableSpec` constancy check; the ID-12
+  exceptions table).
+- **C6–C9, C11:** C2, in dependency order.
+- **C10:** mammo-aligner A6 or A4 (§7).
+- **C12:** folded into C6. `Provenance.release` exists since C1; the
+  `release=` argument lands when the router first writes segments.
+
+Notes from implementation:
+
+- C3 scopes each plausibility range to the class that declares the field;
+  every class carrying one of those attribute names was checked first, so
+  `validate` output is unchanged.
+- C5 keeps every issue's `kind`/`entity_key` identical (ELP reads them). A
+  pytest plugin compared each load issue's explicit subject with the old
+  inference over the full suite before the inference was deleted. Subjects
+  the inference never found stay None for now: MagView location warnings,
+  `duplicate_finding_number` and most image issues. Giving them subjects
+  is a candidate for C6, coordinated with ELP.
+- ELP must switch `conflicting_clinical_values` to `conflicting_value`
+  (filter on `grain`/`field`) in lockstep, per §7.
+
 The order follows the dependencies. Each commit is golden-equal, except where
 marked ◆.
 
