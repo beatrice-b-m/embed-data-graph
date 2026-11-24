@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections import defaultdict
 from copy import deepcopy
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, Hashable, Iterable, List, Mapping, Optional, Set, Tuple, Union
 
 from embed_data_graph.clinical.exams import Exam
@@ -617,13 +618,34 @@ def _link(graph: DatasetGraph, kind: str, key: Hashable, attachment: Attachment)
         graph.update(entity, **{name: {*current, attachment[1]}})
 
 
+def _comparison_key(value: Any) -> Optional[str]:
+    """Return the text two clinical values are compared by, or None when missing.
+
+    Values compare after normalization, not as raw cells: ``1``, ``1.0``,
+    ``"1"`` and ``"1.0"`` are the same value, as are numbers and numeric text
+    from a narrow table and a wide MagView table read with different dtypes.
+    Other text compares stripped, keeping its case.
+    """
+
+    key = identifier(value)
+    if key is None:
+        return None
+    try:
+        number = Decimal(key)
+    except InvalidOperation:
+        return key
+    if not number.is_finite():
+        return key
+    return str(int(number)) if number == number.to_integral_value() else str(number.normalize())
+
+
 def _severity_differs(group: List[_PathologyRow]) -> bool:
-    supplied: List[Any] = []
+    supplied: Set[str] = set()
     for item in group:
         column = item.columns.get("severity")
-        value = cell(item.row, column) if column is not None and column in item.row else None
-        if value is not None and value not in supplied:
-            supplied.append(value)
+        key = _comparison_key(cell(item.row, column)) if column is not None and column in item.row else None
+        if key is not None:
+            supplied.add(key)
     return len(supplied) > 1
 
 
@@ -650,18 +672,21 @@ def _combine(
     record whose value it nulled; None for rows with no entity identity.
     """
 
-    grouped: Dict[str, List[Any]] = defaultdict(list)
+    # The first supplied value of each distinct comparison key is kept.
+    grouped: Dict[str, Dict[str, Any]] = defaultdict(dict)
     for row, columns in rows:
         for name, column in columns.items():
             if column is None or column not in row:
                 continue
-            values = grouped[name]
+            seen = grouped[name]
             value = cell(row, column)
-            if value is not None and value not in values:
-                values.append(value)
+            key = _comparison_key(value)
+            if key is not None and key not in seen:
+                seen[key] = value
     result: Dict[str, Any] = {}
     conflicts: Set[str] = set()
-    for name, values in grouped.items():
+    for name, seen in grouped.items():
+        values = list(seen.values())
         result[name] = values[0] if len(values) == 1 else None
         if len(values) > 1:
             conflicts.add(name)
