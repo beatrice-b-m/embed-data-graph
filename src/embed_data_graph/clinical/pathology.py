@@ -109,8 +109,13 @@ class Pathology(MutableEntity):
         supplied and form ``(patient_id, record_id)``.
     diagnosis, result_category : str or None, optional
         Reported diagnosis text and result category. No diagnosis is inferred.
+        EMBED has no such columns, so ``load_embed`` leaves them None unless a
+        custom binding names one, for example ``columns={"pathology":
+        {"diagnosis": "my_column"}}``. Use ``severity`` and ``descriptors``
+        for EMBED pathology.
     malignant : bool or None, optional
-        Reported malignancy flag; None means unknown, not False.
+        Reported malignancy flag; None means unknown, not False. Populated only
+        by a custom binding, like ``diagnosis``.
     severity : PathologySeverity or None, optional
         EMBED severity group (inverse scale). None means no severity attached.
     raw_severity : Any, optional
@@ -158,11 +163,13 @@ class Pathology(MutableEntity):
     identity: Hashable
     """Key of the bundle."""
     diagnosis: Optional[str]
-    """Reported diagnosis text; None means absent. No diagnosis is inferred."""
+    """Reported diagnosis text; None means absent. No diagnosis is inferred.
+    Populated only by a custom ``columns=`` binding; EMBED has no such column."""
     result_category: Optional[str]
-    """Reported result category."""
+    """Reported result category. Populated only by a custom ``columns=`` binding."""
     malignant: Optional[bool]
-    """Reported malignancy flag; None means unknown, not False."""
+    """Reported malignancy flag; None means unknown, not False. Populated only by
+    a custom ``columns=`` binding."""
     severity: Optional[PathologySeverity]
     """EMBED severity group; None means no severity attached, not negative."""
     raw_severity: Any
