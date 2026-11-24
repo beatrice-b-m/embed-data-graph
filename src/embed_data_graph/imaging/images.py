@@ -31,7 +31,7 @@ class MammogramImage(MutableEntity):
     ----------
     image_id : str
         Explicit non-empty model image identifier, independent of source SOP
-        identity.
+        identity; surrounding whitespace is stripped.
     laterality : Laterality, optional
         Breast side. Coercible values are normalized; unknown values become
         UNKNOWN where coercion is supported. Default: Laterality.UNKNOWN.
@@ -244,6 +244,7 @@ class MammogramImage(MutableEntity):
     def _coerce(self, name: str, value: Any) -> Any:
         if name == "image_id":
             _require_image_id(value)
+            return value.strip()
         elif name == "laterality":
             return Laterality.coerce(value)
         elif name == "view_position":

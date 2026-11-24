@@ -15,6 +15,7 @@ from embed_data_graph.clinical.histories import (
 from embed_data_graph.clinical.incomplete import InvalidAccessionRecord
 from embed_data_graph.core.dates import parse_clinical_day
 from embed_data_graph.clinical.pathology import UnkeyedRegistryEntry, UnresolvedClinicalRecord
+from embed_data_graph.core.source import SourceRef, optional_source
 from embed_data_graph.core.entity import MutableEntity
 from embed_data_graph.core.graph import ensure_graph
 
@@ -31,7 +32,8 @@ class Patient(MutableEntity):
     Parameters
     ----------
     patient_id : str
-        Non-empty patient identifier; the key.
+        Non-empty patient identifier; the key, stripped of surrounding
+        whitespace. Every later parameter is keyword-only.
     sex : str or None, optional
         Reported sex when every attribute observation agrees; None when absent
         or varying over time (see ``attribute_as_of``). Default None.
@@ -47,7 +49,7 @@ class Patient(MutableEntity):
     metadata : mapping, optional
         Consumer metadata, copied into a dict.
     source : SourceRef or None, optional
-        Row the patient was read from.
+        Row the patient was read from. Anything else raises TypeError.
     unkeyed_registry_entries : iterable of UnkeyedRegistryEntry, optional
         Registry records of this patient that have no registry ID.
 
@@ -78,12 +80,13 @@ class Patient(MutableEntity):
     """Reported birth year; validate checks plausibility."""
     metadata: Dict[str, Any]
     """Consumer metadata."""
-    source: Optional[object]
+    source: Optional[SourceRef]
     """Row the patient was read from."""
 
     def __init__(
         self,
         patient_id: str,
+        *,
         sex: Optional[str] = None,
         birth_year: Optional[int] = None,
         race: Optional[str] = None,
@@ -91,7 +94,7 @@ class Patient(MutableEntity):
         attribute_observations: Optional[Iterable[PatientAttributeObservation]] = None,
         history_observations: Optional[Iterable[PatientHistoryObservation]] = None,
         metadata: Optional[Mapping[str, Any]] = None,
-        source: Optional[object] = None,
+        source: Optional[SourceRef] = None,
         unkeyed_registry_entries: Optional[Iterable[UnkeyedRegistryEntry]] = None,
         cohort_number: Optional[str] = None,
     ) -> None:
@@ -122,6 +125,8 @@ class Patient(MutableEntity):
             return value.strip()
         if name == "metadata":
             return dict(value or {})
+        if name == "source":
+            return optional_source(value)
         return value
 
     # -- exams and aggregates ------------------------------------------------

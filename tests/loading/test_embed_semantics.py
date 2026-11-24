@@ -86,7 +86,7 @@ def test_validation_rejects_a_negative_distance_supplied_directly():
         quadrant=Quadrant(laterality=Laterality.LEFT),
         distance_from_nipple_cm=-2.0,
     )
-    finding = Finding("A1", Laterality.LEFT, "1", anatomical_position=position)
+    finding = Finding("A1", "1", laterality=Laterality.LEFT, anatomical_position=position)
 
     assert "distance_range" in {issue.code for issue in validate(finding).issues}
 

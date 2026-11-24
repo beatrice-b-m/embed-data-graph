@@ -11,7 +11,7 @@ from embed_data_graph.core.anatomy import AnatomicalPosition
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.entity import MutableEntity, Reference, plain_value
 from embed_data_graph.core.graph import ensure_graph
-from embed_data_graph.core.source import SourceRef
+from embed_data_graph.core.source import SourceRef, optional_source
 
 if TYPE_CHECKING:
     from embed_data_graph.clinical.exams import Exam
@@ -153,12 +153,14 @@ class Finding(MutableEntity):
     ----------
     accession_number : str
         Accession of the exam the finding belongs to; part of the key.
-    laterality : Laterality
-        Breast side, coerced; an attribute, not part of the key.
     finding_number : str
         Finding number within the accession, stored as text; part of the key.
         Side-split EMBED findings use opaque disambiguated numbers here.
         EMBED uses ``-9`` for a synthetic contralateral negative finding.
+    laterality : Laterality
+        Required, keyword-only: breast side, coerced from ``Laterality`` or its
+        text. An attribute, not part of the key. Every parameter after the key
+        is keyword-only, so the side and the number cannot be swapped.
     finding_type : str or None, optional
         Reported finding category. Default None.
     interpretation : ImagingInterpretation or None, optional
@@ -178,7 +180,7 @@ class Finding(MutableEntity):
     record_type : FindingRecordType, optional
         FINDING or SYNTHETIC_CONTRALATERAL_NEGATIVE. Default FINDING.
     source : SourceRef or None, optional
-        Row the finding was read from.
+        Row the finding was read from. Anything else raises TypeError.
     source_finding_number : str or None, optional
         Original EMBED number when the loader disambiguates a repeated number
         by side; otherwise None. Not part of the key. Default None. Split
@@ -225,14 +227,15 @@ class Finding(MutableEntity):
     """Consumer metadata."""
     record_type: FindingRecordType
     """FINDING or SYNTHETIC_CONTRALATERAL_NEGATIVE."""
-    source: Optional[object]
+    source: Optional[SourceRef]
     """Row the finding was read from."""
 
     def __init__(
         self,
         accession_number: str,
-        laterality: Laterality,
         finding_number: str,
+        *,
+        laterality: Laterality,
         finding_type: Optional[str] = None,
         interpretation: Optional[ImagingInterpretation] = None,
         anatomical_position: Optional[AnatomicalPosition] = None,
@@ -244,7 +247,7 @@ class Finding(MutableEntity):
         normalization_warnings: Optional[Iterable[FindingNormalizationWarning]] = None,
         metadata: Optional[Mapping[str, Any]] = None,
         record_type: FindingRecordType = FindingRecordType.FINDING,
-        source: Optional[object] = None,
+        source: Optional[SourceRef] = None,
         source_finding_number: Optional[str] = None,
     ) -> None:
         super().__init__()
@@ -276,6 +279,8 @@ class Finding(MutableEntity):
             return Laterality.coerce(value)
         if name == "record_type":
             return FindingRecordType(value)
+        if name == "source":
+            return optional_source(value)
         if name in {"source_location_codes", "source_depth_codes", "source_distance_codes", "descriptors", "metadata"}:
             return dict(value or {})
         if name in {"normalization_evidence", "normalization_warnings"}:

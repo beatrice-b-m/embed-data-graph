@@ -64,7 +64,7 @@ def test_cascaded_collision_names_the_changed_entity():
     graph = DatasetGraph()
     a = graph.register(Exam("A"))
     graph.register(Exam("B"))
-    graph.register(Finding("A", "L", "1"))
-    graph.register(Finding("B", "L", "1"))
+    graph.register(Finding("A", "1", laterality="L"))
+    graph.register(Finding("B", "1", laterality="L"))
     with pytest.raises(ValueError, match=r"Changing exam 'A' \(accession_number\)"):
         a.rekey(accession_number="B")

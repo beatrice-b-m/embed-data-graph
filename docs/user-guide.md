@@ -73,7 +73,7 @@ class ResearchExam(Exam):
 patient = Patient("P-001")
 exam = patient.add_exam(ResearchExam("A-001", description="screening"))
 exam.metadata["review"] = {"complete": False}
-finding = exam.add_finding(Finding("A-001", Laterality.LEFT, "1"))
+finding = exam.add_finding(Finding("A-001", "1", laterality=Laterality.LEFT))
 
 graph = DatasetGraph()
 graph.register(patient)

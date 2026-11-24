@@ -105,8 +105,8 @@ def test_repeated_narrow_wide_rows_share_descendants_and_preserve_parent():
     graph = DatasetGraph()
     graph.register(Patient("P"))
     graph.register(Exam("A", description="preserve"))
-    graph.register(Finding("A", "L", "1"))
-    graph.register(Finding("A", "L", "2"))
+    graph.register(Finding("A", "1", laterality="L"))
+    graph.register(Finding("A", "2", laterality="L"))
     first, second = clinical_row(), clinical_row(numfind="2")
     for rows in ([first, second], [second, first]):
         load(graph, magview=rows, procedures=rows, pathology=rows)
@@ -250,7 +250,7 @@ def test_procedure_before_finding_resolves_and_exam_fallback_is_supported():
     graph = DatasetGraph()
     load(graph, procedures=[clinical_row()])
     assert len(graph.procedures) == 1
-    graph.register(Finding("A", "L", "1"))
+    graph.register(Finding("A", "1", laterality="L"))
     assert graph.finding("A", "1").procedures[0] is graph.procedures[0]
     load(graph, procedures=[clinical_row(numfind=None, procdate_anon="2021-01-01")])
     assert len(graph.exam("A").procedures) == 2

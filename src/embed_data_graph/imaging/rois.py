@@ -69,10 +69,10 @@ class RegionOfInterest(MutableEntity):
         validate.
     image_id : str
         Explicit non-empty model image identifier, independent of source SOP
-        identity.
+        identity; surrounding whitespace is stripped.
     roi_key : str
         Explicit non-empty ROI identifier scoped to image_id; equal boxes can
-        have distinct keys.
+        have distinct keys. Surrounding whitespace is stripped.
     source_path : Optional[str], optional
         Optional physical source location alias. Does not identify the clinical
         object. Default: None.
@@ -210,8 +210,10 @@ class RegionOfInterest(MutableEntity):
     def _coerce(self, name: str, value: Any) -> Any:
         if name == "image_id":
             _require_image_id(value)
+            return value.strip()
         elif name == "roi_key":
             _require_roi_key(value)
+            return value.strip()
         elif name == "coordinates":
             return _numeric_box(value)
         elif name == "source_coordinates" and value is not None:

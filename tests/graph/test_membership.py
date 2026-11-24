@@ -34,7 +34,7 @@ def test_relationships_form_in_any_registration_order(order):
     made = {
         "patient": lambda: graph.register(Patient("P")),
         "exam": lambda: graph.register(Exam("A", patient_id="P")),
-        "finding": lambda: graph.register(Finding("A", Laterality.LEFT, "1")),
+        "finding": lambda: graph.register(Finding("A", "1", laterality=Laterality.LEFT)),
     }
     for name in order:
         made[name]()
@@ -61,7 +61,7 @@ def test_missing_targets_are_reported_until_they_arrive():
 def test_adding_children_without_a_graph_creates_one_that_can_be_moved():
     patient = Patient("P")
     exam = patient.add_exam(Exam("A"))
-    finding = exam.add_finding(Finding("A", Laterality.LEFT, "1"))
+    finding = exam.add_finding(Finding("A", "1", laterality=Laterality.LEFT))
     assert patient.graph is exam.graph is finding.graph is not None
 
     target = DatasetGraph()
@@ -96,14 +96,14 @@ def test_attach_rejects_a_child_of_another_parent_and_unsupported_pairs():
     with pytest.raises(ValueError):
         exam.add_image(MammogramImage("I", accession_number="B"))
     with pytest.raises(TypeError):
-        DatasetGraph().attach(Patient("P"), Finding("A", Laterality.LEFT, "1"))
+        DatasetGraph().attach(Patient("P"), Finding("A", "1", laterality=Laterality.LEFT))
 
 
 def test_pop_moves_the_subtree_into_a_new_graph_keeping_identity():
     graph = DatasetGraph()
     patient = graph.register(Patient("P"))
     exam = patient.add_exam(Exam("A"))
-    finding = exam.add_finding(Finding("A", Laterality.LEFT, "1"))
+    finding = exam.add_finding(Finding("A", "1", laterality=Laterality.LEFT))
     image = exam.add_image(MammogramImage("I", accession_number="A"))
     roi = image.add_roi(RegionOfInterest((0, 0, 10, 10), "I", "0"))
 
@@ -137,7 +137,7 @@ def test_consumer_subclasses_and_attributes_survive_movement():
 
     exam = ResearchExam("A")
     exam.label = {"cohort": "x"}
-    exam.add_finding(Finding("A", Laterality.LEFT, "1"))
+    exam.add_finding(Finding("A", "1", laterality=Laterality.LEFT))
     target = DatasetGraph()
     target.register(exam)
 
@@ -150,7 +150,7 @@ def test_detach_removes_optional_and_many_valued_containment_only():
     exam = graph.register(Exam("A"))
     image = exam.add_image(MammogramImage("I", accession_number="A"))
     entry = exam.add_registry_entry(CancerRegistryEntry("P", "1"))
-    finding = exam.add_finding(Finding("A", Laterality.LEFT, "1"))
+    finding = exam.add_finding(Finding("A", "1", laterality=Laterality.LEFT))
 
     graph.detach(exam, image)
     graph.detach(exam, entry)
@@ -178,7 +178,7 @@ def test_a_popped_and_rekeyed_subtree_registers_back_coherently():
     graph = DatasetGraph()
     patient = graph.register(Patient("P"))
     exam = patient.add_exam(Exam("A"))
-    finding = exam.add_finding(Finding("A", Laterality.LEFT, "1"))
+    finding = exam.add_finding(Finding("A", "1", laterality=Laterality.LEFT))
 
     graph.pop(exam)
     exam.rekey(accession_number="B")

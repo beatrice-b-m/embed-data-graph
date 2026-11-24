@@ -107,7 +107,7 @@ def test_existing_finding_is_reused_without_retargeting_number_only_links():
 
 def test_unknown_aggregate_is_replaced_without_contaminating_new_sides():
     graph = DatasetGraph()
-    original = graph.register(Finding("A", Laterality.UNKNOWN, "1", descriptors={"mass_shape": "old"}))
+    original = graph.register(Finding("A", "1", laterality=Laterality.UNKNOWN, descriptors={"mass_shape": "old"}))
     load_embed(findings=[row("L", asses="B"), row("R", calcfind="A")], into=graph)
     assert original.graph is None
     assert all("mass_shape" not in finding.descriptors for finding in graph.findings)

@@ -22,7 +22,7 @@ def test_refresh_preserves_subclass_reference_extensions_and_children():
     exam = graph.register(ResearchExam("A", description="old", exam_date="2020-01-01"))
     exam.project = {"values":[1]}
     exam.metadata["consumer"] = "keep"
-    finding = exam.add_finding(Finding("A", Laterality.LEFT, "1"))
+    finding = exam.add_finding(Finding("A", "1", laterality=Laterality.LEFT))
     load_embed(exams=[{"acc_anon":"A", "desc":"new"}], into=graph)
     assert graph.exam("A") is exam and isinstance(exam, ResearchExam)
     assert exam.description == "new" and exam.exam_date == "2020-01-01"

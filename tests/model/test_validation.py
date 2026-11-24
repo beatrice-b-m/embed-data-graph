@@ -57,7 +57,7 @@ def test_shared_descendant_is_validated_once():
     exam = Exam("A")
     proc = Procedure(ProcedureIdentity("P", "2020-01-01", "biopsy", Laterality.LEFT))
     for number in ("1", "2"):
-        exam.add_finding(Finding("A", Laterality.LEFT, number)).add_procedure(proc)
+        exam.add_finding(Finding("A", number, laterality=Laterality.LEFT)).add_procedure(proc)
     seen = []
 
     def inspect(obj):

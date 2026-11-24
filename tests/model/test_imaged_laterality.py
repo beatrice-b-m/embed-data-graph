@@ -42,7 +42,7 @@ def test_a_description_naming_no_side_is_unknown_with_no_sides(description):
 def test_images_and_findings_never_set_the_imaged_breasts():
     graph = DatasetGraph()
     exam = graph.register(Exam("A", description="MG Diagnostic Left"))
-    exam.add_finding(Finding("A", "R", "1"))
+    exam.add_finding(Finding("A", "1", laterality="R"))
     exam.add_image(MammogramImage("I1", laterality="R", accession_number="A"))
     unnamed = graph.register(Exam("B", description="MG Screening"))
     unnamed.add_image(MammogramImage("I2", laterality="L", accession_number="B"))

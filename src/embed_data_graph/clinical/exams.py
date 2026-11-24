@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Dict, FrozenSet, Iterable, Mapping, Optio
 
 from embed_data_graph.clinical.incomplete import UnkeyedFinding
 from embed_data_graph.core.codes import Code
+from embed_data_graph.core.source import SourceRef, optional_source
 from embed_data_graph.core.entity import MutableEntity, Reference, readonly_mapping
 from embed_data_graph.core.graph import ensure_graph
 from embed_data_graph.core.primitives import Laterality
@@ -110,7 +111,7 @@ class Exam(MutableEntity):
     metadata : mapping, optional
         Consumer metadata, copied into a dict.
     source : SourceRef or None, optional
-        Row the exam was read from.
+        Row the exam was read from. Anything else raises TypeError.
     location_id : str or None, optional
         Opaque identifier of the exam location (EMBED ``loc_num_anon``); no
         site, facility or ordering is implied. Default None.
@@ -130,7 +131,7 @@ class Exam(MutableEntity):
     --------
     >>> from embed_data_graph import Exam, Finding
     >>> exam = Exam("A1")
-    >>> finding = exam.add_finding(Finding("A1", "B", "1"))
+    >>> finding = exam.add_finding(Finding("A1", "1", laterality="B"))
     >>> sorted(side.value for side in exam.breast_sides)
     ['L', 'R']
     """
@@ -181,7 +182,7 @@ class Exam(MutableEntity):
     """Registry group pairs or exact patient/registry/tumor triples."""
     metadata: Dict[str, Any]
     """Consumer metadata."""
-    source: Optional[object]
+    source: Optional[SourceRef]
     """Row the exam was read from."""
 
     def __init__(
@@ -200,7 +201,7 @@ class Exam(MutableEntity):
         registry_references: Optional[Iterable[Union[Tuple[str, str], Tuple[str, str, str]]]] = None,
         owner_explicit: bool = False,
         metadata: Optional[Mapping[str, Any]] = None,
-        source: Optional[object] = None,
+        source: Optional[SourceRef] = None,
         location_id: Optional[str] = None,
         accession_type: Optional[str] = None,
         total_left_findings: Optional[float] = None,
@@ -271,6 +272,8 @@ class Exam(MutableEntity):
             return dict(value or {})
         if name in {"density", "exam_type", "visit_type", "modality"}:
             return Code.coerce(value)
+        if name == "source":
+            return optional_source(value)
         return value
 
     def _prepare_update(self, values: Dict[str, Any]) -> Dict[str, Any]:

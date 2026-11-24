@@ -82,7 +82,7 @@ class DatasetGraph:
     --------
     >>> from embed_data_graph import DatasetGraph, Exam, Finding
     >>> graph = DatasetGraph()
-    >>> finding = graph.register(Finding("A1", "L", "1"))
+    >>> finding = graph.register(Finding("A1", "1", laterality="L"))
     >>> exam = graph.register(Exam("A1"))
     >>> exam.findings == (finding,)
     True

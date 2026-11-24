@@ -28,6 +28,10 @@ the table is compiled at release.
 - kind: rename | old: `RegionOfInterest.y_max` / `.x_max` (exclusive stops despite the name) | new: `RegionOfInterest.y_stop` / `.x_stop` (same values), plus `roi.box` (a `Box`) | action: rename; never treat the old values as inclusive maxima | silent: no
 - kind: rename | old: `RegionOfInterest.from_embed_coordinates(coords, **metadata)` (forwarded constructor keywords) | new: `**options` | action: none for keyword callers | silent: no
 - kind: added | old: none (each consumer converted half-open boxes back to inclusive pixels itself) | new: `embed_box(coordinates, height, width)`, the embed-roi-curation covering rule | action: replace local inclusive-box conversions | silent: no
+- kind: signature | old: `Finding(accession_number, laterality, finding_number, ...)` | new: `Finding(accession_number, finding_number, *, laterality, ...)`; every later parameter keyword-only | action: `Finding(a, side, n)` → `Finding(a, n, laterality=side)`; positional calls now raise TypeError | silent: no
+- kind: signature | old: `Patient(patient_id, sex, birth_year, ...)` positional | new: `Patient(patient_id, *, sex=..., ...)` | action: pass everything after `patient_id` by keyword | silent: no
+- kind: behavior | old: `source=` on Patient, Exam and Finding accepted any object | new: a `SourceRef` or None, else TypeError (as on every other entity) | action: pass `SourceRef` values | silent: no
+- kind: behavior | old: `MammogramImage`/`RegionOfInterest` kept surrounding whitespace in `image_id`/`roi_key` | new: stripped, like patient, accession and finding keys | action: none unless keys relied on padding | silent: yes
 
 ### Faster graph loading and tabular projection
 

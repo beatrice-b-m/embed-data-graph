@@ -12,8 +12,8 @@ def populated():
     patient = graph.register(Patient("P"))
     a = patient.add_exam(Exam("A"))
     patient.add_exam(Exam("B"))
-    finding = a.add_finding(Finding("A", Laterality.LEFT, "1"))
-    a.add_finding(Finding("A", Laterality.RIGHT, "2"))
+    finding = a.add_finding(Finding("A", "1", laterality=Laterality.LEFT))
+    a.add_finding(Finding("A", "2", laterality=Laterality.RIGHT))
     proc = finding.add_procedure(Procedure(ProcedureIdentity("P", "2020-01-01", "biopsy", Laterality.LEFT)))
     path = proc.add_pathology(Pathology(("P", "report"), diagnosis="reported"))
     patient.metadata["nested"] = {"list": [1]}

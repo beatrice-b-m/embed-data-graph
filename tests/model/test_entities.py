@@ -11,21 +11,18 @@ from embed_data_graph.imaging.rois import Box
 
 
 def test_finding_key_is_accession_and_number_with_side_as_an_attribute():
-    left = Finding("A", Laterality.LEFT, 1)
-    right = Finding("A", Laterality.RIGHT, "1")
+    left = Finding("A", 1, laterality=Laterality.LEFT)
+    right = Finding("A", "1", laterality=Laterality.RIGHT)
 
     assert left.key == right.key == ("A", "1")
 
 
 def test_finding_number_alone_does_not_make_a_synthetic_record():
-    assert Finding("A", Laterality.LEFT, "-9").record_type is FindingRecordType.FINDING
+    assert Finding("A", "-9", laterality=Laterality.LEFT).record_type is FindingRecordType.FINDING
 
 
 def test_finding_export_keeps_source_codes_anatomy_and_warnings():
-    finding = Finding(
-        "A",
-        "left",
-        9,
+    finding = Finding("A", 9, laterality="left",
         anatomical_position=AnatomicalPosition(
             Laterality.LEFT, Quadrant(Laterality.LEFT), ClockFacePosition(2), distance_from_nipple_cm=4.5
         ),
@@ -81,7 +78,7 @@ def test_roi_coordinates_need_four_numbers():
 
 
 def test_metadata_and_descriptors_are_editable_dicts():
-    finding = Finding("A", Laterality.LEFT, "1", descriptors={"shape": "oval"}, metadata={"reader": "x"})
+    finding = Finding("A", "1", laterality=Laterality.LEFT, descriptors={"shape": "oval"}, metadata={"reader": "x"})
     finding.descriptors["margin"] = "circumscribed"
     finding.metadata["reviewed"] = True
 
