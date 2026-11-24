@@ -22,7 +22,7 @@ and compatibility expectations.
   runnable examples in `docs/user-guide.md` and `examples/`.
 - Provide precise public types and statically discoverable signatures,
   including decorator controls and forwarded options. Keep private arguments
-  out of supported interfaces and preserve Python 3.9 compatibility.
+  out of supported interfaces and preserve Python 3.12 compatibility.
 - Execute changed examples and run the applicable checks in `CONTRIBUTING.md`.
   For interface changes, check editor signatures, completions, and navigation
   through returned objects; report runtime introspection separately from actual

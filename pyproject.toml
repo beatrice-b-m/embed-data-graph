@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "embed-data-graph"
-version = "0.3.1"
+version = "0.4.0.dev0"
 description = "A graph of the clinical and mammography objects described by EMBED tables"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
 
@@ -17,9 +17,11 @@ dev = [
     "setuptools>=77",
     "wheel>=0.43",
     "mypy>=1.10,<2",
+    "numpy>=1.26",
     "pandas>=2.0",
     "pytest>=8",
     "ruff>=0.8",
+    "typing-extensions>=4.7",
 ]
 
 [tool.setuptools.package-data]
@@ -33,7 +35,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.mypy]
-python_version = "3.9"
+python_version = "3.12"
 files = ["src/embed_data_graph", "tests/typing"]
 mypy_path = "src"
 follow_imports = "normal"

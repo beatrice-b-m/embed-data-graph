@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Migration (draft)
+
+Draft migration lines for 0.4.0. Each observable change appends one line here;
+the table is compiled at release.
+
+- kind: support | old: Python 3.9–3.13 | new: Python 3.12–3.13 (`requires-python = ">=3.12"`) | action: run on Python 3.12 or newer | silent: no
+
 ### Faster graph loading and tabular projection
 
 - Reuse normalized rows across adapters and skip work for unrequested tables

@@ -86,7 +86,7 @@ def test_installed_package_type_checks_the_consumer_journey(installed):
     consumer = installed["root"] / "public_api.py"
     shutil.copyfile(PROJECT_ROOT / "tests" / "typing" / "public_api.py", consumer)
     config = installed["root"] / "mypy.ini"
-    config.write_text("[mypy]\npython_version = 3.9\n")
+    config.write_text("[mypy]\npython_version = 3.12\n")
     result = subprocess.run(
         [sys.executable, "-m", "mypy", "--config-file", str(config),
          "--python-executable", str(installed["python"]), str(consumer)],

@@ -8,7 +8,7 @@ workflow policy.
 
 ## Development
 
-From the repository root, with Python 3.9–3.13 and `uv` available:
+From the repository root, with Python 3.12–3.13 and `uv` available:
 
 ```bash
 uv sync --frozen
