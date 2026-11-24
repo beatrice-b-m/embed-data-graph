@@ -16,7 +16,7 @@ from collections import defaultdict
 from copy import deepcopy
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
-from typing import Any, Dict, Hashable, Iterable, List, Mapping, Optional, Set, Tuple, Union
+from typing import Any, Dict, Hashable, Iterable, List, Mapping, Optional, Set, Tuple, Union, cast
 
 from embed_data_graph.clinical.exams import Exam
 from embed_data_graph.clinical.incomplete import UnkeyedRegistryEntry, UnresolvedClinicalRecord
@@ -24,7 +24,7 @@ from embed_data_graph.clinical.pathology import CancerRegistryEntry, Pathology, 
 from embed_data_graph.clinical.patients import Patient
 from embed_data_graph.clinical.procedures import Procedure
 from embed_data_graph.core.codes import Code
-from embed_data_graph.core.graph import DatasetGraph
+from embed_data_graph.core.graph import DatasetGraph, Level
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.source import Issue, IssueSeverity
 from embed_data_graph.sources.embed._values import Claims, cell, code, identifier, reconcile_merge, record_claims, text
@@ -330,7 +330,7 @@ def _retain_ambiguous_exam_links(state: _Snapshot) -> None:
             candidates = state.split_findings.get(finding_key)
             if not candidates:
                 continue
-            _link(state.graph, entity.kind, entity.key, ("exam", finding_key[0]))
+            _link(state.graph, cast(Level, entity.kind), entity.key, ("exam", finding_key[0]))
             state.issues.append(Issue(
                 "ambiguous_finding_reference", "Clinical record retains its exam; finding needs review",
                 context={"grain": entity.kind, "identity": entity.key,
@@ -601,7 +601,7 @@ def _claim(state: _Snapshot, row: Mapping[str, Any], table: str, columns: Column
             record_claims(state.claims, accession, table, (patient_id,))
 
 
-def _link(graph: DatasetGraph, kind: str, key: Hashable, attachment: Attachment) -> None:
+def _link(graph: DatasetGraph, kind: Level, key: Hashable, attachment: Attachment) -> None:
     """Add the attachment's key to the entity's reference set for that kind."""
 
     entity = graph.get(kind, key)

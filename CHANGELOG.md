@@ -40,6 +40,7 @@ the table is compiled at release.
 - kind: added | old: `graph.parents(entity, kind)` | new: `Finding.patient`; `Procedure.exams`/`.patient`; `Pathology.procedures`/`.findings`/`.exams`/`.patient`; `CancerRegistryEntry.patient`; `MammogramImage.patient`; `RegionOfInterest.exam`/`.patient` | action: optional | silent: no
 - kind: typing | old: `MammogramImage.exam` and `RegionOfInterest.image` typed `Optional[Any]`; `Finding(laterality: Laterality)` | new: `Optional[Exam]`, `Optional[MammogramImage]`; `laterality: Laterality | str` | action: none | silent: yes
 - kind: typing | old: `records`/`table`/`table_schema(name: str)` on graphs and selections | new: `name: TableName` (a `Literal` of the 20 names) plus `core.tabular.TABLE_NAMES`; unknown names list the valid ones | action: annotate dynamic names as `TableName` | silent: yes
+- kind: behavior | old: `graph.get(kind, key)` raised `KeyError` for an unknown kind and accepted any `str` statically | new: `kind: Level`; an unknown kind raises `ValueError` listing the eight kinds | action: catch `ValueError`; annotate dynamic kinds as `Level` | silent: no
 
 ### Faster graph loading and tabular projection
 

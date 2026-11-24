@@ -186,18 +186,45 @@ class DatasetGraph:
     @overload
     def get(self, kind: Literal["roi"], key: Any) -> Optional[RegionOfInterest]: ...
     @overload
-    def get(self, kind: str, key: Any) -> Any: ...
+    def get(self, kind: Level, key: Any) -> Optional[MutableEntity]: ...
 
-    def get(self, kind: str, key: Any) -> Any:
+    def get(self, kind: Level, key: Any) -> Optional[MutableEntity]:
         """Return the entity of ``kind`` with exactly ``key``, or None.
+
+        Parameters
+        ----------
+        kind : Level
+            One of the eight entity kinds: ``"patient"``, ``"exam"``,
+            ``"finding"``, ``"procedure"``, ``"pathology"``, ``"registry"``,
+            ``"image"`` or ``"roi"``. A literal kind gives a precisely typed
+            result.
+        key : object
+            The entity's exact key; no coercion is applied. Prefer the typed
+            lookups (``patient``, ``exam``, ``finding``, ...), which normalize.
+
+        Returns
+        -------
+        entity or None
+            The registered entity, or None when no entity has that key.
 
         Raises
         ------
-        KeyError
-            ``kind`` is not one of the eight registry kinds.
+        ValueError
+            ``kind`` is not one of the eight kinds; the message lists them.
+
+        Examples
+        --------
+        >>> from embed_data_graph import DatasetGraph, Patient
+        >>> graph = DatasetGraph()
+        >>> graph.get("patient", "P") is None
+        True
         """
 
-        return self._entities[kind].get(key)
+        try:
+            registry = self._entities[kind]
+        except KeyError:
+            raise ValueError(f"Unknown entity kind {kind!r}; valid kinds: {', '.join(KINDS)}") from None
+        return registry.get(key)
 
     def patient(self, patient_id: str) -> Optional[Patient]:
         """Return the patient with ``patient_id``, or None."""
