@@ -25,6 +25,8 @@ the table is compiled at release.
 - kind: key | old: `unresolved.record_key` / `unresolved_values.record_key` were the full canonical encoding of the record (averaging ~5 KB per row at scale) | new: `<32 hex sha256>:<occurrence>`, e.g. `3f2a…c9:0`; `issues.entity_key` for issues about unresolved records uses the same value, so their `issue_key` values change too | action: rebuild any cache keyed by these values; joins between the three tables are unchanged | silent: yes
 - kind: behavior | old: `entity.update(name=...)` / `graph.update(entity, name=...)` with a name the entity did not have silently added an attribute | new: `ValueError` naming the unknown field; `allow_new=True` (keyword-only) adds consumer attributes | action: pass `allow_new=True` where new attributes are intended | silent: no
 - kind: removed | old: `RegionOfInterest.resize()`, `.realign()`, `.intersection_area()`, `.iou()`, `.containment_ratio()`, `.center_distance()` | new: none (coordinate transforms and ROI comparison are downstream processing; flips/transposes: mammo-aligner `realign_box`) | action: scale/offset: multiply and add on `roi.coordinates` (half-open stops); matching: compute overlap in the consumer | silent: no
+- kind: rename | old: `RegionOfInterest.y_max` / `.x_max` (exclusive stops despite the name) | new: `RegionOfInterest.y_stop` / `.x_stop` (same values), plus `roi.box` (a `Box`) | action: rename; never treat the old values as inclusive maxima | silent: no
+- kind: rename | old: `RegionOfInterest.from_embed_coordinates(coords, **metadata)` (forwarded constructor keywords) | new: `**options` | action: none for keyword callers | silent: no
 
 ### Faster graph loading and tabular projection
 

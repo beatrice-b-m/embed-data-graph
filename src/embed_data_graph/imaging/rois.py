@@ -254,14 +254,14 @@ class RegionOfInterest(MutableEntity):
     @classmethod
     @overload
     def from_embed_coordinates(
-        cls: Type[_RoiT], coordinates: CoordinateBox, **metadata: Any,
+        cls: Type[_RoiT], coordinates: CoordinateBox, **options: Any,
     ) -> _RoiT: ...
 
     @classmethod
     def from_embed_coordinates(
         cls: Type[_RoiT],
         coordinates: CoordinateBox,
-        **metadata: Any,
+        **options: Any,
     ) -> _RoiT:
         """Construct an ROI from EMBED inclusive pixel maxima.
 
@@ -276,7 +276,7 @@ class RegionOfInterest(MutableEntity):
             Optional constructor keywords with the same defaults and meanings.
         source_frame_indices, frame_provenance, frame_derivation_method, metadata
             Optional constructor keywords with the same defaults and meanings.
-        **metadata : Any
+        **options : Any
             Additional keywords forwarded to cls for subclass compatibility. Do not
             pass source_coordinates or source_coordinate_convention: this method
             supplies those values and duplicate keywords raise TypeError.
@@ -310,7 +310,7 @@ class RegionOfInterest(MutableEntity):
             coordinates=(y_min, x_min, y_max + 1.0, x_max + 1.0),
             source_coordinates=(y_min, x_min, y_max, x_max),
             source_coordinate_convention="inclusive_maxima",
-            **metadata,
+            **options,
         )
 
     @property
@@ -338,28 +338,34 @@ class RegionOfInterest(MutableEntity):
         return _numeric_box(self.coordinates)[1]
 
     @property
-    def y_max(self) -> float:
-        """Exclusive vertical stop in pixels, despite the historical max name."""
+    def y_stop(self) -> float:
+        """Exclusive vertical stop in pixels (the box covers rows up to, not including, it)."""
 
         return _numeric_box(self.coordinates)[2]
 
     @property
-    def x_max(self) -> float:
-        """Exclusive horizontal stop in pixels, despite the historical max name."""
+    def x_stop(self) -> float:
+        """Exclusive horizontal stop in pixels (the box covers columns up to, not including, it)."""
 
         return _numeric_box(self.coordinates)[3]
 
     @property
-    def height(self) -> float:
-        """Vertical extent y_max - y_min in pixels; invalid ordering can make it negative."""
+    def box(self) -> Box:
+        """The coordinates as a half-open ``Box``."""
 
-        return self.y_max - self.y_min
+        return Box(*_numeric_box(self.coordinates))
+
+    @property
+    def height(self) -> float:
+        """Vertical extent y_stop - y_min in pixels; invalid ordering can make it negative."""
+
+        return self.y_stop - self.y_min
 
     @property
     def width(self) -> float:
-        """Horizontal extent x_max - x_min in pixels; invalid ordering can make it negative."""
+        """Horizontal extent x_stop - x_min in pixels; invalid ordering can make it negative."""
 
-        return self.x_max - self.x_min
+        return self.x_stop - self.x_min
 
     @property
     def area(self) -> float:
@@ -371,7 +377,7 @@ class RegionOfInterest(MutableEntity):
     def centroid(self) -> Tuple[float, float]:
         """Box center as (y, x) in pixel coordinates."""
 
-        return (self.y_min + self.y_max) / 2.0, (self.x_min + self.x_max) / 2.0
+        return (self.y_min + self.y_stop) / 2.0, (self.x_min + self.x_stop) / 2.0
 
     def _to_dict_data(self) -> Dict[str, Any]:
         return {

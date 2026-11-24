@@ -10,8 +10,10 @@ def test_roi_uses_canonical_half_open_yxyx_geometry() -> None:
 
     assert observed.y_min == 10
     assert observed.x_min == 20
-    assert observed.y_max == 30
-    assert observed.x_max == 50
+    assert observed.y_stop == 30
+    assert observed.x_stop == 50
+    assert observed.box.as_tuple() == (10, 20, 30, 50)
+    assert not hasattr(observed, "y_max") and not hasattr(observed, "x_max")
     assert observed.height == 20
     assert observed.width == 30
     assert observed.area == 600
