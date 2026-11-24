@@ -71,9 +71,9 @@ a converter, a `to_dict` entry and a projection column.
    `Alignment`, parsed from the image's raw store. `image.realign_pixels`,
    `image.frame(target)` and `roi.realigned(target)` delegate to the aligner
    and never run by default. Loaded ROIs carry the frame label
-   `"dicom-pixel"`. This needs Q10: **raise the floor to Python 3.10**.
-   mammo-aligner 0.3.0 does run on 3.9.6 from source (probe), so asking the
-   aligner to lower its declared floor is a fallback.
+   `"dicom-pixel"`. This needs Q10. **The maintainer decided to move to a
+   recent Python.** This design recommends a floor of 3.11, which matches
+   embed-roi-curation (§8.4).
 7. **Identity spaces fit without conflict.** `space` is a field of each
    segment's column slot, `IDENTITY_COLUMNS` folds into the column map, and
    identity resolution runs before level routing (§9). This design adopts the
@@ -211,7 +211,7 @@ real figure needs a server measurement (CORE2-1).
 
 ### 4.3 API sketch
 
-Python 3.9 compatible. The new public types live in `core/source_store.py`
+Written for the Q10 floor (§8.4). The new public types live in `core/source_store.py`
 and are root-exported as `SourceValues`, `SourceValue`, `Provenance` and
 `Conflict`.
 
@@ -600,7 +600,7 @@ class View:
 `VIEWS: Mapping[str, Tuple[View, ...]]` is declared per entity kind next to
 each entity class. It replaces the field half of MODEL-5. The explicit
 `__init__` signatures and annotated attributes stay, because AGENTS.md wants
-statically discoverable signatures on 3.9. A parity test checks that every
+statically discoverable signatures. A parity test checks that every
 `View.attribute` is an annotated attribute of its class, and that every
 annotated source-derived attribute has a view.
 
@@ -798,12 +798,40 @@ That is a silent change (§11).
 
 ### 8.4 The Python floor (Q10)
 
-| Option | Effect | Verdict |
+**Decision (maintainer, 2026-11-24):** raise the floor and move to a recent
+Python, 3.11 or 3.12, unless there is a compelling reason not to. 3.10 is no
+longer a candidate: it reached end-of-life in October 2026, like 3.9 a year
+before it.
+
+**Downstream evidence** (read from each repository's `pyproject.toml`,
+`uv.lock` and `.python-version`):
+
+| Project | Declared floor | Pinned interpreter |
 |---|---|---|
-| **(a) Raise `requires-python` to ≥3.10** | Drop 3.9 from the CI matrix and `mypy python_version`, and amend AGENTS.md's "preserve Python 3.9 compatibility". 3.9 reached end-of-life in October 2025. ◆ for any 3.9 user. | **Recommended** |
-| (b) mammo-aligner lowers its floor to 3.9 | The probe ran mammo-aligner 0.3.0 from source on CPython 3.9.6: `from_metadata` and `realign_box` work (`from __future__ import annotations`; no 3.10-only syntax at runtime). Same maintainer. Costs the aligner a 3.9 CI job, and it would extend support for an EOL interpreter. | Fallback if (a) is declined |
-| (c) Optional import; `alignment` is `None` on 3.9 | Graph content then depends on the environment, and the same pickle or table differs by interpreter. | Rejected |
-| (d) Vendor the aligner | Two copies of the orientation logic: the drift the interop report warned about. | Rejected |
+| embed-roi-curation (depends on this library) | `>=3.11` | 3.11 |
+| embed-mcp | `>=3.11,<3.14` | — |
+| lunit-p2-eval | `>=3.12,<3.14` | 3.12 |
+| mammo-aligner | `>=3.10` | 3.13 |
+| embed-label-pipeline, mammo-landmark-pipeline | no Python project yet | — |
+
+| Floor | For | Against | Verdict |
+|---|---|---|---|
+| **3.11** | Matches curation's declared floor and pinned interpreter, so no downstream change is needed. Faster interpreter than 3.9 and 3.10. Gives `typing.Self`, `tomllib`, exception groups and fine-grained tracebacks. Supported until October 2027. | Less than a year of upstream support left, so another bump follows in 2027. | **Recommended now** |
+| 3.12 | Supported until October 2028. PEP 695 generics (`class Parser[T]`, `type` aliases) and `typing.override`, which suit the `Parser`/`View` registry (§6.1). | Breaks curation, which pins 3.11, unless curation moves in the same release. The EMBED server's available interpreters are unknown. | Choose it if curation moves to 3.12 too and the server has 3.12 (O-10) |
+| 3.10 / keep 3.9 | — | Both are end-of-life | Rejected |
+
+**Rejected ways to avoid the bump:** an optional import with `alignment`
+`None` on old interpreters, because graph content would then depend on the
+environment; and vendoring the aligner, because it would create two copies of
+the orientation logic. The probe found that mammo-aligner 0.3.0 runs on 3.9.6
+from source, but that no longer matters: the floor moves for its own sake.
+
+**What moving the floor touches:** `requires-python`, the CI matrix,
+`[tool.mypy] python_version`, AGENTS.md's "preserve Python 3.9
+compatibility" bullet, and the version strings in the README and integration
+guide. Code can then use `X | Y` unions in annotations, built-in generics
+(`list[str]`) and `match`. A mechanical modernization pass is optional and
+belongs in its own commit, not in feature commits.
 
 **Dependency form.** Both libraries are installed from git, so
 `dependencies = ["mammo-aligner @ git+https://github.com/<owner>/mammo-aligner@v0.3.0"]`
@@ -945,7 +973,7 @@ are no stubs.
 | schema | `images` columns | `+ pixel_spacing_row/column, imager_pixel_spacing_row/column, patient_orientation_row/column, source_patient_orientation, fov_rotation_degrees, fov_horizontal_flip, fov_origin_row/column, source_image_laterality, source_series_laterality, alignment_chest_wall, alignment_superior, …` appended | None | CORE2-8, CORE2-10 |
 | behavior | Loaded images and ROIs have `coordinate_frame_id=None` | `"dicom-pixel"` | Treat `"dicom-pixel"` as the stored frame | CORE2-10 ◆ silent |
 | removed | `RegionOfInterest.realign`, `resize` (Q5) | `roi.realigned(target)` for orientation; recipe for scale and crop | Rewrite | Q5 + CORE2-10 |
-| behavior | Python ≥3.9 | Python ≥3.10 | Upgrade the interpreter | CORE2-11 ◆ |
+| behavior | Python ≥3.9 | Python ≥3.11 (or ≥3.12, O-10) | Upgrade the interpreter | CORE2-11 ◆ |
 | import | — | Runtime dependency `mammo-aligner` (git) | Installed automatically | CORE2-10 |
 | schema | `to_dict` keys | `+ source_values` and `source_conflicts` only with `source=True` | None | CORE2-9 |
 | behavior | `tables()` builds every table | `source_values` is built only when named | Name it | CORE2-9 |
@@ -969,7 +997,7 @@ Pickles from 0.3.x are already invalid (README §4).
 | **CORE2-8** | 2 (after CORE2-7; was C1/ALIGN) | ◆ | M | New parsers and views: orientation (ALIGN-1 total parse; `coerce` keeps raising while the curation freeze holds), FOV, spacing, source laterality, `ContentTime`/`ProtocolName` lossless, MagView `loc`, bits stored, photometric interpretation, presentation intent, series and instance number, detector and device, implant present, body-part thickness, compression force. Appended columns per batch. |
 | **CORE2-9** | 2.6 (replaces TAB-5; before TAB-6) | ◆ | M | Grain schemas generated from views plus structural columns, with a golden order test; the `source_values` table; `source_columns=`; `to_dict(source=)`; `IMAGE_DICOM_KEYWORDS` and `dicom_attributes()` from view inputs (ALIGN-5, Q-A6). The generated column reference follows (TAB-9). |
 | **CORE2-10** | 2 (after CORE2-8 and CORE2-11) | ◆ | M | mammo-aligner dependency; the `alignment` view; `alignment_*` columns; `ImageFrame`, `frame()`, `realign_pixels()`, `realigned()` (needs ALIGN-6 and I-10 lineage); `"dicom-pixel"` labels (Q-A4); `AlignmentUnknownError`. ALIGN-10's interop test becomes an ordinary test. |
-| **CORE2-11** | 0 or 1 (decision Q10) | ◆ | S | Python floor 3.10: `requires-python`, the CI matrix, `[tool.mypy] python_version`, AGENTS.md, the README and integration guide, and a CHANGELOG row. |
+| **CORE2-11** | 0 (decided: Q10) | ◆ | S | Python floor 3.11 (3.12 if O-10 says so): `requires-python`, the CI matrix, `[tool.mypy] python_version`, AGENTS.md, the README and integration guide, and a CHANGELOG row. It lands early in Phase 0 so later code can use 3.11 syntax. |
 | **CORE2-12** | 2 | | M | `SourceTable`, `TableSpec`, `release=` and `load_embed(sources=…)`; release-scoped column rules. Additive. |
 | **CORE2-13** | After 0.4.0 (Q9 order) | ◆ | S design, then L per modality | Image base class and `ImageStack` design review (replaces C-MOD), then other manufacturers and Siemens per-frame DBT, then MR, then US. |
 | **CORE2-14** | 4 | | S | Docs: a "Source values" section in `contract.md` (levels, conflicts, provenance, the opt-in raw projection); generated level and parser reference; a user-guide recipe ("find a column the library does not parse"); a runnable `examples/source_values.py`. NumPy docstrings on every new public member. |
@@ -1001,7 +1029,7 @@ resolution.
 | Cross-table conflicts | Keep both raw; typed view follows today's mode rule | Collapse raw by mode (loses the earlier table's value). Always unknown (changes today's refresh behavior). |
 | Raw projection | Long table by name + opt-in wide | Wide by default: unstable schema, doubled cost |
 | Alignment type | The aligner's `Alignment` used directly | A wrapper type, which recreates the duplicate-type hazard |
-| Python floor | Raise to 3.10 | Aligner lowers its floor (fallback); optional import (environment-dependent graphs) |
+| Python floor | Raise to 3.11, matching curation (decided: a recent Python) | 3.12 (breaks curation's 3.11 pin unless it moves too); 3.10 (end-of-life); optional import (environment-dependent graphs) |
 | Unrequested PHI columns | Not stored (O2) | Store hidden: faithful to G1, but puts PHI in default pickles |
 
 ## 14. Open questions for the maintainer
@@ -1033,8 +1061,10 @@ resolution.
 - **O-9. `ImageStack`.** Is a grouping entity acceptable for multi-file
   objects only (Siemens per-frame DBT, MR volumes), given curation's "no
   Series entity" request (I-4)?
-- **O-10. Q10.** Raise the floor to 3.10 (recommended), or ask mammo-aligner
-  to declare 3.9 support?
+- **O-10. 3.11 or 3.12.** You decided to move to a recent Python (Q10).
+  Is 3.11 right, which matches embed-roi-curation's floor and pin? Or should
+  this library and curation both move to 3.12? 3.12 also needs the EMBED
+  server to have a 3.12 interpreter.
 - **O-11. Memory budget.** Is about 4 GB per million images for full V1c
   storage acceptable (S1 extrapolation, to be measured in CORE2-1)? If not,
   the fallback is a load option that keeps only some levels or tables raw
