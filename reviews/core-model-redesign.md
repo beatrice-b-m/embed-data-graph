@@ -817,7 +817,7 @@ October 2026, like 3.9 a year before it.
 | Floor | For | Against | Verdict |
 |---|---|---|---|
 | 3.11 | Matches curation's declared floor and pinned interpreter, so no downstream change is needed. Faster interpreter than 3.9 and 3.10. Gives `typing.Self`, `tomllib`, exception groups and fine-grained tracebacks. Supported until October 2027. | Less than a year of upstream support left, so another bump follows in 2027. | Not chosen |
-| **3.12** | Supported until October 2028. PEP 695 generics (`class Parser[T]`, `type` aliases) and `typing.override`, which suit the `Parser`/`View` registry (§6.1). | Breaks curation, which pins 3.11, unless curation moves in the same release. The EMBED server's available interpreters are unknown. | **Chosen**, with curation moving too. Confirm a 3.12 interpreter on the EMBED server before release. |
+| **3.12** | Supported until October 2028. PEP 695 generics (`class Parser[T]`, `type` aliases) and `typing.override`, which suit the `Parser`/`View` registry (§6.1). | Breaks curation, which pins 3.11, unless curation moves in the same release. | **Chosen**, with curation moving too. Every project environment is managed by `uv`, which installs the interpreter it needs, so server interpreter availability is not a constraint. |
 | 3.10 / keep 3.9 | — | Both are end-of-life | Rejected |
 
 **Rejected ways to avoid the bump:** an optional import with `alignment`
@@ -1061,9 +1061,8 @@ resolution.
 - **O-9. `ImageStack`.** Is a grouping entity acceptable for multi-file
   objects only (Siemens per-frame DBT, MR volumes), given curation's "no
   Series entity" request (I-4)?
-- **O-10. Decided:** both libraries move to Python 3.12. What remains is to
-  confirm that the EMBED server has a 3.12 interpreter for the pipelines that
-  run there.
+- **O-10. Decided:** both libraries move to Python 3.12. Environments are
+  managed by `uv`, so nothing remains open.
 - **O-11. Memory budget.** Is about 4 GB per million images for full V1c
   storage acceptable (S1 extrapolation, to be measured in CORE2-1)? If not,
   the fallback is a load option that keeps only some levels or tables raw
