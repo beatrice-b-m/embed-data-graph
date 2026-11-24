@@ -45,6 +45,14 @@ Optional:
   beyond the default rule (strip ``_anon``) and the built-in exceptions.
 * ``--same-column A.COL=B.COL`` declares that two differently named columns in
   two tables mean the same thing, for the cross-table agreement check.
+* ``--version TABLE=phi|anon|phi_anon`` declares a table's identity version,
+  which is compared with the detected one. Pass it for every table whose
+  version you know.
+
+Identity-space checks (identity-spaces §7.3) report counts and column names
+only: pairing outcomes, date-offset constancy per patient (never the offsets),
+age top-coding (never the ages), which space each DICOM tag-named column
+holds, and the cohort path layout.
 
 Inputs may be CSV, Parquet, Feather or pickle; the format is chosen by file
 extension. If ``mammo_aligner`` is importable and the image columns are
@@ -57,6 +65,8 @@ Outputs, written to ``--out``:
 * ``coverage_audit.md``: a readable summary.
 * ``column_levels.json``: per-column level evidence, in the format the
   planned column-map generator reads.
+* ``identity_spaces.json``: identity evidence per table, plus the proposed
+  ``PHI_EXCEPTIONS`` seed and crosswalk coverage.
 
 Requires Python 3.9+ and pandas.
 """
@@ -101,15 +111,22 @@ ALIGNMENT_COLUMNS = (
     "ManufacturerModelName", "PixelSpacing", "ImagerPixelSpacing", "ContentTime", "ProtocolName",
     "FinalImageType",
 )
-# Built-in anonymized -> original exceptions to the "strip _anon" rule (maintainer, O3).
+# Anonymized -> original candidates beyond the "strip _anon" rule (maintainer, O3).
+# Keys are lower-case; matching is case-insensitive (DATE_OF_DIAGNOSIS_ANON included).
 PAIR_EXCEPTIONS = {
-    "acc_anon": ("accession", "AccessionNumber", "acc"),
-    "AccessionNumber_anon": ("AccessionNumber", "accession"),
+    "acc_anon": ("accession",),
+    "accessionnumber_anon": ("AccessionNumber", "accession"),
     "anon_dicom_path": ("orig_dicom_path", "original_dicom_path"),
-    "empi_anon": ("empi", "PatientID"),
 }
-ORIGINAL_ID_HINTS = re.compile(r"^(empi|accession|acc|mrn|PatientID|AccessionNumber|orig_dicom_path|original_dicom_path)$|"
-                               r"(date|_age|age_)", re.IGNORECASE)
+ANON_SUFFIX = re.compile(r"_anon$", re.IGNORECASE)
+# Strong original-space evidence for version detection. DICOM tag names
+# (PatientID, AccessionNumber, ...) are deliberately excluded: anonymized
+# metadata tables carry them with anonymized values (§4.2.3 of identity-spaces).
+ORIGINAL_EVIDENCE = re.compile(r"^(empi|accession|mrn|orig_dicom_path|original_dicom_path)$", re.IGNORECASE)
+DICOM_TAG_IDENTIFIERS = ("PatientID", "AccessionNumber", "SOPInstanceUID", "StudyInstanceUID", "SeriesInstanceUID")
+DATE_PATTERNS = {"9999-99-99", "99/99/9999", "9/9/9999", "99/9/9999", "9/99/9999", "99999999",
+                 "9999-99-99 99:99:99", "9999-99-99A99:99:99"}
+COHORT_PATH = re.compile(r"cohort\d+/[^/]+/[^/]+/[^/]+/[^/]+\.dcm$", re.IGNORECASE)
 DEFAULT_SAME_COLUMNS = (("studydate_anon", "study_date_anon"),)
 
 
@@ -405,52 +422,248 @@ def stack_check(df: pd.DataFrame) -> Dict[str, Any]:
 # Identity spaces (ID-1)
 
 
-def identity_pairs(df: pd.DataFrame, declared: Dict[str, str]) -> Dict[str, Any]:
-    """Apply the maintainer's pairing rule and report counts only."""
-    columns = set(df.columns)
-    pairs: Dict[str, Any] = {}
-    unpaired_anon: List[str] = []
-    for anon in sorted(c for c in columns if c.endswith("_anon") or c in PAIR_EXCEPTIONS):
-        if anon in declared:
-            candidates: Tuple[str, ...] = (declared[anon],)
-            rule = "declared"
-        elif anon in PAIR_EXCEPTIONS:
-            candidates = PAIR_EXCEPTIONS[anon]
-            rule = "exception"
-        else:
-            candidates = (anon[: -len("_anon")],)
-            rule = "strip_anon"
-        orig = next((c for c in candidates if c in columns and c != anon), None)
-        if orig is None:
-            unpaired_anon.append(anon)
-            continue
-        both = df[[anon, orig]]
-        a, o = both[anon].notna(), both[orig].notna()
-        stats: Dict[str, Any] = {
-            "original": orig,
-            "rule": rule,
-            "rows_both": int((a & o).sum()),
-            "rows_anon_only": int((a & ~o).sum()),
-            "rows_original_only": int((~a & o).sum()),
-        }
-        present = both[a & o]
-        if len(present):
-            stats["anon_values_with_multiple_originals"] = int((present.groupby(anon)[orig].nunique() > 1).sum())
-            stats["original_values_with_multiple_anons"] = int((present.groupby(orig)[anon].nunique() > 1).sum())
-        pairs[anon] = stats
-    paired_originals = {p["original"] for p in pairs.values()}
-    original_like = sorted(c for c in columns if c not in paired_originals and not c.endswith("_anon")
-                           and ORIGINAL_ID_HINTS.search(c))
-    has_anon = any(c.endswith("_anon") for c in columns) or "anon_dicom_path" in columns
-    has_orig = bool(paired_originals) or bool(original_like)
-    version = "phi_anon" if has_anon and has_orig else "anon" if has_anon else "phi" if has_orig else "unknown"
-    return {
-        "table_version_guess": version,
-        "pairs": pairs,
-        "anon_columns_without_original": unpaired_anon,
-        "original_like_columns_without_anon": original_like,
-        "original_date_columns": sorted(c for c in paired_originals | set(original_like) if "date" in c.lower()),
+def is_anon_column(column: str) -> bool:
+    return bool(ANON_SUFFIX.search(column)) or column.lower() in PAIR_EXCEPTIONS
+
+
+def pair_kind(anon: str) -> str:
+    lower = anon.lower()
+    if "date" in lower:
+        return "date"
+    if re.search(r"(^|_)age(_|$)", lower):
+        return "age"
+    if IDENTIFIER_PATTERN.search(anon) or lower in PAIR_EXCEPTIONS:
+        return "identifier"
+    return "other"
+
+
+def parse_days(series: pd.Series) -> pd.Series:
+    """Parse ISO, YYYYMMDD or MM/DD/YYYY text to day timestamps (NaT when unparseable)."""
+    text = series.astype("string").str.strip()
+    out = pd.to_datetime(text, format="%Y-%m-%d", errors="coerce")
+    for fmt in ("%Y%m%d", "%m/%d/%Y"):
+        missing = out.isna()
+        if missing.any():
+            out[missing] = pd.to_datetime(text[missing], format=fmt, errors="coerce")
+    missing = out.isna()
+    if missing.any():  # ISO timestamps: keep the reported calendar day
+        out[missing] = pd.to_datetime(text[missing].str.slice(0, 10), format="%Y-%m-%d", errors="coerce")
+    return out
+
+
+def pair_stats(df: pd.DataFrame, anon: str, orig: str, kind: str) -> Dict[str, Any]:
+    """Counts only; never values, offsets or ages (identity-spaces §7.3 items 5-7)."""
+    a, o = df[anon].notna(), df[orig].notna()
+    stats: Dict[str, Any] = {
+        "rows_both": int((a & o).sum()),
+        "rows_anon_only": int((a & ~o).sum()),
+        "rows_original_only": int((~a & o).sum()),
+        "rows_neither": int((~a & ~o).sum()),
     }
+    present = df.loc[a & o, [anon, orig]]
+    if present.empty:
+        return stats
+    if kind == "identifier":
+        stats["anon_values_with_multiple_originals"] = int((present.groupby(anon)[orig].nunique() > 1).sum())
+        stats["original_values_with_multiple_anons"] = int((present.groupby(orig)[anon].nunique() > 1).sum())
+        stats["distinct_pairs"] = int(len(present.drop_duplicates()))
+    elif kind == "date":
+        offsets = (parse_days(present[orig]) - parse_days(present[anon])).dt.days
+        stats["rows_unparseable"] = int(offsets.isna().sum())
+        stats["rows_equal_dates"] = int((offsets == 0).sum())
+        patient = first_present(df, PATIENT_KEYS)
+        if patient is not None:
+            per_patient = pd.DataFrame({"p": df.loc[present.index, patient], "d": offsets}).dropna()
+            distinct = per_patient.groupby("p")["d"].nunique()
+            stats["patients_constant_offset"] = int((distinct <= 1).sum())
+            stats["patients_varying_offset"] = int((distinct > 1).sum())
+    elif kind == "age":
+        anon_age = pd.to_numeric(present[anon], errors="coerce")
+        orig_age = pd.to_numeric(present[orig], errors="coerce")
+        equal = anon_age == orig_age
+        topcoded = anon_age.isin([89, 90]) & (orig_age > anon_age)
+        stats["rows_equal"] = int(equal.sum())
+        stats["rows_topcoded"] = int(topcoded.sum())
+        stats["rows_other_difference"] = int((~equal & ~topcoded & anon_age.notna() & orig_age.notna()).sum())
+        stats["rows_unparseable"] = int((anon_age.isna() | orig_age.isna()).sum())
+    return stats
+
+
+def date_like(series: pd.Series) -> bool:
+    sample = series.dropna().astype(str).head(1000)
+    if sample.empty:
+        return False
+    return sample.map(mask).isin(DATE_PATTERNS).mean() > 0.8
+
+
+def path_parts(series: pd.Series) -> pd.Series:
+    return series.astype("string").str.replace("\\", "/", regex=False).str.split("/")
+
+
+def tag_trap(df: pd.DataFrame) -> Dict[str, Any]:
+    """§7.3 item 8: does each DICOM tag-named column hold anonymized or original values?"""
+    anon_path = first_present(df, ("anon_dicom_path",))
+    orig_path = first_present(df, ("orig_dicom_path", "original_dicom_path"))
+    component = {"SOPInstanceUID": -1, "SeriesInstanceUID": -2, "StudyInstanceUID": -3, "PatientID": -4}
+    partners = {
+        "PatientID": (("empi_anon", "PatientID_anon"), ("empi",)),
+        "AccessionNumber": (("acc_anon", "AccessionNumber_anon"), ("accession",)),
+        "SOPInstanceUID": (("SOPInstanceUID_anon",), ()),
+        "StudyInstanceUID": (("StudyInstanceUID_anon",), ()),
+        "SeriesInstanceUID": (("SeriesInstanceUID_anon",), ()),
+    }
+    out: Dict[str, Any] = {}
+    for tag in DICOM_TAG_IDENTIFIERS:
+        if tag not in df.columns:
+            continue
+        value = df[tag].astype("string").str.strip()
+        rows = int(value.notna().sum())
+        sides: Dict[str, Optional[pd.Series]] = {"anon": None, "orig": None}
+        anon_col = first_present(df, partners[tag][0])
+        orig_col = first_present(df, partners[tag][1])
+        if anon_col:
+            sides["anon"] = df[anon_col].astype("string").str.strip()
+        if orig_col:
+            sides["orig"] = df[orig_col].astype("string").str.strip()
+        for side, path in (("anon", anon_path), ("orig", orig_path)):
+            if sides[side] is None and path and tag in component:
+                part = path_parts(df[path]).str[component[tag]]
+                sides[side] = part.str.replace(r"\.dcm$", "", regex=True, case=False) if tag == "SOPInstanceUID" else part
+        out[tag] = {
+            "rows": rows,
+            "equal_to_anon_partner": None if sides["anon"] is None else int((value == sides["anon"]).sum()),
+            "equal_to_original_partner": None if sides["orig"] is None else int((value == sides["orig"]).sum()),
+        }
+    return out
+
+
+def path_layout(df: pd.DataFrame) -> Dict[str, Any]:
+    """§7.3 item 9: cohortN/patient/study/series/SOP.dcm layout and patient component."""
+    out: Dict[str, Any] = {}
+    for path_col, patient_cols in (("anon_dicom_path", ("empi_anon", "PatientID_anon")),
+                                   ("orig_dicom_path", ("empi",)), ("original_dicom_path", ("empi",))):
+        if path_col not in df.columns:
+            continue
+        paths = df[path_col].dropna().astype(str).str.replace("\\", "/", regex=False)
+        entry: Dict[str, Any] = {"rows": int(len(paths)),
+                                 "matches_cohort_layout": int(paths.str.contains(COHORT_PATH).sum())}
+        patient = first_present(df, patient_cols)
+        if patient:
+            component = paths.str.split("/").str[-4]
+            entry["patient_component_equals_" + patient] = int(
+                (component == df.loc[paths.index, patient].astype(str).str.strip()).sum())
+        out[path_col] = entry
+    return out
+
+
+def identity_report(df: pd.DataFrame, declared_pairs: Dict[str, str], declared_version: Optional[str],
+                    bindings: Dict[str, List[str]]) -> Dict[str, Any]:
+    """Identity-space evidence for one table (identity-spaces §7.3 items 1-9)."""
+    columns = list(df.columns)
+    by_lower = {c.lower(): c for c in columns}
+    pairs: Dict[str, Any] = {}
+    for anon in sorted(c for c in columns if is_anon_column(c)):
+        stripped = ANON_SUFFIX.sub("", anon)
+        if anon in declared_pairs:
+            candidates = [declared_pairs[anon]]
+        else:
+            candidates = [stripped] + list(PAIR_EXCEPTIONS.get(anon.lower(), ()))
+        existing: List[Tuple[str, str]] = []
+        for candidate in candidates:
+            actual = by_lower.get(candidate.lower())
+            if actual and actual != anon and actual not in [e[0] for e in existing]:
+                how = "declared" if anon in declared_pairs else "rule" if candidate == stripped else "exception"
+                existing.append((actual, how))
+        kind = pair_kind(anon)
+        entry: Dict[str, Any] = {
+            "stripped_name": stripped,
+            "stripped_present": stripped.lower() in by_lower,
+            "candidates_present": [e[0] for e in existing],
+            "kind": kind,
+            # §7.3 item 3: a stripped name the library already binds as a space-free column.
+            "stripped_name_bound_by_library": bindings.get(by_lower.get(stripped.lower(), stripped), []),
+        }
+        if not existing:
+            entry["outcome"] = "unpaired"
+        elif len(existing) > 1:
+            entry["outcome"] = "ambiguous"
+        else:
+            entry["outcome"] = f"paired:{existing[0][1]}"
+        if existing:
+            entry["original"] = existing[0][0]
+            entry["stats"] = pair_stats(df, anon, existing[0][0], kind)
+        pairs[anon] = entry
+
+    paired = {p["original"] for p in pairs.values() if "original" in p}
+    anon_columns = [c for c in columns if is_anon_column(c)]
+    original_evidence = sorted(paired | {c for c in columns if ORIGINAL_EVIDENCE.search(c)})
+    if anon_columns and original_evidence:
+        guess = "phi_anon"
+    elif anon_columns:
+        guess = "anon"
+    elif original_evidence:
+        guess = "phi"
+    else:
+        guess = "unknown"
+    classified = set(anon_columns) | paired
+    unclassified_ids = sorted(c for c in columns if c not in classified and c not in DICOM_TAG_IDENTIFIERS
+                              and IDENTIFIER_PATTERN.search(c))
+    unclassified_dates = sorted(c for c in columns if c not in classified and date_like(df[c]))
+    return {
+        "pairing_code": "audit copy of the strip-_anon rule (library ID-12 not yet available)",
+        "version": {
+            "guess": guess,
+            "declared": declared_version,
+            "mismatch": bool(declared_version and declared_version != guess),
+            "anon_evidence": sorted(anon_columns),
+            "original_evidence": original_evidence,
+        },
+        "pairs": pairs,
+        "unclassified_identifier_like": unclassified_ids,
+        "unclassified_date_like": unclassified_dates,
+        "dicom_tag_columns": tag_trap(df),
+        "path_layout": path_layout(df),
+        "original_date_columns": sorted(c for c in original_evidence if "date" in c.lower()),
+    }
+
+
+def table_family(name: str) -> str:
+    return re.sub(r"_(phi_anon|phi|anon)$", "", name)
+
+
+def identity_summary(frames: Dict[str, pd.DataFrame], tables: Dict[str, Any]) -> Dict[str, Any]:
+    """Cross-table seed for PHI_EXCEPTIONS and crosswalk coverage (§7.3 summary)."""
+    seed: Dict[str, Dict[str, List[str]]] = {}
+    for name, table in tables.items():
+        df = frames[name]
+        version = table["identity"]["version"]
+        if (version["declared"] or version["guess"]) == "anon":
+            continue  # anon-only tables are expected to have no originals
+        for anon, entry in table["identity"]["pairs"].items():
+            if entry["outcome"] not in ("unpaired", "ambiguous"):
+                continue
+            core = re.sub(r"[^a-z0-9]", "", entry["stripped_name"].lower())
+            nearby = sorted(c for c in df.columns if c != anon and not is_anon_column(c) and core and (
+                re.sub(r"[^a-z0-9]", "", c.lower()) == core
+                or re.sub(r"[^a-z0-9]", "", c.lower()).startswith(core)
+                or core.startswith(re.sub(r"[^a-z0-9]", "", c.lower()) or "\0")))
+            seed.setdefault(name, {})[anon] = nearby
+    coverage: List[Dict[str, Any]] = []
+    version = {n: (t["identity"]["version"]["declared"] or t["identity"]["version"]["guess"]) for n, t in tables.items()}
+    for source, target in combinations(tables, 2):
+        for left, right in ((source, target), (target, source)):
+            if table_family(left) != table_family(right) or version[left] != "phi_anon" or version[right] != "anon":
+                continue
+            for level, keys in (("patient", ("empi_anon",)), ("exam", ("acc_anon", "AccessionNumber_anon")),
+                                ("image", ("anon_dicom_path",))):
+                kl, kr = first_present(frames[left], keys), first_present(frames[right], keys)
+                if not (kl and kr):
+                    continue
+                anon_keys = set(frames[right][kr].dropna().astype(str))
+                known = set(frames[left][kl].dropna().astype(str))
+                coverage.append({"phi_anon_table": left, "anon_table": right, "level": level,
+                                 "anon_keys": len(anon_keys), "covered_by_phi_anon": len(anon_keys & known)})
+    return {"proposed_phi_exceptions_seed": seed, "crosswalk_coverage": coverage}
 
 
 # ---------------------------------------------------------------------------
@@ -506,7 +719,8 @@ def agreement(frames: Dict[str, pd.DataFrame], same: List[Tuple[str, str, str, s
 
 
 def audit_table(name: str, release: Optional[str], df: pd.DataFrame, path: Path, max_levels: int,
-                level_overrides: Dict[str, List[str]], declared_pairs: Dict[str, str]) -> Dict[str, Any]:
+                level_overrides: Dict[str, List[str]], declared_pairs: Dict[str, str],
+                declared_version: Optional[str]) -> Dict[str, Any]:
     n_rows = len(df)
     bindings = library_bindings(name)
     levels = level_keys(df, level_overrides)
@@ -533,7 +747,7 @@ def audit_table(name: str, release: Optional[str], df: pd.DataFrame, path: Path,
         report["columns"][column] = info
     if bindings:
         report["library_bound_but_absent"] = sorted(set(bindings) - set(columns))
-    report["identity"] = identity_pairs(df, declared_pairs)
+    report["identity"] = identity_report(df, declared_pairs, declared_version, bindings)
     if any(c in df.columns for c in ("PatientOrientation", "FieldOfViewRotation")):
         report["alignment"] = alignment_check(df)
     if first_present(df, SERIES_KEYS) or any(c in df.columns for c in ("NumberOfFrames", "ImagesInAcquisition")):
@@ -567,10 +781,12 @@ def markdown_summary(results: Dict[str, Any]) -> str:
     lines = ["# EMBED coverage audit summary", ""]
     for name, table in results["tables"].items():
         ident = table["identity"]
+        version = ident["version"]
         lines += [f"## {name} (`{table['file']}`, release {table['release'] or 'unlabelled'})", "",
                   f"Rows profiled: {table['rows_profiled']}; columns: {table['n_columns']}; "
                   f"levels: {', '.join(table['levels_detected']) or 'none detected'}; "
-                  f"identity version guess: {ident['table_version_guess']}", "",
+                  f"identity version: guessed {version['guess']}, declared {version['declared'] or '—'}"
+                  f"{' **(MISMATCH)**' if version['mismatch'] else ''}", "",
                   "| column | null % | distinct | suggested level | also constant at | patient@exam | bound by library | id-like |",
                   "|---|---|---|---|---|---|---|---|"]
         for column, info in table["columns"].items():
@@ -581,16 +797,36 @@ def markdown_summary(results: Dict[str, Any]) -> str:
                          f"| {'yes' if info['patient_at_exam'] else ''} | {bound} "
                          f"| {'yes' if info['identifier_like'] else ''} |")
         if ident["pairs"]:
-            lines += ["", "| anon column | original | rule | both | anon only | orig only | 1:many anon→orig | 1:many orig→anon |",
-                      "|---|---|---|---|---|---|---|---|"]
+            lines += ["", "| anon column | outcome | original | kind | both / anon only / orig only | kind-specific counts |",
+                      "|---|---|---|---|---|---|"]
             for anon, p in ident["pairs"].items():
-                lines.append(f"| `{anon}` | `{p['original']}` | {p['rule']} | {p['rows_both']} | {p['rows_anon_only']} "
-                             f"| {p['rows_original_only']} | {p.get('anon_values_with_multiple_originals', '')} "
-                             f"| {p.get('original_values_with_multiple_anons', '')} |")
-        for label, key in (("Anon columns without an original", "anon_columns_without_original"),
-                           ("Original-like columns without an anon counterpart", "original_like_columns_without_anon")):
+                s = p.get("stats", {})
+                extra = {k: v for k, v in s.items() if not k.startswith("rows_") or k in
+                         ("rows_equal_dates", "rows_equal", "rows_topcoded", "rows_other_difference", "rows_unparseable")}
+                counts = f"{s.get('rows_both', '')} / {s.get('rows_anon_only', '')} / {s.get('rows_original_only', '')}"
+                lines.append(f"| `{anon}` | {p['outcome']} | {('`' + p['original'] + '`') if 'original' in p else '—'} "
+                             f"| {p['kind']} | {counts} | {json.dumps(extra) if extra else ''} |")
+        for label, key in (("Unclassified identifier-like columns", "unclassified_identifier_like"),
+                           ("Unclassified date-like columns", "unclassified_date_like")):
             if ident[key]:
                 lines += ["", f"{label}: " + ", ".join(f"`{c}`" for c in ident[key])]
+        if ident["dicom_tag_columns"]:
+            lines += ["", "| DICOM tag column | rows | equal to anon partner | equal to original partner |", "|---|---|---|---|"]
+            for tag, t in ident["dicom_tag_columns"].items():
+                lines.append(f"| `{tag}` | {t['rows']} | {t['equal_to_anon_partner']} | {t['equal_to_original_partner']} |")
+        if ident["path_layout"]:
+            lines += ["", "Path layout: " + json.dumps(ident["path_layout"])]
+        lines.append("")
+    summary = results.get("identity_summary", {})
+    if summary.get("proposed_phi_exceptions_seed"):
+        lines += ["## Proposed PHI_EXCEPTIONS seed (unpaired or ambiguous, with nearby names)", "",
+                  "```json", json.dumps(summary["proposed_phi_exceptions_seed"], indent=1), "```", ""]
+    if summary.get("crosswalk_coverage"):
+        lines += ["## Crosswalk coverage (anon keys found in the phi_anon table of the same family)", "",
+                  "| phi_anon table | anon table | level | anon keys | covered |", "|---|---|---|---|---|"]
+        for c in summary["crosswalk_coverage"]:
+            lines.append(f"| {c['phi_anon_table']} | {c['anon_table']} | {c['level']} | {c['anon_keys']} "
+                         f"| {c['covered_by_phi_anon']} |")
         lines.append("")
     if results["agreement"]:
         lines += ["## Cross-table agreement", "", "| left | right | key | compared | agree |", "|---|---|---|---|---|"]
@@ -633,7 +869,15 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                         help="declare an anonymized/original column pair")
     parser.add_argument("--same-column", action="append", default=[], metavar="A.COL=B.COL",
                         help="declare equivalent columns in two tables for the agreement check")
+    parser.add_argument("--version", action="append", default=[], metavar="TABLE=phi|anon|phi_anon",
+                        help="declare a table's identity version; compared with the detected one")
     args = parser.parse_args(argv)
+    declared_versions: Dict[str, str] = {}
+    for spec in args.version:
+        table, _, version = spec.partition("=")
+        if version not in ("phi", "anon", "phi_anon"):
+            raise SystemExit(f"--version expects TABLE=phi|anon|phi_anon, got {spec!r}")
+        declared_versions[table] = version
 
     level_overrides = {t: {k: v.split(",") for k, v in m.items()} for t, m in parse_scoped(args.level, "--level").items()}
     declared_pairs = parse_scoped(args.pair, "--pair")
@@ -653,15 +897,20 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         df = sample_by_patient(read_table(path), args.sample_patients)
         frames[name] = df
         results["tables"][name] = audit_table(name, release, df, path, args.max_levels,
-                                              level_overrides.get(name, {}), declared_pairs.get(name, {}))
-    print("checking cross-table agreement ...", flush=True)
+                                              level_overrides.get(name, {}), declared_pairs.get(name, {}),
+                                              declared_versions.get(name))
+    print("checking cross-table agreement and identity coverage ...", flush=True)
     results["agreement"] = agreement(frames, same)
+    results["identity_summary"] = identity_summary(frames, results["tables"])
 
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "coverage_audit.json").write_text(json.dumps(results, indent=1, default=str))
     (args.out / "coverage_audit.md").write_text(markdown_summary(results))
     (args.out / "column_levels.json").write_text(json.dumps(column_levels(results), indent=1, default=str))
-    print(f"wrote coverage_audit.json, coverage_audit.md and column_levels.json to {args.out}")
+    identity = {name: table["identity"] for name, table in results["tables"].items()}
+    identity["_summary"] = results["identity_summary"]
+    (args.out / "identity_spaces.json").write_text(json.dumps(identity, indent=1, default=str))
+    print(f"wrote coverage_audit.json, coverage_audit.md, column_levels.json and identity_spaces.json to {args.out}")
 
 
 if __name__ == "__main__":
