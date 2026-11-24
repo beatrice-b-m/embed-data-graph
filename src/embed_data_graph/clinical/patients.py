@@ -12,9 +12,8 @@ from embed_data_graph.clinical.histories import (
     PatientHistoryObservation,
     ProcedureHistoryObservation,
 )
-from embed_data_graph.clinical.incomplete import InvalidAccessionRecord
+from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedRegistryEntry, UnresolvedClinicalRecord
 from embed_data_graph.core.dates import parse_clinical_day
-from embed_data_graph.clinical.pathology import UnkeyedRegistryEntry, UnresolvedClinicalRecord
 from embed_data_graph.core.source import SourceRef, optional_source
 from embed_data_graph.core.entity import MutableEntity
 from embed_data_graph.core.graph import ensure_graph

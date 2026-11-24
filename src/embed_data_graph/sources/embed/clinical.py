@@ -19,13 +19,8 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, Hashable, Iterable, List, Mapping, Optional, Set, Tuple, Union
 
 from embed_data_graph.clinical.exams import Exam
-from embed_data_graph.clinical.pathology import (
-    CancerRegistryEntry,
-    Pathology,
-    PathologyObservation,
-    UnkeyedRegistryEntry,
-    UnresolvedClinicalRecord,
-)
+from embed_data_graph.clinical.incomplete import UnkeyedRegistryEntry, UnresolvedClinicalRecord
+from embed_data_graph.clinical.pathology import CancerRegistryEntry, Pathology, PathologyObservation
 from embed_data_graph.clinical.patients import Patient
 from embed_data_graph.clinical.procedures import Procedure
 from embed_data_graph.core.codes import Code

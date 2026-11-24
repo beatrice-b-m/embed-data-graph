@@ -32,6 +32,7 @@ the table is compiled at release.
 - kind: signature | old: `Patient(patient_id, sex, birth_year, ...)` positional | new: `Patient(patient_id, *, sex=..., ...)` | action: pass everything after `patient_id` by keyword | silent: no
 - kind: behavior | old: `source=` on Patient, Exam and Finding accepted any object | new: a `SourceRef` or None, else TypeError (as on every other entity) | action: pass `SourceRef` values | silent: no
 - kind: behavior | old: `MammogramImage`/`RegionOfInterest` kept surrounding whitespace in `image_id`/`roi_key` | new: stripped, like patient, accession and finding keys | action: none unless keys relied on padding | silent: yes
+- kind: move | old: `embed_data_graph.clinical.pathology.UnkeyedRegistryEntry` / `.UnresolvedClinicalRecord` | new: `embed_data_graph.clinical.incomplete` (beside `UnkeyedFinding` and `InvalidAccessionRecord`); root exports unchanged | action: import from `embed_data_graph` | silent: no
 
 ### Faster graph loading and tabular projection
 

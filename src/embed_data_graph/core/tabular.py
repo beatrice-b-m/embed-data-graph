@@ -315,7 +315,7 @@ def project(graph: DatasetGraph, requested: Optional[Tuple[str, ...]] = None) ->
     """Build a fresh snapshot with no mutation or pandas import."""
 
     from embed_data_graph.clinical.incomplete import UnkeyedFinding
-    from embed_data_graph.clinical.pathology import UnkeyedRegistryEntry, UnresolvedClinicalRecord
+    from embed_data_graph.clinical.incomplete import UnkeyedRegistryEntry, UnresolvedClinicalRecord
 
     names = (*_GRAINS, *_LINKS, "values", "unresolved", "unresolved_values", "issues")
     output: Dict[str, List[Dict[str, Scalar]]] = {name: [] for name in names}

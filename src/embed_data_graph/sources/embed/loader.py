@@ -12,7 +12,7 @@ from typing import Any, Callable, Iterable, Literal, Mapping, Optional, Sequence
 
 from embed_data_graph.clinical.attributes import PatientAttributeObservation
 from embed_data_graph.clinical.exams import Exam
-from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding
+from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding, UnresolvedClinicalRecord
 from embed_data_graph.clinical.findings import (
     Finding,
     FindingNormalizationEvidence,
@@ -26,7 +26,7 @@ from embed_data_graph.clinical.histories import (
 )
 from embed_data_graph.clinical.interpretations import ImagingInterpretation
 from embed_data_graph.clinical.patients import Patient
-from embed_data_graph.clinical.pathology import Pathology, UnresolvedClinicalRecord
+from embed_data_graph.clinical.pathology import Pathology
 from embed_data_graph.clinical.procedures import Procedure
 from embed_data_graph.core.anatomy import AnatomicalPosition, Quadrant
 from embed_data_graph.core.codes import Code, Vocabulary
