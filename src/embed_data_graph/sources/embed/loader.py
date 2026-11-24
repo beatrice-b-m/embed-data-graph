@@ -1412,6 +1412,7 @@ def _combine_fields(
 ) -> tuple[dict[str, Any], dict[str, bool]]:
     values: dict[str, Any] = {}
     conflicts: dict[str, bool] = {}
+    unparsed: set[str] = set()
     for semantic, converter in converters.items():
         physical = columns.get(semantic)
         if physical is None:
@@ -1430,6 +1431,18 @@ def _combine_fields(
                 candidate = converter(raw)
             except (TypeError, ValueError, OverflowError, InvalidOperation):
                 candidate = None
+            if candidate is None and semantic not in unparsed:
+                # A populated value the converter cannot read becomes unknown, as
+                # before, but is now reported instead of being nulled silently.
+                unparsed.add(semantic)
+                issues.append(
+                    Issue(
+                        code="value_parse",
+                        message="A populated value could not be parsed and became unknown",
+                        severity=IssueSeverity.WARNING,
+                        context={"grain": grain, "identity": key, "field": semantic, "value": raw},
+                    )
+                )
             if candidate is not None and (not candidates or not any(_same(candidate, item) for item in candidates)):
                 candidates.append(candidate)
         if not supplied:
