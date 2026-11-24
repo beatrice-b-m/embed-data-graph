@@ -126,8 +126,9 @@ one pass reduced table time:
 - from 13.22 s to 6.03 s at 96,000 rows.
 
 On current code, warm runs show a 16–19% gain, because most of the original
-gain landed with `49420b0`. The 0.4.0 roadmap adds a public `tables(names=)`
-call for this (TAB-1).
+gain landed with `49420b0`. Since 0.4.0 the batch is the public
+`graph.tables(names)` call (TAB-1), which `--compare-views` and `--batch-only`
+now measure.
 
 ## Reproduce
 
@@ -148,7 +149,7 @@ Notes on the options:
   resident memory includes it.
 - **Isolating process peaks.** Pass prewritten CSVs with `--magview` and
   `--registry`.
-- **Checking batched results.** `--compare-views` compares the batched
-  projection with the per-table one.
+- **Checking batched results.** `--compare-views` asserts that
+  `graph.tables(VIEWS)` equals the per-table frames.
 - **Timing or memory comparisons.** Use separate processes, with and without
   `--batch-only`.

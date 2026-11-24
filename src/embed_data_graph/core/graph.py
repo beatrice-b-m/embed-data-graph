@@ -1041,25 +1041,49 @@ class DatasetGraph:
         from embed_data_graph.core.tabular import dataframe
         return dataframe(self.records(name), self.table_schema(name))
 
-    def tables(self) -> Dict[str, DataFrame]:
-        """Return every grain, link, value and diagnostic table from one snapshot.
+    def tables(self, names: Optional[Iterable[TableName]] = None) -> Dict[str, DataFrame]:
+        """Return several tables from one snapshot of the graph.
+
+        Parameters
+        ----------
+        names : iterable of TableName, optional
+            Tables to build, in the order the result should have. Default None
+            builds every table in ``TABLE_NAMES`` order. Duplicates are
+            ignored. Requesting several tables here is faster than calling
+            ``table`` once per name, because the graph is traversed once.
 
         Returns
         -------
         dict of str to pandas.DataFrame
-            Fresh frames; same schemas and contracts as ``table``. Traverses
-            the graph once and sorts by each table's key; no aggregation.
+            Fresh frames; same schemas and contracts as ``table``, and equal
+            to what ``table(name)`` returns for the same graph state. Sorted
+            by each table's key; no aggregation.
 
         Raises
         ------
         ImportError
             Optional pandas is not installed.
+        ValueError
+            A name is not in ``TABLE_NAMES``; the message lists them.
         TypeError
-            A custom semantic key or value cannot be serialized.
+            A custom semantic key or value cannot be serialized, or ``names``
+            is a single string rather than an iterable of names.
+
+        Examples
+        --------
+        >>> from embed_data_graph import DatasetGraph
+        >>> list(DatasetGraph().tables(["exams", "patients"]))
+        ['exams', 'patients']
         """
 
-        from embed_data_graph.core.tabular import dataframe, project, table_schema
-        return {name: dataframe(rows, table_schema(name)) for name, rows in project(self).items()}
+        from embed_data_graph.core.tabular import TABLE_NAMES, dataframe, project, table_schema
+        if isinstance(names, str):
+            raise TypeError("names must be an iterable of table names, not one string; use table(name)")
+        requested = tuple(dict.fromkeys(TABLE_NAMES if names is None else names))
+        for name in requested:
+            table_schema(name)
+        rows = project(self, requested)
+        return {name: dataframe(rows[name], table_schema(name)) for name in requested}
 
     # -- selection and copies --------------------------------------------------
 

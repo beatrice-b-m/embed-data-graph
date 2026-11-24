@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Dict, Generic, Iterator, List, Tuple, TypeVar
+from typing import TYPE_CHECKING, Dict, Generic, Iterable, Iterator, List, Optional, Tuple, TypeVar
 
 from embed_data_graph.core.tabular import Scalar, TableName, TableSchema
 
@@ -119,17 +119,23 @@ class Selection(Generic[_SelectedT]):
 
         return self._projection().table(name)
 
-    def tables(self) -> Dict[str, DataFrame]:
-        """Return all selection tables with DatasetGraph.tables semantics.
+    def tables(self, names: Optional[Iterable[TableName]] = None) -> Dict[str, DataFrame]:
+        """Return selection tables with DatasetGraph.tables semantics.
+
+        Parameters
+        ----------
+        names : iterable of TableName, optional
+            Tables to build, in order. Default None builds every table.
 
         Returns
         -------
         dict of str to pandas.DataFrame
             One snapshot of selected roots, descendants and ancestor context.
             Optional pandas is required; otherwise ImportError is raised.
+            Unknown names raise ValueError.
         """
 
-        return self._projection().tables()
+        return self._projection().tables(names)
 
     def __iter__(self) -> Iterator[_SelectedT]:
         return iter(self.objects)

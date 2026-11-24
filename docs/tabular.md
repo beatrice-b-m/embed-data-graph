@@ -2,7 +2,8 @@
 
 `graph.records(name)` returns flat scalar dictionaries without pandas.
 `graph.table(name)` returns one pandas DataFrame; `graph.tables()` returns all
-20 tables from one snapshot. Selections expose the same methods. Install pandas
+20 tables from one snapshot, and `graph.tables(names)` only the named ones,
+faster than one `table` call per name. Selections expose the same methods. Install pandas
 separately for DataFrames. `graph.table_schema(name)` returns an immutable
 `TableSchema(name, columns, key)`; schemas do not depend on present data.
 `embed_data_graph.core.tabular.TABLE_NAMES` lists every name in `tables()` order,

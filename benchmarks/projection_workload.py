@@ -85,11 +85,9 @@ def peak_rss_mib() -> Optional[float]:
 
 
 def batch_views(graph):
-    """Test one traversal over exactly the views ELP requests."""
-    from embed_data_graph.core.tabular import dataframe, project, table_schema
+    """Build exactly the views ELP requests in one traversal, through the public API."""
 
-    records = project(graph, VIEWS)
-    return {name: dataframe(records.pop(name), table_schema(name)) for name in VIEWS}
+    return graph.tables(VIEWS)
 
 
 def measure(paths: dict[str, Path], profile_stage: Optional[str], compare_views: bool,
@@ -132,8 +130,8 @@ def measure(paths: dict[str, Path], profile_stage: Optional[str], compare_views:
         pstats.Stats(profile, stream=sys.stderr).strip_dirs().sort_stats("cumulative").print_stats(35)
         pstats.Stats(profile, stream=sys.stderr).strip_dirs().sort_stats("tottime").print_stats(20)
     if compare_views:
-        # Prototype for a public selected-table batch operation. It must return
-        # identical detached snapshots including diagnostic IDs and nullable dtypes.
+        # graph.tables(names) must return snapshots identical to per-table calls,
+        # including diagnostic IDs and nullable dtypes.
         start = perf_counter()
         batched = batch_views(report.graph)
         result["batched_views_s"] = perf_counter() - start
@@ -160,8 +158,8 @@ def main() -> None:
     parser.add_argument("--registry", type=Path, help="optional existing registry input with --magview")
     parser.add_argument("--profile", choices=["graph", "views"], help="print cProfile statistics to stderr")
     projection = parser.add_mutually_exclusive_group()
-    projection.add_argument("--compare-views", action="store_true", help="also time and verify a batched projection")
-    projection.add_argument("--batch-only", action="store_true", help="measure batched views in isolation")
+    projection.add_argument("--compare-views", action="store_true", help="also time graph.tables(VIEWS) and verify it equals the per-table frames")
+    projection.add_argument("--batch-only", action="store_true", help="measure only graph.tables(VIEWS)")
     args = parser.parse_args()
     if args.registry and not args.magview:
         parser.error("--registry requires --magview")
