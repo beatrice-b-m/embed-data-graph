@@ -222,6 +222,13 @@ def load_embed(
     magview : iterable of mappings or DataFrame-like, optional
         Wide rows projected into clinical grains and supplied associations.
         Default None. Wide and narrow projections are reconciled together.
+        A MagView row is read with the narrow tables' column maps: its
+        patient, exam and finding fields with ``columns["patients"]``,
+        ``["exams"]`` and ``["findings"]``, its procedure and pathology fields
+        with ``["procedures"]`` and ``["pathology"]``. ``columns["magview"]``
+        binds only the identity and association columns. So a custom MagView
+        extract with renamed columns is bound by overriding those narrow
+        tables, which then applies to their own inputs in the same call too.
     registry : iterable of mappings or DataFrame-like, optional
         Patient-scoped registry entries keyed by patient and registry ID,
         plus tumor record ID when present. Defaults bind ``empi_anon``,

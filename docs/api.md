@@ -133,6 +133,12 @@ conflicts with another supplied value or with a populated value already in the
 graph becomes unknown with a diagnostic. Wide and narrow projections
 share one grouping stage. Child rows ensure parents without refreshing them.
 
+MagView rows are read with the narrow tables' `columns=` maps (`patients`,
+`exams`, `findings`, `procedures`, `pathology`); `columns["magview"]` binds
+only its identity and association columns. Rename a column in a custom MagView
+extract by overriding the narrow table, which also applies to that table's own
+input in the same call.
+
 `parents="existing"` (default `"create"`) requires `into` and loads a row only
 when every patient and exam it addresses is already in the graph when the call
 starts. A whole table loaded into a partition or popped graph then attaches to
