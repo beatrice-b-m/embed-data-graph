@@ -39,7 +39,9 @@ class MammogramImage(MutableEntity):
         UNKNOWN where coercion is supported. Default: Laterality.UNKNOWN.
     view_position : ViewPosition, optional
         Mammography projection; UNKNOWN when unavailable or unrecognized.
-        Default: ViewPosition.UNKNOWN.
+        Collapses source views it has no member for (such as LMO, FB and
+        SIO) to UNKNOWN, so give orientation tools ``source_view_position``
+        instead. Default: ViewPosition.UNKNOWN.
     source_paths : Optional[Iterable[str]], optional
         Location aliases, copied into a set. No files are opened; ordering is
         not meaningful. Default: None.
@@ -58,11 +60,12 @@ class MammogramImage(MutableEntity):
         Source description of derived image type; None means absent. Default:
         None.
     height : Optional[int], optional
-        Image height in pixels; None means unknown. No pixel buffer is
-        allocated. Default: None.
+        Stored-frame height in pixels, the DICOM ``Rows`` of the file as
+        stored, not of any reoriented or aligned view; None means unknown. No
+        pixel buffer is allocated. Default: None.
     width : Optional[int], optional
-        Image width in pixels; None means unknown. No pixel buffer is allocated.
-        Default: None.
+        Stored-frame width in pixels, the DICOM ``Columns``; same frame as
+        ``height``. None means unknown. Default: None.
     frame_count : Optional[int], optional
         Reported number of frames, normally for DBT; None means unknown.
         Default: None.
@@ -102,7 +105,8 @@ class MammogramImage(MutableEntity):
     source_view_position : Optional[str], optional
         The view-position text as supplied, trimmed and uppercased, before
         coercion to ``view_position``; None when no view tag was supplied.
-        Default: None.
+        It keeps every source view, so it is the value to give orientation
+        tools such as mammo-aligner (DICOM ``ViewPosition``). Default: None.
 
     Notes
     -----
@@ -146,9 +150,9 @@ class MammogramImage(MutableEntity):
     derived_image_type: Optional[str]
     """Source description of derived image type; None means absent. Default: None."""
     height: Optional[int]
-    """Image height in pixels; None means unknown. No pixel buffer is allocated. Default: None."""
+    """Stored-frame height (DICOM ``Rows``), not an aligned shape; None means unknown."""
     width: Optional[int]
-    """Image width in pixels; None means unknown. No pixel buffer is allocated. Default: None."""
+    """Stored-frame width (DICOM ``Columns``), not an aligned shape; None means unknown."""
     frame_count: Optional[int]
     """Reported number of frames, normally for DBT; None means unknown. Default: None."""
     accession_number: Optional[str]
@@ -180,7 +184,8 @@ class MammogramImage(MutableEntity):
     spot_magnification: Optional[bool]
     """Derived spot or magnification flag; None is not a negative determination."""
     source_view_position: Optional[str]
-    """View-position text as supplied, trimmed and uppercased; None when absent."""
+    """View-position text as supplied, trimmed and uppercased; None when absent.
+    Pass this, not ``view_position``, to orientation tools."""
 
     kind = "image"
     __key_fields__ = ("image_id",)

@@ -98,6 +98,12 @@ Without an explicit SOP UID, the adapter takes source identity from the
 series context. Explicit SOP UIDs take precedence over conflicting
 path-derived UIDs. Derivatives have explicit IDs and `derived_from`.
 
+Image metadata describes the stored DICOM frame. The library never reorients or
+aligns images or ROIs: `height`/`width` are the stored `Rows`/`Columns`, ROI
+coordinates are in that frame, and `source_view_position` keeps the supplied
+view text that orientation tools need, which `view_position` may collapse to
+UNKNOWN.
+
 An ROI has an image-local collection key. Source annotation positions are zero-based
 addresses within the loaded collection, not durable lesion identities. Equal boxes
 remain separate annotations. Collection replacement can change what a position denotes.
