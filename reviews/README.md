@@ -1,4 +1,9 @@
-# Library review: synthesis and roadmap (revision 3: goals correction; reviewers have not yet re-checked)
+# Library review: synthesis and decision log
+
+> **The implementation plan is [ROADMAP.md](ROADMAP.md).** It supersedes the
+> phases in §5 and §5b below, and the phase placements in the design
+> documents. This file is kept as the decision log and history of the
+> review.
 
 This reviews `main` at `0b2a84f` (v0.3.1 plus unreleased changes) as of
 2026-11-23. Six parallel read-only reviews fed it:
@@ -870,6 +875,37 @@ The consolidated questions are NQ-1 to NQ-18 under §6.
 ## 6. Open questions for the maintainer
 
 ### Necessity-pass questions (NQ)
+
+**Status, 2026-11-24: all answered.** The answers are recorded in the
+necessity reports and applied in [ROADMAP.md](ROADMAP.md).
+
+- **NQ-1:** cuts accepted.
+- **NQ-2:** single 0.4.0, **no** split.
+- **NQ-3:** the covering function lives here, and the writer stays in
+  curation.
+- **NQ-4:** generalized. A `TableSpec` per table plus a `levels=` override;
+  MagView is not special.
+- **NQ-5:** reduced identity, plus the `phi_anon` bridge workflows. The space
+  set is closed.
+- **NQ-6:** raw values plus `image.alignment`. The library's orientation and
+  FOV types are dropped after curation's cutover.
+- **NQ-7:** replaced by the `image.realigned(pixels)` API.
+- **NQ-8:** keep `coordinate_frame_id`, and never stamp it.
+- **NQ-9:** codes may change; **ELP is updated in lockstep.**
+- **NQ-10:** a public resolver.
+- **NQ-11:** wide `source_columns=` only.
+- **NQ-12:** raise in 0.4.0.
+- **NQ-13:** delete them.
+- **NQ-14:** add `exam_pathology`.
+- **NQ-15:** D1 stands.
+- **NQ-16:** nobody else reads the CHANGELOG, so the 0.4.0 entry is the
+  migration table.
+- **NQ-17:** approved.
+- **NQ-18:** CI on 3.12 + 3.13; one server run; the PACS pickle is v1b and
+  stays in the audit; the V2 MG and MRI columns come from the audit; curation
+  renames `frame_indices` first.
+
+The table below is kept as asked.
 
 | # | Question | Lead's recommendation |
 |---|---|---|
