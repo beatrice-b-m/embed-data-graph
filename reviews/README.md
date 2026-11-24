@@ -796,11 +796,49 @@ column therefore needs code. The redesign has to settle the following.
 | Q-A4 | Explicit `"dicom-pixel"` frame label | Maintainer asked for full context (given in chat); leaning yes |
 | Q-A6 | Scope of `dicom_attributes()` | Maintainer asked for full context (given in chat). The lead now proposes folding it into the core redesign. |
 | Q6-confirm | Relayed statements | Quoted in chat for the maintainer to confirm |
-| Q10 (new) | Python floor: mammo-aligner needs ≥3.10, and AGENTS.md requires 3.9 | Needed before Q-A3 can be implemented (§5b). The core design recommends 3.10 (CORE2-11). Its fallback: mammo-aligner 0.3.0 runs on 3.9.6 from source (probed), so the aligner could declare 3.9. |
+| Q10 | Python floor | **Decided in the core-redesign session: 3.12 for both embed-data-graph and embed-roi-curation.** All environments are `uv`-managed, so server interpreters are not a concern. The floor change lands early in Phase 0 (CORE2-11), paired with the change in curation's branch. AGENTS.md's 3.9 rule is amended with it. |
+| O-11 | Memory budget | **Decided:** about 4 GB per million images is acceptable (lower is better). Measure it in CORE2-1. |
+| O2 | Unrequested PHI columns | **Decided:** leave them out unless requested. |
+| O3/O4 | PHI column names and tables | **Answered:** there is no single answer, so the design needs configurable name pairing with per-instance overrides. Details are under "Identity-space naming" below. |
+| O-9 | `ImageStack` / Series entity | Maintainer leans yes: MR series and DBT need it. Curation never objected; its draft only said it wasn't requesting one. See "O-9 context" below. Waiting for curation's confirmation. |
 | O-1 … O-11 | Core redesign questions ([core-model-redesign.md](core-model-redesign.md) §14). They cover the store name, raw-column naming, conflict severity, release precedence, duplicate orientation types, issue volume, catalog export, pathology specimen, `ImageStack`, Q10 and the memory budget (≈4 GB per million images). | Open |
 | O1 … O7 | Identity-space questions ([identity-spaces.md](identity-spaces.md) §8). They cover: whether the set of spaces is closed; whether unrequested PHI columns are stored; original column names; whether PHI tables carry anonymized dates; the default primary space; `columns=` remaps; issue redaction. | Open |
 | C0 run | CORE2-0 and ID-1 both extend the audit script. The extensions should land **before** the maintainer runs it, so it runs only once. | Waiting for the extensions |
 
+- **Identity-space naming (maintainer, O3/O4).**
+  - **Default pairing rule for ID, date and age columns:** strip `_anon` to
+    get the PHI column. For example `empi_anon`→`empi`,
+    `studydate_anon`→`studydate`, `procdate_anon`→`procdate`,
+    `age_at_study_anon`→`age_at_study`.
+  - **Exceptions are declared,** for example `acc_anon`→`accession`.
+  - **Instance-level overrides must be easy,** for when the current tables
+    name a feature differently.
+  - **Three table versions:**
+    - `phi` holds PHI columns only;
+    - `anon` holds anonymized columns only;
+    - `phi_anon` holds both, so it carries both the PHI and the anonymized
+      dates.
+  - **Image metadata:**
+    - The DICOM files themselves are anonymized: `anon_dicom_path` points to
+      them.
+    - `orig_dicom_path` (in `phi_anon`) points to the original files.
+    - The anonymized accession is `AccessionNumber_anon` in some metadata
+      table versions and `acc_anon` in others.
+    - PHI identifiers generally use DICOM tag names (`PatientID`,
+      `AccessionNumber`), but this varies.
+- **O-9 context (lead).**
+  - **Curation's MR draft (I-4) never objected to a Series entity.** It said
+    "No Series/Volume entity is requested; grouping, volume assembly and
+    translation stay in curation." That kept the upstream request minimal,
+    following the lead's earlier "raw values, no geometry maths" framing.
+  - **Under §0, a stack or series entity is linking, which is in scope:**
+    membership, ordering by `InstanceNumber` or position, frame↔file mapping,
+    and series-level attributes.
+  - **Volume assembly and geometry maths stay in curation,** because they are
+    processing.
+  - **Recommendation:** adopt `ImageStack` in CORE2-13, covering DICOM series
+    (MR) and multi-file DBT (Siemens). Single-file DBT stays a single image
+    with frames.
 - **Q1 (D7 correction): answered: keep.** Rename
   `label_pipeline_loading.py` and its document as `projection_workload`, and
   cut the ELP sections.
