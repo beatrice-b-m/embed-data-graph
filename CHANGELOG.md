@@ -15,6 +15,7 @@ the table is compiled at release.
 - kind: behavior | old: procedure, pathology and registry values were compared as raw cells, so `1` and `"1"` conflicted (pathology became `ambiguous_pathology_identity`, fields became unknown with `conflicting_clinical_values`) | new: compared after normalization (`1`, `1.0`, `"1"`, `"1.0"` are equal); the first supplied value is kept | action: expect previously unresolved pathology and nulled fields to resolve | silent: yes
 - kind: behavior | old: rows with a sentinel accession (`999`) in image, patient, history and body-measurement tables were diverted to `invalid_accession_records` (an image never loaded) | new: they load without an exam link; one INFO `invalid_accession_context` per table counts them; exams, findings, procedures, pathology and MagView still divert | action: expect more images and history rows; filter on `accession_number is None` if needed | silent: yes
 - kind: behavior | old: under `parents="existing"`, each sentinel row outside the subset raised one ERROR `rows_outside_graph` | new: counted in the table's single INFO `rows_outside_graph` | action: none | silent: no
+- kind: behavior | old: `validate(graph)` inspected nothing and returned `valid=True` | new: it inspects every registered entity of every kind, in kind and registration order | action: expect real issues and `valid=False` where entities are invalid | silent: yes
 
 ### Faster graph loading and tabular projection
 

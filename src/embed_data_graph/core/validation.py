@@ -46,8 +46,11 @@ def validate(entity: Any, *, validators: Iterable[Validator] = (),
     Parameters
     ----------
     entity : object
-        Object to inspect. Missing optional facts do not produce issues. Passing
-        a DatasetGraph does not traverse its registries; validate its entities.
+        Object to inspect. Missing optional facts do not produce issues. A
+        DatasetGraph inspects every registered entity of every kind, in kind
+        and registration order, so entities no patient reaches (unowned
+        exams, orphaned findings, registry entries without a patient) are
+        checked too.
     validators : iterable of callable, optional
         Additional callbacks accepting one visited object and returning an
         iterable of Issue values. Default empty; each runs once per object.
@@ -79,7 +82,13 @@ def validate(entity: Any, *, validators: Iterable[Validator] = (),
     """
     custom = tuple(validators)
     issues: list[Issue] = []
-    pending = [entity]
+    from embed_data_graph.core.graph import KINDS, DatasetGraph
+
+    if isinstance(entity, DatasetGraph):
+        # Every registered entity, popped in kind and registration order.
+        pending = [item for kind in KINDS for item in entity._values(kind)][::-1]
+    else:
+        pending = [entity]
     seen = set()
     while pending:
         obj = pending.pop()

@@ -370,8 +370,6 @@ alone are valid. Validation is read-only and never called implicitly by loading.
 
 Inputs are materialized in memory,
 loading is synchronous, and arbitrary multi-field updates are not transactions.
-`validate(graph)` does not traverse graph registries; validate individual roots
-or use `partition_by_validation` at the desired level.
 
 For direct `Pathology` construction, use an explicit hashable `identity` or
 `patient_id` plus `record_id`; anything else raises `TypeError`.
