@@ -27,6 +27,22 @@ patient (`patient_id`), exam (`accession_number`), finding
 pathology (`identity`), registry entry (`(patient_id, registry_id)` or `(patient_id, registry_id, record_id)`), image
 (`image_id`) and ROI (`(image_id, roi_key)`).
 
+Every entity reaches its parents through typed read-only properties, so
+`graph.parents` is needed only for generic code:
+
+| Entity | Upward properties |
+|---|---|
+| Exam | `patient` |
+| Finding | `exam`, `patient` |
+| Procedure | `exams` (attached directly), `findings`, `patient` (named by its identity) |
+| Pathology | `procedures`, `findings`, `exams` (attached directly), `patient` |
+| CancerRegistryEntry | `exams`, `patient` |
+| MammogramImage | `exam`, `patient` |
+| RegionOfInterest | `image`, `exam`, `patient` |
+
+Each returns None or `()` when the entity is not in a graph or the parent is not
+registered. Findings do not link to images or ROIs.
+
 For repeated EMBED numbers with different populated sides, `load_embed` assigns
 opaque distinct `finding_number` values and sets
 `Finding.source_finding_number: Optional[str]` to the original number. The field

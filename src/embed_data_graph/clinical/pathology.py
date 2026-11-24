@@ -13,7 +13,9 @@ from embed_data_graph.core.source import SourceRef, optional_source
 
 if TYPE_CHECKING:
     from embed_data_graph.clinical.exams import Exam
-    from embed_data_graph.clinical.procedures import ProcedureIdentity
+    from embed_data_graph.clinical.findings import Finding
+    from embed_data_graph.clinical.patients import Patient
+    from embed_data_graph.clinical.procedures import Procedure, ProcedureIdentity
 
 
 
@@ -276,6 +278,38 @@ class Pathology(MutableEntity):
                 and isinstance(identity[0], str)):
             return identity[1]
         return None
+
+    @property
+    def procedures(self) -> Tuple["Procedure", ...]:
+        """Registered procedures this bundle is attached to."""
+
+        graph = self.graph
+        return graph.parents(self, "procedure") if graph is not None else ()
+
+    @property
+    def findings(self) -> Tuple["Finding", ...]:
+        """Registered findings this bundle is attached to directly."""
+
+        graph = self.graph
+        return graph.parents(self, "finding") if graph is not None else ()
+
+    @property
+    def exams(self) -> Tuple["Exam", ...]:
+        """Registered exams this bundle is attached to directly.
+
+        Exams reached through a procedure or finding are not included.
+        """
+
+        graph = self.graph
+        return graph.parents(self, "exam") if graph is not None else ()
+
+    @property
+    def patient(self) -> Optional["Patient"]:
+        """The patient ``patient_id`` names if registered, else None."""
+
+        graph = self.graph
+        patient_id = self.patient_id
+        return graph.patient(patient_id) if graph is not None and patient_id else None
 
     def _scope_patient_id(self) -> Optional[str]:
         # Identity is (patient_id, record_id) or ("procedure", ProcedureIdentity).
@@ -555,6 +589,13 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
 
         graph = self.graph
         return graph.parents(self, "exam") if graph is not None else ()
+
+    @property
+    def patient(self) -> Optional["Patient"]:
+        """The patient with this entry's ``patient_id`` if registered, else None."""
+
+        graph = self.graph
+        return graph.patient(self.patient_id) if graph is not None else None
 
     def _scope_patient_id(self) -> Optional[str]:
         return self.patient_id

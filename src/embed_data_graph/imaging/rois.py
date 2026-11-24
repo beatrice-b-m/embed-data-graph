@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Tuple, Type, TypeVar, Union, overload
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Literal, Mapping, Optional, Tuple, Type, TypeVar, Union, overload
 
 from embed_data_graph.core.entity import MutableEntity, Reference
 
 
+
+if TYPE_CHECKING:
+    from embed_data_graph.clinical.exams import Exam
+    from embed_data_graph.clinical.patients import Patient
+    from embed_data_graph.imaging.images import MammogramImage
 
 FrameProvenance = Literal["source_supplied", "source_derived"]
 """Where an ROI's frame indices came from: ``"source_supplied"`` when EMBED
@@ -243,11 +248,25 @@ class RegionOfInterest(MutableEntity):
             yield "roi_source", (path, position), False
 
     @property
-    def image(self) -> Optional[Any]:
+    def image(self) -> Optional["MammogramImage"]:
         """The image with this ``image_id`` if registered, else None."""
 
         graph = self.graph
         return graph.image(self.image_id) if graph is not None else None
+
+    @property
+    def exam(self) -> Optional["Exam"]:
+        """The exam of this ROI's image if both are registered, else None."""
+
+        image = self.image
+        return image.exam if image is not None else None
+
+    @property
+    def patient(self) -> Optional["Patient"]:
+        """The patient owning this ROI's exam if all are registered, else None."""
+
+        exam = self.exam
+        return exam.patient if exam is not None else None
 
     @classmethod
     @overload

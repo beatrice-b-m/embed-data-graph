@@ -12,7 +12,9 @@ from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.source import SourceRef, optional_source
 
 if TYPE_CHECKING:
+    from embed_data_graph.clinical.exams import Exam
     from embed_data_graph.clinical.findings import Finding
+    from embed_data_graph.clinical.patients import Patient
     from embed_data_graph.clinical.pathology import Pathology
 
 
@@ -170,6 +172,24 @@ class Procedure(MutableEntity):
 
         graph = self.graph
         return graph.parents(self, "finding") if graph is not None else ()
+
+    @property
+    def exams(self) -> Tuple["Exam", ...]:
+        """Registered exams this procedure is attached to directly.
+
+        Exams reached only through an attached finding are not included; use
+        ``[f.exam for f in procedure.findings]`` for those.
+        """
+
+        graph = self.graph
+        return graph.parents(self, "exam") if graph is not None else ()
+
+    @property
+    def patient(self) -> Optional["Patient"]:
+        """The patient named by this procedure's identity if registered, else None."""
+
+        graph = self.graph
+        return graph.patient(self.identity.patient_id) if graph is not None else None
 
     def add_source(self, source: SourceRef) -> SourceRef:
         """Record another source row, ignoring duplicates, and return it."""

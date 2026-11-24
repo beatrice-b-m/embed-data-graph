@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Tuple, Union
 
 from embed_data_graph.clinical.interpretations import ImagingInterpretation
 from embed_data_graph.core.anatomy import AnatomicalPosition
@@ -15,6 +15,7 @@ from embed_data_graph.core.source import SourceRef, optional_source
 
 if TYPE_CHECKING:
     from embed_data_graph.clinical.exams import Exam
+    from embed_data_graph.clinical.patients import Patient
     from embed_data_graph.clinical.pathology import Pathology
     from embed_data_graph.clinical.procedures import Procedure
 
@@ -157,7 +158,7 @@ class Finding(MutableEntity):
         Finding number within the accession, stored as text; part of the key.
         Side-split EMBED findings use opaque disambiguated numbers here.
         EMBED uses ``-9`` for a synthetic contralateral negative finding.
-    laterality : Laterality
+    laterality : Laterality or str
         Required, keyword-only: breast side, coerced from ``Laterality`` or its
         text. An attribute, not part of the key. Every parameter after the key
         is keyword-only, so the side and the number cannot be swapped.
@@ -235,7 +236,7 @@ class Finding(MutableEntity):
         accession_number: str,
         finding_number: str,
         *,
-        laterality: Laterality,
+        laterality: Union[Laterality, str],
         finding_type: Optional[str] = None,
         interpretation: Optional[ImagingInterpretation] = None,
         anatomical_position: Optional[AnatomicalPosition] = None,
@@ -254,7 +255,7 @@ class Finding(MutableEntity):
         self.accession_number = accession_number
         self.finding_number = finding_number
         self.source_finding_number = source_finding_number
-        self.laterality = laterality
+        self.laterality = Laterality.coerce(laterality)
         self.finding_type = finding_type
         self.interpretation = interpretation
         self.anatomical_position = anatomical_position
@@ -305,6 +306,13 @@ class Finding(MutableEntity):
 
         graph = self.graph
         return graph.exam(self.accession_number) if graph is not None else None
+
+    @property
+    def patient(self) -> Optional["Patient"]:
+        """The patient owning this finding's exam if both are registered, else None."""
+
+        exam = self.exam
+        return exam.patient if exam is not None else None
 
     @property
     def procedures(self) -> Tuple["Procedure", ...]:

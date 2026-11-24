@@ -108,3 +108,10 @@ assert_type(identity.procedure_type, Code)
 assert_type(identity.laterality, Laterality)
 assert_type(RegionOfInterest((0, 0, 1, 1), "I", "0", frame_provenance="source_supplied").frame_provenance,
             Optional[Literal["source_supplied", "source_derived"]])
+
+image = MammogramImage("I")
+assert_type(image.exam, Optional[Exam])
+assert_type(image.patient, Optional[Patient])
+assert_type(RegionOfInterest((0, 0, 1, 1), "I", "0").image, Optional[MammogramImage])
+assert_type(Pathology(patient_id="P", record_id="r").exams, Tuple[Exam, ...])
+assert_type(Finding("A", "1", laterality="L").patient, Optional[Patient])

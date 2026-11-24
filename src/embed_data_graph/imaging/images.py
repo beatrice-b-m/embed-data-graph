@@ -17,6 +17,8 @@ from embed_data_graph.core.primitives import (
 )
 
 if TYPE_CHECKING:
+    from embed_data_graph.clinical.exams import Exam
+    from embed_data_graph.clinical.patients import Patient
     from embed_data_graph.imaging.rois import RegionOfInterest
 
 
@@ -290,11 +292,18 @@ class MammogramImage(MutableEntity):
         return min(self.source_paths) if self.source_paths else None
 
     @property
-    def exam(self) -> Optional[Any]:
+    def exam(self) -> Optional["Exam"]:
         """The exam with this accession if registered, else None."""
 
         graph = self.graph
         return graph.exam(self.accession_number) if graph is not None and self.accession_number else None
+
+    @property
+    def patient(self) -> Optional["Patient"]:
+        """The patient owning this image's exam if both are registered, else None."""
+
+        exam = self.exam
+        return exam.patient if exam is not None else None
 
     @property
     def rois(self) -> Tuple["RegionOfInterest", ...]:
