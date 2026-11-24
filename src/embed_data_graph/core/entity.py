@@ -145,6 +145,12 @@ class MutableEntity:
         values = tuple(overrides.get(name, getattr(self, name)) for name in self.__key_fields__)
         return values[0] if len(values) == 1 else values
 
+    def __repr__(self) -> str:
+        # Keys only: never field values, source payloads or secondary identifiers.
+        shown = ", ".join(f"{name}={getattr(self, name)!r}" for name in self.__key_fields__
+                          if getattr(self, name) is not None)
+        return f"{type(self).__name__}({shown})"
+
     def update(self: _EntitySelf, *, allow_new: bool = False, **values: Any) -> _EntitySelf:
         """Set fields in place and return this same object.
 

@@ -78,6 +78,9 @@ class Code:
     def __str__(self) -> str:
         return self.meaning if self.meaning is not None else self.code
 
+    def __repr__(self) -> str:
+        return f"Code({self.code!r})" if self.meaning is None else f"Code({self.code!r}, {self.meaning!r})"
+
     def matches(self, *codes: Union[str, "Code"]) -> bool:
         """Return True when this code is any of ``codes``.
 

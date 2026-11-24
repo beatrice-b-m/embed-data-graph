@@ -44,6 +44,8 @@ the table is compiled at release.
 - kind: behavior | old: unknown selection/partition levels, `columns=` tables or semantic names, and `source_keys=` tables named only the bad value | new: the `ValueError` also lists the valid choices | action: none (match on the exception type, not the message) | silent: yes
 - kind: added | old: one `graph.table(name)` call per table, or `graph.tables()` for all 20 | new: `graph.tables(names)` / `selection.tables(names)` builds the named tables from one traversal | action: replace per-table loops | silent: no
 - kind: added | old: pandas installed separately; a bare `ModuleNotFoundError` from `table`/`tables` | new: `embed-data-graph[pandas]` extra (`pandas>=2.0`); the `ImportError` names it and `records` | action: depend on the extra if you use DataFrames | silent: no
+- kind: added | old: no per-table counts on `LoadReport` | new: `LoadReport.counts: Mapping[str, TableCounts]` (`rows`, `outside_graph`) for each table passed; `TableCounts` root-exported | action: optional | silent: no
+- kind: behavior | old: default reprs (`<Exam object at 0x…>`; `LoadReport` printed every issue; `Code` printed all fields) | new: entities print their key fields, `DatasetGraph` per-kind counts, `Selection` level and size, `LoadReport` severity and row counts, `Code('B', 'Biopsy')` | action: none unless code parsed reprs | silent: yes
 
 ### Faster graph loading and tabular projection
 

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import os
+from collections import Counter
 from dataclasses import dataclass, replace
+from dataclasses import field as dataclass_field
+from types import MappingProxyType
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from math import isfinite
@@ -63,6 +66,33 @@ _MISSING = object()
 
 
 @dataclass(frozen=True)
+class TableCounts:
+    """Row counts for one input table of one ``load_embed`` call.
+
+    Attributes
+    ----------
+    rows : int
+        Rows read from the table, including rows later skipped or kept as
+        incomplete or invalid-accession records.
+    outside_graph : int
+        Rows not loaded because ``parents="existing"`` and a patient or exam
+        they address was not in the graph; 0 under ``parents="create"``. The
+        matching ``rows_outside_graph`` issue carries the same number.
+
+    Examples
+    --------
+    >>> from embed_data_graph import load_embed
+    >>> load_embed(exams=[{"acc_anon": "A1"}]).counts["exams"]
+    TableCounts(rows=1, outside_graph=0)
+    """
+
+    rows: int
+    """Rows read from the table."""
+    outside_graph: int = 0
+    """Rows skipped because they address a patient or exam not in the graph."""
+
+
+@dataclass(frozen=True)
 class LoadReport:
     """Result of one synchronous loading invocation.
 
@@ -75,11 +105,17 @@ class LoadReport:
         empty tuple is not a guarantee of clinical completeness or validity.
     source_scope : str
         Effective physical-source label used for this invocation.
+    counts : mapping of str to TableCounts
+        Read-only row counts for each table passed to this invocation, keyed by
+        the ``load_embed`` argument name, in argument order. Tables not passed
+        are absent. Default empty.
 
     Notes
     -----
     The report is frozen; its graph remains mutable. Run validate explicitly
-    for quality checks.
+    for quality checks. ``repr`` summarizes the graph, issue severities and
+    tables without printing issues; use ``collections.Counter(issue.code for
+    issue in report.issues)`` to tally issue codes.
     """
 
     graph: DatasetGraph
@@ -90,6 +126,15 @@ class LoadReport:
     """
     source_scope: str
     """Effective physical-source label used for this invocation."""
+    counts: Mapping[str, TableCounts] = dataclass_field(default_factory=lambda: MappingProxyType({}))
+    """Row counts for each table passed to this invocation."""
+
+    def __repr__(self) -> str:
+        severities = Counter(issue.severity.value for issue in self.issues)
+        issues = ", ".join(f"{name}={severities[name]}" for name in sorted(severities)) or "none"
+        tables = ", ".join(f"{name}={count.rows}" for name, count in self.counts.items()) or "none"
+        return (f"LoadReport(graph={self.graph!r}, issues=({issues}), rows=({tables}), "
+                f"source_scope={self.source_scope!r})")
 
 
 @dataclass(frozen=True)
@@ -243,8 +288,9 @@ def load_embed(
     Returns
     -------
     LoadReport
-        The live graph, invocation-local issues, and effective source scope.
-        Loading does not automatically run quality validation.
+        The live graph, invocation-local issues, effective source scope and
+        per-table row counts. Loading does not automatically run quality
+        validation.
 
     Raises
     ------
@@ -313,11 +359,13 @@ def load_embed(
     ):
         raise ValueError("source_scope must be a non-empty string or None")
 
-    for table, value in (("patients", patients), ("exams", exams), ("findings", findings), ("images", images),
-                         ("rois", rois), ("hormone_history", hormone_history), ("procedure_history", procedure_history),
-                         ("body_measurements", body_measurements), ("cancer_history", cancer_history),
-                         ("procedures", procedures), ("pathology", pathology), ("magview", magview),
-                         ("registry", registry)):
+    inputs = (
+        ("patients", patients), ("exams", exams), ("findings", findings), ("images", images), ("rois", rois),
+        ("hormone_history", hormone_history), ("procedure_history", procedure_history),
+        ("body_measurements", body_measurements), ("cancer_history", cancer_history),
+        ("procedures", procedures), ("pathology", pathology), ("magview", magview), ("registry", registry),
+    )
+    for table, value in inputs:
         _check_table_input(table, value)
     column_maps = resolve_columns(columns)
     selectors = _resolve_source_keys(source_keys)
@@ -326,33 +374,17 @@ def load_embed(
     issues: list[Issue] = []
 
     materialized = {
-        table: _materialize(
-            value,
-            table,
-            selectors[table],
-            resolved_scope,
-            issues,
-        )
-        for table, value in (
-            ("patients", patients),
-            ("exams", exams),
-            ("findings", findings),
-            ("images", images),
-            ("rois", rois),
-            ("hormone_history", hormone_history),
-            ("procedure_history", procedure_history),
-            ("body_measurements", body_measurements),
-            ("cancer_history", cancer_history),
-            ("procedures", procedures),
-            ("pathology", pathology),
-            ("magview", magview),
-            ("registry", registry),
-        )
+        table: _materialize(value, table, selectors[table], resolved_scope, issues)
+        for table, value in inputs
     }
     invalid = {identifier(value) for value in invalid_accessions}
     materialized = _retain_invalid_accessions(materialized, graph, column_maps, invalid, mode, parents, issues)
+    supplied = [table for table, value in inputs if value is not None]
+    read = {table: len(materialized[table]) for table in supplied}
     if parents == "existing":
         materialized = _keep_existing_parents(materialized, graph, column_maps, issues)
+    counts = MappingProxyType({table: TableCounts(read[table], read[table] - len(materialized[table]))
+                               for table in supplied})
 
     magview_rows = materialized["magview"]
     projected = _project_core_rows(magview_rows, column_maps)
@@ -430,7 +462,7 @@ def load_embed(
 
     if issues:
         graph.load_issues = tuple(dict.fromkeys((*graph.load_issues, *issues)))
-    return LoadReport(graph=graph, issues=tuple(issues), source_scope=resolved_scope)
+    return LoadReport(graph=graph, issues=tuple(issues), source_scope=resolved_scope, counts=counts)
 
 
 # Tables whose accession is context rather than part of a row's identity: a

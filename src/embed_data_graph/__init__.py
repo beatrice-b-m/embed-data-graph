@@ -32,7 +32,7 @@ from embed_data_graph.core.graph import DatasetGraph
 from embed_data_graph.core.source import Issue, SourceRef
 from embed_data_graph.imaging.images import MammogramImage
 from embed_data_graph.imaging.rois import Box, RegionOfInterest, embed_box
-from embed_data_graph.sources.embed import LoadReport, load_embed
+from embed_data_graph.sources.embed import LoadReport, TableCounts, load_embed
 
 __all__ = [
     "BreastSide",
@@ -60,6 +60,7 @@ __all__ = [
     "validate",
     "RegionOfInterest",
     "SourceRef",
+    "TableCounts",
     "embed_box",
     "load_embed",
 ]

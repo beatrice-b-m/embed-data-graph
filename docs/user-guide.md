@@ -33,6 +33,7 @@ from embed_data_graph import (
     ProcedureIdentity,
     RegionOfInterest,
     SourceRef,
+    TableCounts,
     ValidationResult,
     ViewPosition,
     load_embed,
@@ -127,8 +128,12 @@ copied instead.
 generators, and DataFrame-like values. It returns a `LoadReport` with:
 
 - `report.graph`, the target `DatasetGraph`;
-- `report.issues`, issues from this invocation; and
-- `report.source_scope`, the source scope used for optional diagnostics.
+- `report.issues`, issues from this invocation;
+- `report.source_scope`, the source scope used for optional diagnostics; and
+- `report.counts`, a `TableCounts(rows, outside_graph)` per table passed.
+
+Printing a report, graph, selection or entity shows keys and counts only.
+Tally issue codes with `collections.Counter(i.code for i in report.issues)`.
 
 This complete synthetic load creates one patient, one exam, and one finding:
 

@@ -102,6 +102,10 @@ class DatasetGraph:
 
     # -- pickling ------------------------------------------------------------
 
+    def __repr__(self) -> str:
+        counts = ", ".join(f"{kind}={len(self._entities[kind])}" for kind in KINDS)
+        return f"DatasetGraph({counts}, source_scope={self.source_scope!r})"
+
     def __getstate__(self) -> Dict[str, Any]:
         # Indexes are keyed by object identity, which does not survive pickling
         # or deepcopy, so only entities and plain state are kept; the indexes

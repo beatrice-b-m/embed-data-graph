@@ -143,5 +143,8 @@ class Selection(Generic[_SelectedT]):
     def __len__(self) -> int:
         return len(self.objects)
 
+    def __repr__(self) -> str:
+        return f"Selection(level={self.level!r}, selected={len(self.objects)})"
+
 
 __all__ = ["Selection"]
