@@ -1176,30 +1176,25 @@ it falls back to a copy of the rule, and the output records which one ran.
   shows whether a crosswalk learned from `phi_anon` covers the `anon`
   tables.
 
-**Status against the script at `d98e3c7`.** Its `identity_pairs` already
-covers the following items:
+**Status: complete as of `589c835`.** `identity_report` in the audit script
+covers items 1–9:
 
-- item 1, as `table_version_guess`, without the declared-version comparison;
-- item 2, though the first present candidate wins, so multiple candidates are
-  never reported as `ambiguous`;
-- item 4, through `ORIGINAL_ID_HINTS`;
-- item 5.
+- the declared version through `--version`, with mismatch reporting;
+- `ambiguous` outcomes;
+- library-binding collisions;
+- unclassified identifier-like and date-like columns;
+- identifier, date and age pair consistency, as counts only;
+- the DICOM tag-name trap;
+- path layout.
 
-These items are still missing:
+It also produces the proposed-exceptions seed and the crosswalk-coverage
+summary, and writes `identity_spaces.json`. Both §4.2 divergences are fixed:
 
-- items 3 and 6–9;
-- the proposed-exceptions seed and the crosswalk-coverage summary.
+- the suffix match is case-insensitive;
+- DICOM tag names never count as original evidence, paired or not.
 
-Two details also differ from §4.2:
-
-- The suffix match is case-sensitive. `DATE_OF_DIAGNOSIS_ANON` is skipped,
-  while §4.2.1 matches case-insensitively.
-- The version guess counts DICOM tag names (`PatientID`, `AccessionNumber`)
-  as original evidence through `ORIGINAL_ID_HINTS`. §4.2.3 excludes them,
-  because they are anonymized in `anon` metadata, so an `anon` metadata
-  table with a `PatientID` column would be guessed `phi_anon`.
-
-Close these gaps before the maintainer runs the script.
+The pairing code is still an audit-local copy, because ID-12 does not exist
+yet. The output records this in `pairing_code`.
 
 ## 8. Open questions for the maintainer
 
