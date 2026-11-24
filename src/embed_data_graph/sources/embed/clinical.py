@@ -680,9 +680,9 @@ def _combine(
                 continue
             seen = grouped[name]
             value = cell(row, column)
-            key = _comparison_key(value)
-            if key is not None and key not in seen:
-                seen[key] = value
+            compared = _comparison_key(value)
+            if compared is not None and compared not in seen:
+                seen[compared] = value
     result: Dict[str, Any] = {}
     conflicts: Set[str] = set()
     for name, seen in grouped.items():
