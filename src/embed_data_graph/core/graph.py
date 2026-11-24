@@ -1337,7 +1337,7 @@ def _aliases(entity: MutableEntity, overrides: Dict[str, Any]) -> Tuple[Tuple[st
     return tuple(aliases(overrides)) if aliases is not None else ()
 
 
-def ensure_graph(entity: MutableEntity) -> DatasetGraph:
+def _ensure_graph(entity: MutableEntity) -> DatasetGraph:
     """Return the entity's graph, first registering it in a new one if needed."""
 
     graph = entity.graph

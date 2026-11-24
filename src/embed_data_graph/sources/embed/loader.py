@@ -53,12 +53,12 @@ from embed_data_graph.sources.embed._values import (
 )
 from embed_data_graph.sources.embed import vocabulary
 from embed_data_graph.sources.embed.columns import resolve_columns
-from embed_data_graph.sources.embed.histories import (
+from embed_data_graph.sources.embed._histories import (
     normalize_cancer_history,
     normalize_medication_history,
     normalize_procedure_history,
 )
-from embed_data_graph.sources.embed.magview import normalize_magview_location
+from embed_data_graph.sources.embed._magview import normalize_magview_location
 
 
 SourceKeySelector = Union[str, Callable[[Mapping[str, Any]], Any]]
@@ -440,10 +440,10 @@ def load_embed(
     )
 
     # Source adapters share the one normalized invocation snapshot.
-    from embed_data_graph.sources.embed.clinical import load_clinical
-    from embed_data_graph.sources.embed.imaging import load_imaging
+    from embed_data_graph.sources.embed.clinical import _load_clinical
+    from embed_data_graph.sources.embed.imaging import _load_imaging
 
-    load_clinical(
+    _load_clinical(
         procedures=[item.mapping for item in materialized["procedures"]],
         pathology=[item.mapping for item in materialized["pathology"]],
         magview=[item.mapping for item in materialized["magview"]],
@@ -454,7 +454,7 @@ def load_embed(
         issues=issues,
         claims=claims,
     )
-    load_imaging(
+    _load_imaging(
         images=[item.mapping for item in materialized["images"]],
         rois=None if rois is None else [item.mapping for item in materialized["rois"]],
         graph=graph,

@@ -6,7 +6,7 @@ import re
 from typing import Any, Dict, Iterable, Mapping, Optional, Set, Tuple, TYPE_CHECKING
 
 from embed_data_graph.core.entity import MutableEntity, Reference
-from embed_data_graph.core.graph import ensure_graph
+from embed_data_graph.core.graph import _ensure_graph
 from embed_data_graph.core.primitives import (
     DbtForm,
     ImageModality,
@@ -326,7 +326,7 @@ class MammogramImage(MutableEntity):
             The ROI names another image, or its key is already taken.
         """
 
-        return ensure_graph(self).attach(self, roi)
+        return _ensure_graph(self).attach(self, roi)
 
     @property
     def image_shape(self) -> Optional[Tuple[int, int]]:

@@ -10,7 +10,7 @@ from embed_data_graph.clinical.incomplete import UnkeyedFinding
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.source import SourceRef, optional_source
 from embed_data_graph.core.entity import MutableEntity, Reference, readonly_mapping
-from embed_data_graph.core.graph import ensure_graph
+from embed_data_graph.core.graph import _ensure_graph
 from embed_data_graph.core.primitives import Laterality
 
 if TYPE_CHECKING:
@@ -408,7 +408,7 @@ class Exam(MutableEntity):
             The finding has another accession, or its key is already taken.
         """
 
-        return ensure_graph(self).attach(self, finding)
+        return _ensure_graph(self).attach(self, finding)
 
     def add_image(self, image: "MammogramImage") -> "MammogramImage":
         """Attach an image to this exam and return it.
@@ -419,22 +419,22 @@ class Exam(MutableEntity):
             The image has another accession, or its key or SOP UID is taken.
         """
 
-        return ensure_graph(self).attach(self, image)
+        return _ensure_graph(self).attach(self, image)
 
     def add_procedure(self, procedure: "Procedure") -> "Procedure":
         """Attach a procedure directly to this exam and return it."""
 
-        return ensure_graph(self).attach(self, procedure)
+        return _ensure_graph(self).attach(self, procedure)
 
     def add_pathology(self, pathology: "Pathology") -> "Pathology":
         """Attach a pathology bundle directly to this exam and return it."""
 
-        return ensure_graph(self).attach(self, pathology)
+        return _ensure_graph(self).attach(self, pathology)
 
     def add_registry_entry(self, entry: "CancerRegistryEntry") -> "CancerRegistryEntry":
         """Assign a cancer-registry entry to this exam and return it."""
 
-        return ensure_graph(self).attach(self, entry)
+        return _ensure_graph(self).attach(self, entry)
 
     def _to_dict_data(self) -> Dict[str, Any]:
         return {

@@ -28,7 +28,7 @@ from embed_data_graph.core.graph import DatasetGraph, Level
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.source import Issue, IssueSeverity
 from embed_data_graph.sources.embed._values import Claims, cell, code, identifier, reconcile_merge, record_claims, text
-from embed_data_graph.sources.embed.procedures_pathology import (
+from embed_data_graph.sources.embed._procedures_pathology import (
     canonical_procedure_date,
     normalize_pathology,
     normalize_procedure,
@@ -114,7 +114,7 @@ class _PathologyRow:
     explicit: bool
 
 
-def load_clinical(
+def _load_clinical(
     *,
     procedures: List[Mapping[str, Any]],
     pathology: List[Mapping[str, Any]],

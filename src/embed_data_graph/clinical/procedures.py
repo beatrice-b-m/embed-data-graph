@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, 
 
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.entity import MutableEntity, Reference
-from embed_data_graph.core.graph import ensure_graph
+from embed_data_graph.core.graph import _ensure_graph
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.source import SourceRef, optional_source
 
@@ -200,7 +200,7 @@ class Procedure(MutableEntity):
     def add_pathology(self, pathology: "Pathology") -> "Pathology":
         """Attach a pathology bundle to this procedure and return it."""
 
-        return ensure_graph(self).attach(self, pathology)
+        return _ensure_graph(self).attach(self, pathology)
 
     def _scope_patient_id(self) -> Optional[str]:
         return self.identity.patient_id

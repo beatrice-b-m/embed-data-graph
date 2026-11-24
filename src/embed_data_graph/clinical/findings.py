@@ -10,7 +10,7 @@ from embed_data_graph.clinical.interpretations import ImagingInterpretation
 from embed_data_graph.core.anatomy import AnatomicalPosition
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.entity import MutableEntity, Reference, plain_value
-from embed_data_graph.core.graph import ensure_graph
+from embed_data_graph.core.graph import _ensure_graph
 from embed_data_graph.core.source import SourceRef, optional_source
 
 if TYPE_CHECKING:
@@ -333,12 +333,12 @@ class Finding(MutableEntity):
     def add_procedure(self, procedure: "Procedure") -> "Procedure":
         """Attach a procedure to this finding and return it."""
 
-        return ensure_graph(self).attach(self, procedure)
+        return _ensure_graph(self).attach(self, procedure)
 
     def add_pathology(self, pathology: "Pathology") -> "Pathology":
         """Attach a pathology bundle directly to this finding and return it."""
 
-        return ensure_graph(self).attach(self, pathology)
+        return _ensure_graph(self).attach(self, pathology)
 
     def _to_dict_data(self) -> Dict[str, Any]:
         return {

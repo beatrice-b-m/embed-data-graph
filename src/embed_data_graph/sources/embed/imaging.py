@@ -17,7 +17,7 @@ from embed_data_graph.sources.embed._values import (
     Claims, cell, identifier, is_missing, outside_graph_issue, reconcile_merge, record_claims, text, whole_number)
 
 
-def load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mapping[str, Any]]],
+def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mapping[str, Any]]],
                  graph: Any, columns: Mapping[str, Mapping[str, Optional[str]]],
                  mode: str, issues: list[Issue], claims: Claims,
                  create_images: bool = True) -> None:

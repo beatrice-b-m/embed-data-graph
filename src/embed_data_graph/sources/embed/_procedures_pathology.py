@@ -204,4 +204,4 @@ def canonical_procedure_date(value: Any) -> tuple[Optional[str], bool]:
     return raw, raw is not None
 
 
-__all__ = ["canonical_procedure_date", "normalize_pathology", "normalize_procedure"]
+__all__ = ["canonical_procedure_date", "normalize_pathology", "normalize_procedure", "physical_columns"]

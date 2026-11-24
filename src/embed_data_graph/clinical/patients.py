@@ -16,7 +16,7 @@ from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, Unkeyed
 from embed_data_graph.core.dates import parse_clinical_day
 from embed_data_graph.core.source import SourceRef, optional_source
 from embed_data_graph.core.entity import MutableEntity
-from embed_data_graph.core.graph import ensure_graph
+from embed_data_graph.core.graph import _ensure_graph
 
 if TYPE_CHECKING:
     from embed_data_graph.clinical.exams import Exam
@@ -301,7 +301,7 @@ class Patient(MutableEntity):
             The exam already belongs to another patient, or its key is taken.
         """
 
-        return ensure_graph(self).attach(self, exam)
+        return _ensure_graph(self).attach(self, exam)
 
     # -- attributes over time ------------------------------------------------
 
