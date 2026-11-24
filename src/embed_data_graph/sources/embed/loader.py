@@ -584,8 +584,10 @@ def _retain_unkeyed_findings(
             ),
         )
         snapshots[(accession, row.table)].append(record)
-        issues.append(Issue("missing_finding_identity", "Assessment retained on exam without finding number or side",
-                            source=row.source, context={"accession_number": accession}))
+        issues.append(Issue("missing_finding_identity",
+                            f"Assessment retained on exam without finding number ({columns.get('finding_number') or 'unbound'})",
+                            source=row.source, context={"accession_number": accession, "missing_fields": ("finding_number",),
+                                                        "columns": {"finding_number": columns.get("finding_number")}}))
     for (accession, table), records in snapshots.items():
         exam = _ensure_exam(graph, accession)
         if mode == "merge":
@@ -1451,14 +1453,17 @@ def _group_rows(
     for row in rows:
         key = _semantic_key(row.mapping, columns, identity)
         if key is None:
-            fields = ", ".join(identity)
+            missing = tuple(name for name in identity if _id_at(row.mapping, columns.get(name)) is None)
+            bound = {name: columns.get(name) for name in missing}
+            named = ", ".join(f"{name} ({column or 'unbound'})" for name, column in bound.items())
             issues.append(
                 Issue(
                     code=f"missing_{grain}_identity",
-                    message=f"{grain} row has no usable semantic identity ({fields})",
+                    message=f"{grain} row has no usable semantic identity; missing {named}",
                     severity=IssueSeverity.ERROR,
                     source=row.source,
-                    context={"table": row.table, "ordinal": row.ordinal},
+                    context={"table": row.table, "ordinal": row.ordinal, "missing_fields": missing,
+                             "columns": bound},
                 )
             )
             continue

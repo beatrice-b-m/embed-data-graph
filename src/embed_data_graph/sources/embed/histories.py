@@ -74,8 +74,12 @@ def normalize_medication_history(
         return None, (
             Issue(
                 code="incomplete_medication_history_identity",
-                message="medication history requires category and medication code",
+                message=f"medication history requires category ({columns['category']}) and medication code "
+                        f"({columns['medication']})",
                 source=source,
+                context={"missing_fields": tuple(name for name, value in (("category", raw_category),
+                                                                          ("medication", raw_code)) if not value),
+                         "columns": {"category": columns["category"], "medication": columns["medication"]}},
             ),
         )
     category, medication = _decode_pair(
@@ -150,8 +154,12 @@ def normalize_procedure_history(
         return None, (
             Issue(
                 code="incomplete_procedure_history_identity",
-                message="procedure history requires category and procedure code",
+                message=f"procedure history requires category ({columns['category']}) and procedure code "
+                        f"({columns['procedure']})",
                 source=source,
+                context={"missing_fields": tuple(name for name, value in (("category", raw_category),
+                                                                          ("procedure", raw_code)) if not value),
+                         "columns": {"category": columns["category"], "procedure": columns["procedure"]}},
             ),
         )
     category, procedure = _decode_pair(

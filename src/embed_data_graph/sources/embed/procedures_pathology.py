@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional
+from typing import Any, Iterable, Mapping, Optional
 
 from embed_data_graph.clinical.pathology import (
     PathologyObservation,
@@ -14,6 +14,24 @@ from embed_data_graph.core.dates import parse_clinical_day
 from embed_data_graph.core.source import Issue, IssueSeverity, SourceRef
 from embed_data_graph.sources.embed._values import cell, code, identifier, text
 from embed_data_graph.sources.embed.vocabulary import PATHOLOGY_DESCRIPTOR, PROCEDURE_TYPE
+
+
+def physical_columns(columns: Mapping[str, Optional[str]], fields: Iterable[str]) -> dict[str, Optional[str]]:
+    """Map semantic identity fields to the physical columns bound to them.
+
+    ``performed_date`` falls back to the ``procedure_date`` binding, as
+    ``normalize_procedure`` reads it. An unbound field maps to None. Missing-
+    identity issues carry this as ``context["columns"]`` so a researcher can
+    tell a mapping error from blank source values.
+    """
+
+    result: dict[str, Optional[str]] = {}
+    for name in fields:
+        physical = columns.get(name)
+        if physical is None and name == "performed_date":
+            physical = columns.get("procedure_date")
+        result[name] = physical
+    return result
 
 
 def normalize_procedure(
@@ -68,7 +86,7 @@ def normalize_procedure(
                 code="incomplete_procedure_identity",
                 message="procedure evidence cannot establish its governed identity",
                 source=source,
-                context={"missing_fields": missing},
+                context={"missing_fields": missing, "columns": physical_columns(columns, missing)},
             ),
         )
     assert patient_id is not None

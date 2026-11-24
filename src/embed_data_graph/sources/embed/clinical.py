@@ -32,6 +32,7 @@ from embed_data_graph.sources.embed.procedures_pathology import (
     canonical_procedure_date,
     normalize_pathology,
     normalize_procedure,
+    physical_columns,
 )
 from embed_data_graph.sources.embed.vocabulary import PROCEDURE_TYPE
 
@@ -60,7 +61,8 @@ class _Snapshot:
     unresolved: Dict[Any, List[Dict[str, Any]]] = field(default_factory=lambda: defaultdict(list))
 
     def keep_unresolved(
-        self, kind: str, attachment: Attachment, row: Mapping[str, Any], reason: str, columns: ColumnMap
+        self, kind: str, attachment: Attachment, row: Mapping[str, Any], reason: str, columns: ColumnMap,
+        missing: Tuple[str, ...] = (),
     ) -> None:
         original_attachment = attachment
         candidates = self.split_findings.get(attachment[1], []) if attachment and attachment[0] == "finding" else []
@@ -83,11 +85,14 @@ class _Snapshot:
                          "unresolved_record": record.to_dict(), "finding_key": original_attachment[1],
                          "candidates": candidates},
             ))
+        bound = physical_columns(columns, missing)
+        named = ", ".join(f"{name} ({column or 'unbound'})" for name, column in bound.items())
         self.issues.append(
             Issue(
                 reason,
-                "Clinical record needs explicit identity",
-                context={"attachment": attachment, "patient_id": record.patient_id},
+                "Clinical record needs explicit identity" + (f"; missing {named}" if named else ""),
+                context={"attachment": attachment, "patient_id": record.patient_id,
+                         "missing_fields": missing, "columns": bound},
             )
         )
 
@@ -172,10 +177,20 @@ def _collect_procedure(
     procedure, found = normalize_procedure(row, columns)
     _report_parse_issues(state, found)
     if procedure is None:
-        state.keep_unresolved("procedure", record_attachment, row, "incomplete_procedure_identity", columns)
+        state.keep_unresolved("procedure", record_attachment, row, "incomplete_procedure_identity", columns,
+                              _missing_fields(found))
         return
     payload = {name: column for name, column in columns.items() if name not in _PROCEDURE_IDENTITY_FIELDS}
     grouped[procedure.identity].append(_ProcedureRow(procedure, attachment, row, payload))
+
+
+def _missing_fields(found: Iterable[Issue]) -> Tuple[str, ...]:
+    """Semantic procedure-identity fields that normalize_procedure reported missing."""
+
+    for issue in found:
+        if issue.code == "incomplete_procedure_identity":
+            return tuple(issue.context.get("missing_fields", ()))
+    return ()
 
 
 def _report_parse_issues(state: _Snapshot, found: Iterable[Issue]) -> None:
@@ -219,7 +234,10 @@ def _collect_pathology(
         # date is an attribute, never part of the key.
         key = ("procedure", procedure.identity)
     else:
-        state.keep_unresolved("pathology", record_attachment, row, "incomplete_pathology_identity", columns)
+        # Neither a (patient_id, record_id) key nor a complete procedure.
+        missing = (*(("record_id",) if record_id is None else ("patient_id",)), *_missing_fields(found))
+        state.keep_unresolved("pathology", record_attachment, row, "incomplete_pathology_identity", columns,
+                              tuple(dict.fromkeys(missing)))
         return
     grouped[key].append(_PathologyRow(descriptors, attachment, row, columns, record_id is not None))
 
@@ -389,8 +407,11 @@ def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns
     for row in rows:
         patient_id = _id_at(row, columns.get("patient_id"))
         if patient_id is None:
+            column = columns.get("patient_id")
             state.issues.append(
-                Issue("incomplete_registry_identity", "Registry needs a patient ID", context={"payload": dict(row)})
+                Issue("incomplete_registry_identity", f"Registry needs a patient ID ({column or 'unbound'})",
+                      context={"payload": dict(row), "missing_fields": ("patient_id",),
+                               "columns": {"patient_id": column}})
             )
             continue
         registry_id = _id_at(row, columns.get("registry_id"))

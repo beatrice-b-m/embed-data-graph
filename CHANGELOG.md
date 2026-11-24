@@ -46,6 +46,7 @@ the table is compiled at release.
 - kind: added | old: pandas installed separately; a bare `ModuleNotFoundError` from `table`/`tables` | new: `embed-data-graph[pandas]` extra (`pandas>=2.0`); the `ImportError` names it and `records` | action: depend on the extra if you use DataFrames | silent: no
 - kind: added | old: no per-table counts on `LoadReport` | new: `LoadReport.counts: Mapping[str, TableCounts]` (`rows`, `outside_graph`) for each table passed; `TableCounts` root-exported | action: optional | silent: no
 - kind: behavior | old: default reprs (`<Exam object at 0x…>`; `LoadReport` printed every issue; `Code` printed all fields) | new: entities print their key fields, `DatasetGraph` per-kind counts, `Selection` level and size, `LoadReport` severity and row counts, `Code('B', 'Biopsy')` | action: none unless code parsed reprs | silent: yes
+- kind: behavior | old: missing/incomplete identity issues (`missing_<grain>_identity`, `missing_finding_identity`, `incomplete_{procedure,pathology,registry,medication_history,procedure_history}_identity`) named no columns | new: `context["missing_fields"]` (semantic) and `context["columns"]` (bound physical column, None when unbound), also in the message; issue keys change accordingly | action: none unless issue keys or messages were stored | silent: yes
 
 ### Faster graph loading and tabular projection
 
