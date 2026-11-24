@@ -1,7 +1,7 @@
 """Loading in patient batches builds the same graph as one full load."""
 import pytest
 
-from benchmarks.graph_loading import assert_cardinality, fixture
+from support.scale import assert_cardinality, fixture
 from embed_data_graph import load_embed
 
 
