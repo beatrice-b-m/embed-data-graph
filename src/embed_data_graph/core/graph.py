@@ -18,6 +18,7 @@ from typing import (
     Tuple,
     TypeVar,
     Union,
+    cast,
     overload,
 )
 
@@ -653,6 +654,13 @@ class DatasetGraph:
                 raise ValueError(f"{holder.kind} {ref.field} must match {parent.kind if holder is child else child.kind}")
         self.register(parent)
         self.register(child)
+        if parent.kind == "patient" and child.kind == "exam":
+            # A patient contains an exam through a source claim (D1): add the
+            # claim and reconcile, so a contested exam stays unowned rather than
+            # being silently taken over. assign_patient chooses explicitly.
+            exam = cast("Exam", child)
+            self.set_patient_claims(exam, {*exam.asserted_patient_ids, cast(str, parent.key)})
+            return child
         if ref.many:
             self.update(holder, **{ref.field: {*getattr(holder, ref.field), target}})
         elif getattr(holder, ref.field) is None:
@@ -682,6 +690,18 @@ class DatasetGraph:
         self._require_member(child)
         holder, ref = self._link(parent, child)
         target = child.key if holder is parent else parent.key
+        if parent.kind == "patient" and child.kind == "exam":
+            exam = cast("Exam", child)
+            patient_id = cast(str, parent.key)
+            if patient_id not in exam.asserted_patient_ids and exam.patient_id != patient_id:
+                raise ValueError("exam does not belong to this patient")
+            claims = set(exam.asserted_patient_ids) - {patient_id}
+            owner = next(iter(claims)) if len(claims) == 1 else None
+            if exam.owner_explicit and exam.patient_id not in (None, patient_id):
+                owner = exam.patient_id
+            explicit = exam.owner_explicit and owner is not None
+            self.update(exam, asserted_patient_ids=claims, patient_id=owner, _owner_explicit=explicit)
+            return child
         if ref.many:
             targets = set(getattr(holder, ref.field))
             if ref.kind == "registry" and isinstance(target, tuple) and target[:2] in targets:
@@ -817,7 +837,12 @@ class DatasetGraph:
                 object.__setattr__(entity, name, value)
             return entity
         plan = self._plan(entity, prepared)
-        self._check_available(plan)
+        try:
+            self._check_available(plan)
+        except ValueError as exc:
+            # The collision may be in a cascaded child; name what the caller changed.
+            raise ValueError(f"Changing {entity.kind} {entity.key!r} ({', '.join(sorted(prepared))}) "
+                             f"would collide: {exc}") from exc
         for member, _ in plan.values():
             self._unindex(member)
         for member, changes in plan.values():

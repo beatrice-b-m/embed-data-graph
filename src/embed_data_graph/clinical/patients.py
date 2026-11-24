@@ -284,25 +284,20 @@ class Patient(MutableEntity):
         return tuple(replacement)
 
     def add_exam(self, exam: "Exam") -> "Exam":
-        """Make this patient the exam's owner and source claim; return the exam.
+        """Add this patient's source claim to the exam and return the exam.
+
+        Same as ``graph.attach(patient, exam)``: the claim is added and the
+        owner reconciled, so a single claim makes this patient the owner and
+        competing claims leave the exam unowned (contested). Use
+        ``graph.assign_patient`` to choose an owner explicitly.
 
         Raises
         ------
         ValueError
-            The exam already names another owner, or its key is taken.
+            The exam already belongs to another patient, or its key is taken.
         """
 
-        if exam.patient_id is not None and exam.patient_id != self.patient_id:
-            raise ValueError("Exam patient_id must match Patient patient_id")
-        graph = ensure_graph(self)
-        graph.register(exam)
-        graph.update(
-            exam,
-            patient_id=self.patient_id,
-            asserted_patient_ids={*exam.asserted_patient_ids, self.patient_id},
-            _owner_explicit=exam.owner_explicit,
-        )
-        return exam
+        return ensure_graph(self).attach(self, exam)
 
     # -- attributes over time ------------------------------------------------
 

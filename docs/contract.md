@@ -43,7 +43,10 @@ with `graph.assign_patient`. Explicit ownership persists across reloads. Claims
 are kept per source table: refresh replaces the claims a table supplied before
 with the claims it supplies now, so reloading a corrected table corrects its
 claim, while claims from other tables and claims added outside the loader
-remain. Merge adds claims. The claims an exam asserts therefore do not depend
+remain. Merge adds claims. `graph.attach(patient, exam)` and `patient.add_exam(exam)`
+add that patient's claim the same way and reconcile, so they never take over a
+contested exam; `graph.detach(patient, exam)` removes the claim and reconciles.
+The claims an exam asserts therefore do not depend
 on the order in which tables are loaded. An image row whose patient column
 disagrees with its EMBED path claims the column's patient and is reported.
 
