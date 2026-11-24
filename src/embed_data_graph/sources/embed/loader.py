@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from math import isfinite
@@ -227,9 +227,13 @@ def load_embed(
 
     invalid_accessions : iterable of scalar identifiers, optional
         Values excluded from exam identity; default ("999",), the internal V2
-        sentinel. Pass () to disable. Matching rows remain patient-scoped in
-        ``invalid_accession_records`` and graph unresolved records with an
-        issue. Reported procedure/pathology facts also become typed patient-scoped
+        sentinel. Pass () to disable. In tables whose accession is part of a
+        row's identity (exams, findings, procedures, pathology, magview),
+        matching rows remain patient-scoped in ``invalid_accession_records``
+        and graph unresolved records with an issue. In tables where the
+        accession is only context (patients, images, histories, body
+        measurements), the row loads with no exam link and one INFO
+        ``invalid_accession_context`` issue per table counts them. Reported procedure/pathology facts also become typed patient-scoped
         unresolved clinical records; they never create exams or clinical entities.
         Refresh replaces addressed patient/table snapshots; merge
         appends incoming unkeyed rows and reports that no identity can deduplicate
@@ -422,6 +426,13 @@ def load_embed(
     return LoadReport(graph=graph, issues=tuple(issues), source_scope=resolved_scope)
 
 
+# Tables whose accession is context rather than part of a row's identity: a
+# sentinel accession there drops only the exam link, never the row (D5).
+_ACCESSION_CONTEXT_TABLES = frozenset({
+    "patients", "images", "hormone_history", "procedure_history", "cancer_history", "body_measurements",
+})
+
+
 def _retain_invalid_accessions(
     tables: Mapping[str, list[_InputRow]], graph: DatasetGraph,
     columns: Mapping[str, Mapping[str, Optional[str]]], invalid: set[Optional[str]],
@@ -434,6 +445,7 @@ def _retain_invalid_accessions(
         result[table] = []
         snapshots: dict[Optional[str], list[InvalidAccessionRecord]] = {}
         clinical_snapshots: dict[Optional[str], list[UnresolvedClinicalRecord]] = {}
+        context_rows = 0
         for row in rows:
             cmap = columns[table]
             accession = _id_at(row.mapping, cmap.get("accession"))
@@ -443,9 +455,17 @@ def _retain_invalid_accessions(
                 if patient_id is not None:
                     snapshots.setdefault(patient_id, [])
                 continue
+            if table in _ACCESSION_CONTEXT_TABLES:
+                # The accession is only context here, so the row still loads,
+                # with the sentinel treated as a missing accession (D5).
+                physical = cmap["accession"]
+                assert physical is not None
+                result[table].append(replace(row, mapping={**row.mapping, physical: None}))
+                context_rows += 1
+                continue
             if parents == "existing" and (patient_id is None or graph.patient(patient_id) is None):
-                issues.append(Issue("rows_outside_graph", "Invalid-accession row is outside the patient subset",
-                                    context={"table": table, "rows": 1}))
+                # Left for the parents filter, which counts it once per table.
+                result[table].append(row)
                 continue
             grains = ("patients", "exams", "findings", "procedures", "pathology", "magview") if table == "magview" else (table,)
             values = {f"{grain}.{name}": scalar(row.mapping[physical])
@@ -458,6 +478,10 @@ def _retain_invalid_accessions(
             )
             issues.append(Issue("invalid_accession", "Invalid accession retained without an exam identity",
                                 source=row.source, context={"patient_id": patient_id, "accession_number": accession, "table": table}))
+        if context_rows:
+            issues.append(Issue("invalid_accession_context",
+                                "Rows with an invalid accession loaded without an exam link",
+                                IssueSeverity.INFO, context={"table": table, "rows": context_rows}))
         for patient_id, records in snapshots.items():
             patient = (graph.patient(patient_id) or (_ensure_patient(graph, patient_id) if records else None)) if patient_id is not None else None
             address = ("invalid_accession", table, ("patient", patient_id))

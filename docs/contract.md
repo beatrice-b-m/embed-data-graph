@@ -201,9 +201,14 @@ exam/input-table snapshot; merge appends incoming rows and reports that identity
 is required to deduplicate them. Repeated merge loads retain repeated rows.
 
 `load_embed(invalid_accessions=("999",))` excludes the internal V2 sentinel from
-exam identity by default; pass `()` to disable or supply other values. Such rows
-are retained in `Patient.invalid_accession_records` and `graph.unresolved_records`
-with an `invalid_accession` issue. Missing patient IDs leave them graph-scoped.
+exam identity by default; pass `()` to disable or supply other values. In tables
+whose accession is part of row identity (exams, findings, procedures, pathology,
+MagView) such rows are retained in `Patient.invalid_accession_records` and
+`graph.unresolved_records` with an `invalid_accession` issue. In tables where the
+accession is only context (patients, images, histories, body measurements) the
+row loads without an exam link, and one INFO `invalid_accession_context` issue per
+table counts those rows. Under `parents="existing"`, sentinel rows outside the
+subset are counted in that table's INFO `rows_outside_graph` issue. Missing patient IDs leave them graph-scoped.
 Refresh replaces each addressed patient/input-table snapshot; merge appends all
 incoming rows with a diagnostic because no identity can deduplicate them. Invalid rows never become exams or clinical children.
 Mapped values remain available by semantic `grain.field` names. The supported
