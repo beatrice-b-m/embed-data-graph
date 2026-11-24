@@ -596,7 +596,8 @@ def identity_report(df: pd.DataFrame, declared_pairs: Dict[str, str], declared_v
 
     paired = {p["original"] for p in pairs.values() if "original" in p}
     anon_columns = [c for c in columns if is_anon_column(c)]
-    original_evidence = sorted(paired | {c for c in columns if ORIGINAL_EVIDENCE.search(c)})
+    # DICOM tag names never count as original evidence, paired or not (identity-spaces §4.2.3).
+    original_evidence = sorted((paired - set(DICOM_TAG_IDENTIFIERS)) | {c for c in columns if ORIGINAL_EVIDENCE.search(c)})
     if anon_columns and original_evidence:
         guess = "phi_anon"
     elif anon_columns:
