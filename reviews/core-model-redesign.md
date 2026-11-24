@@ -82,9 +82,10 @@ a converter, a `to_dict` entry and a projection column.
    `SourceTable` input carries a table name, a release and an optional
    column map. MR, ultrasound and other manufacturers' columns land in the
    store with no new code, and parsers are added only where a cleaner type
-   helps. Siemens one-file-per-frame DBT and MR volumes need one new grouping
-   entity, `ImageStack`. That is an open question, because curation asked for
-   no Series entity (§10, O-9).
+   helps. Series-based MR and Siemens one-file-per-frame DBT get one new
+   entity, `ImageStack`: an ordered membership in source order, never a
+   spatial volume. One frame-resolution API covers stacks and single-file
+   multi-frame objects alike (§10, O-9 decided).
 
 **What it replaces.** LOAD-4, LOAD-9, MODEL-5, TAB-5, C1, C2, C-MOD and the
 interop report's "no dependency" contract are re-planned as CORE2 items.
@@ -204,7 +205,8 @@ features (§0). No change to identity keys beyond LOAD-1.
 Option (c) keeps G5: it uses less memory than the row dicts a caller already
 holds. Interning is per load call (a dict of seen strings), and identical
 layouts are interned per graph. A full V1c load of N million images × 170
-columns costs about 4 GB per million images at 23 B/value. The S1 mix is
+columns costs about 4 GB per million images at 23 B/value, which the
+maintainer accepted (O-11). The S1 mix is
 pessimistic for EMBED, whose float columns are mostly low-cardinality, but the
 real figure needs a server measurement (CORE2-1).
 
@@ -222,7 +224,7 @@ class Provenance:
     Attributes
     ----------
     table : str
-        load_embed table name (``"images"``) or a SourceTable name (§10.3).
+        load_embed table name (``"images"``) or a SourceTable name (§10.5).
     release : str or None
         Caller-declared release label (``"v1c"``, ``"v2"``); None when not declared.
     source_scope : str
@@ -396,15 +398,17 @@ today's "a refresh replaces supplied fields" rule.
 | `pathology` | `Pathology` | procedure identity or `(patient, record)` |
 | `registry` | `CancerRegistryEntry` | patient, registry ID, record |
 | `image` | `MammogramImage` | SOP UID or path |
+| `stack` | `ImageStack` (§10.3), only for tables that declare stacks | primary-space series UID (+ declared split) |
 | `roi` | `RegionOfInterest` | image, collection position |
 | `history` | the history observation records | per row (no durable key; catalog) |
 | `measurement` | body-measurement observations | patient, date |
 | `row` | not stored on an entity. Kept in the unresolved or invalid-accession record payload, as today (P7). | — |
 
-`series` is **not** a level. The audit reports series constancy, but there is
-no Series entity, and curation asked for none (I-4). Series-constant columns
-are stored at `image`, with the evidence recorded (§5.3). `ImageStack` (§10)
-would change that for multi-file objects only.
+`series` is a level only where stacks exist. For a table whose rows form
+declared stacks (§10.3), series-level columns are stored on the `ImageStack`
+(level `stack`). Everywhere else, such as V1c mammography by default,
+series-constant columns are stored at `image` with the evidence recorded
+(§5.3).
 
 ### 5.2 The declarative column map
 
@@ -416,7 +420,7 @@ table for typed views, so `columns=` overrides keep their meaning (§11).
 
 ```python
 Level = Literal["patient", "patient@exam", "exam", "finding", "procedure", "pathology",
-                "registry", "image", "roi", "history", "measurement", "row"]
+                "registry", "stack", "image", "roi", "history", "measurement", "row"]
 
 
 @dataclass(frozen=True)
@@ -859,9 +863,14 @@ six hold, and I found no conflict that needed escalation through the lead.
 | 3. Typed views are parsed views; dates parsed by D2 per space; typed dates read the primary space | Yes: `View.space="primary"` for typed dates. `SpaceIds` is a view with `space="each"`. |
 | 4. Raw-column projection honors `spaces=` | Yes. `source_values` and `source_columns=` filter by slot space (§7.1). |
 | 5. Reconcile per `(column, space)` | Yes. A slot is `(column, space)`, so the same column name in two spaces is two slots. |
-| 6. `header_space=` is a per-table load option like `release` | Yes: both are `SourceTable` fields (§10.3), and `load_embed` keeps `header_space=` as a mapping. |
+| 6. `header_space=` is a per-table load option like `release` | Yes: both are `SourceTable` fields (§10.5), and `load_embed` keeps `header_space=` as a mapping. |
 | Point (ii), O2: unrequested PHI columns are not stored | **Agreed.** This is the one exception to G1. It is recorded as INFO `phi_columns_not_loaded` with names only, and `spaces=` restores full storage. |
 | Point (iii): alignment is space-free | Yes (§8.1) |
+
+**Pending revision.** The identity-spaces design is being revised for the
+maintainer's naming rules. Re-check this section when that revision lands.
+Space names and member names may change; the structural fit (space per
+column slot, one column map, identity resolution before routing) should not.
 
 **Ordering in the loader.** Identity and space resolution (identity §4.5
 steps 1 to 4) runs **before** level routing. The router needs primary keys
@@ -897,34 +906,121 @@ in the path's space) structural.
 
 ```text
 Image (modality-neutral: identity, aliases, spaces, store, exam/patient refs,
-       height/width/frame_count, coordinate_frame_id, rois)
+       height/width/frame_count, coordinate_frame_id, rois, stack_id)
 ├── MammogramImage   (laterality, view, DBT form, orientation/FOV, alignment)  — today's class
-├── MRImage          (later: slice geometry views, temporal position)
-└── UltrasoundImage  (later: frame_time/cine views)
+├── MRImage          (later: per-member geometry views, temporal position)
+└── UltrasoundImage  (later: frame-time and cine views)
 
-ImageStack (new kind, only for multi-file objects)
-  key: (space-primary SeriesInstanceUID, stack discriminator)
-  members: images ordered by a declared frame-order view (InstanceNumber, then position)
-  frame_count, frame_image(i) -> Image, frame_index(image) -> int
+ImageStack (new kind "stack"; created only where declared, §10.3)
+  stack_id, members in source order, series-level store, frame resolution
 ```
 
-- **Siemens DBT stored one file per frame** becomes an `ImageStack` of
-  per-frame `MammogramImage`s. `RegionOfInterest.source_frame_indices`
-  resolves through `stack.frame_image(i)`, which is what curation's "frame
-  evidence belongs to its source stack" rule needs.
-- **MR volumes** are stacks of `MRImage` slices.
-- **US cines** are single multi-frame files, one `UltrasoundImage` with
-  `frame_count` and a parsed frame-time view. No stack is needed.
 - `MammogramImage` keeps its class name and constructor (curation freeze).
-  `Image` is a new base class; the `image` registry kind and `images` table
-  stay. The question of a new `mr_images` table or a `modality` column plus
-  per-modality appended columns goes to the C-MOD review.
+  `Image` is a new base class. The `image` registry kind and the `images`
+  table stay. Whether MR and US get their own tables or a `modality` column
+  with appended per-modality columns is decided in CORE2-13's design step.
+- **US cines** and other single-file multi-frame objects (Enhanced MR,
+  Hologic and GE DBT) are one image with `frame_count`. They need no stack,
+  but they use the same frame-resolution API (§10.4).
 
-`ImageStack` conflicts with curation's I-4 request for "no Series entity". The
-difference is that a stack exists only for multi-file objects, never for
-ordinary series. That is O-9.
+**Decision (maintainer, relayed 2026-11-24): `ImageStack` is in.** In the
+maintainer's words: "since we're adding both series-based MRIs and DBTs I
+can't see a way around handling these in some sense". Curation has withdrawn
+I-4's "No Series/Volume entity is requested"; that sentence only kept the
+request small. Curation will read stack membership from the graph. Volume
+assembly, spatial sorting and geometry maths stay in curation, because they
+are processing under §0.
 
-### 10.3 Generic table input and releases
+### 10.3 `ImageStack`
+
+**What a stack is, and is not.** A stack is the ordered set of image files
+that one series supplies, in **source order**. It is not a spatial volume,
+and it promises no spatial consistency (curation requirements a and b).
+
+| Requirement (curation) | Design |
+|---|---|
+| **(a) A series is not a volume.** DCE series hold several temporal positions under one SeriesInstanceUID. | One stack per series. Each member carries a parsed `temporal_position` view (`TemporalPositionIdentifier`, raw kept). `stack.groups(by="temporal_position")` returns read-only ordered sub-sequences, which are views and not registered entities. A sub-stack therefore needs no identity of its own, and nothing calls a group a volume. |
+| **(b) Source order is not spatial order.** | Members are ordered by the stack's declared `order_by`, `InstanceNumber` by default, documented as **source order**. Ties and missing values are not broken silently: the order becomes unknown, with WARNING `stack_order_ambiguous`. No sort by `ImagePositionPatient`, and no check for orientation or duplicate positions. Those stay in curation. |
+| **(c) Siemens per-frame DBT.** Declare which ordering defines the frame index and its base, never infer it, and give each stack a stable `stack_id`. | A stack exists only where a `StackRule` declares it (below). The rule names `order_by` and `index_base`. There is no default rule for mammography tables, because Siemens is unvalidated, so V1c rows never form stacks unless the caller passes one. `stack_id` is the primary-space SeriesInstanceUID, plus the value of the rule's optional `split_by` column when one is declared. It is deterministic across loads and survives `partition` and pickling. `stack.key_in(space)` gives it in another identity space. |
+| **(d) ROI attachment.** A GSPS that references a per-frame SOP UID must resolve to (stack, frame index). | `graph.locate_frame(sop_uid, *, space=None) -> Optional[FrameRef]` resolves any SOP UID to its image and, when the image is a stack member, its stack and frame index. **ROIs attach to the member image**, the file the annotation references, so ROI keys `(image_id, roi_key)` and the curation freeze are untouched. An ROI whose frame evidence spans several files of a stack carries `frame_index_space="stack"`, and its `source_frame_indices` are then stack frame indices. The default is `"file"`, which is today's meaning. No ROI is stored on the stack itself. |
+| **(e) One frame-resolution API** for multi-file series and single-file multi-frame objects | §10.4 |
+| **(f) Placement of attributes.** Series-level: SeriesDescription, ImageType, FrameOfReferenceUID, SeriesNumber, and the series UID in each space. Per-member geometry stays on members. | The column map gives these the level `stack` for stacking tables. Per-member geometry (`ImagePositionPatient`, `ImageOrientationPatient`, `PixelSpacing`, `SliceThickness`) stays at `image`, raw plus parsed (`dicom_multi`). When members disagree on a stack-level column, the stack stores `Conflict(candidates)`, and each member keeps its own raw value in its segment ("spill-down"). No member's value is lost, and nothing is duplicated when members agree. The series UID in each space is a `SpaceIds` view on the stack (identity-spaces.md §4.3). |
+
+```python
+@dataclass(frozen=True)
+class StackRule:
+    """Declares that rows of one table form ImageStacks, and how frames are ordered.
+
+    Parameters
+    ----------
+    group_by : str
+        Semantic name of the grouping column; ``"series_instance_uid"``
+        (bound per table, resolved in the primary identity space).
+    order_by : str
+        Semantic name defining source order, e.g. ``"instance_number"``.
+        Documented as source order, never spatial order.
+    index_base : {0, 1}
+        Base of the source's own frame numbering when ``order_by`` values are
+        used as frame numbers. Public frame indices are always 0-based
+        positions in source order; this field only records how to convert.
+    split_by : str, optional
+        Semantic name whose value further splits a series into stacks; None
+        (default) keeps one stack per series. DCE temporal positions are
+        exposed through ``groups``, not split, unless a rule says otherwise.
+    """
+
+
+class ImageStack(MutableEntity):
+    kind = "stack"
+    stack_id: str
+    rule: StackRule
+
+    @property
+    def members(self) -> Tuple[Image, ...]:
+        """Member images in source order; raises StackOrderError (ValueError)
+        when the order is ambiguous (missing or duplicate ``order_by`` values)."""
+
+    @property
+    def frame_count(self) -> int: ...
+
+    def groups(self, by: str) -> Mapping[Hashable, Tuple[Image, ...]]:
+        """Members grouped by a parsed member view (e.g. ``"temporal_position"``),
+        each group in source order. Read-only; groups are not entities."""
+```
+
+`ImageStack` stores its own `source_values` (series-level columns), takes
+part in partition, select and pickle like every other kind, and projects to
+a new `stacks` table plus a `stack_id` column appended to `images`.
+
+### 10.4 One frame-resolution API
+
+```python
+@dataclass(frozen=True)
+class FrameRef:
+    """One frame located in the graph.
+
+    image_id : str            the file (image) holding the frame
+    frame_in_file : int       0-based frame within that file (0 for single-frame files)
+    stack_id : str or None    the stack, when the image is a stack member
+    stack_index : int or None 0-based position in the stack's source order
+    """
+
+def resolve_frame(owner: Union[Image, ImageStack], index: int) -> FrameRef:
+    """0-based frame ``index`` of a single-file multi-frame image (Hologic DBT,
+    Enhanced MR, US cine) or of a stack (Siemens per-frame DBT, MR series),
+    as one call. Raises IndexError out of range and StackOrderError when the
+    stack's order is ambiguous."""
+
+graph.locate_frame(sop_uid: str, *, space: Optional[str] = None) -> Optional[FrameRef]
+image.frames -> Tuple[FrameRef, ...]     # one per frame in the file
+stack.frames -> Tuple[FrameRef, ...]     # flattened over members, source order
+```
+
+All public frame indices are 0-based positions. Source numbering, such as a
+1-based `InstanceNumber`, is converted only through the declaring rule's
+`index_base`. The library never infers it.
+
+### 10.5 Generic table input and releases
 
 ```python
 @dataclass(frozen=True)
@@ -945,6 +1041,9 @@ class SourceTable:
     spec : TableSpec, optional
         Grain and reachable levels for a table the library does not know yet;
         unknown columns then follow §5.3 with this grain.
+    stacks : StackRule, optional
+        Declares that this table's rows form ImageStacks (§10.3). None (the
+        default for every built-in mammography table) creates no stacks.
     """
 
 load_embed(sources=[SourceTable("images", v1c_df, release="v1c"),
@@ -999,7 +1098,7 @@ Pickles from 0.3.x are already invalid (README §4).
 | **CORE2-10** | 2 (after CORE2-8 and CORE2-11) | ◆ | M | mammo-aligner dependency; the `alignment` view; `alignment_*` columns; `ImageFrame`, `frame()`, `realign_pixels()`, `realigned()` (needs ALIGN-6 and I-10 lineage); `"dicom-pixel"` labels (Q-A4); `AlignmentUnknownError`. ALIGN-10's interop test becomes an ordinary test. |
 | **CORE2-11** | 0 (decided: Q10) | ◆ | S | Python floor 3.12: `requires-python`, the CI matrix, `[tool.mypy] python_version`, AGENTS.md, the README and integration guide, and a CHANGELOG row. It lands early in Phase 0 so later code can use 3.12 syntax, such as PEP 695 generics in the parser registry. The paired change in embed-roi-curation (`requires-python = ">=3.12"`, `.python-version`, lock) lands in that repository at the same time. |
 | **CORE2-12** | 2 | | M | `SourceTable`, `TableSpec`, `release=` and `load_embed(sources=…)`; release-scoped column rules. Additive. |
-| **CORE2-13** | After 0.4.0 (Q9 order) | ◆ | S design, then L per modality | Image base class and `ImageStack` design review (replaces C-MOD), then other manufacturers and Siemens per-frame DBT, then MR, then US. |
+| **CORE2-13** | After 0.4.0 (Q9 order) | ◆ | S design, then L per modality | Replaces C-MOD. (1) A short design step: the `Image` base class, the MR/US table shape, and confirmation of the ROI attachment rule with curation. (2) `ImageStack`, `StackRule`, the `stack` level and spill-down, `FrameRef`, `resolve_frame` and `graph.locate_frame` (§10.3–10.4), the `stacks` table and `images.stack_id`. Tests use synthetic DCE (two temporal positions under one series), Siemens-shaped per-frame DBT with an explicit rule, and an ambiguous-order case. (3) Other manufacturers, including Siemens per-frame DBT. (4) MR. (5) US single-frame and cine. |
 | **CORE2-14** | 4 | | S | Docs: a "Source values" section in `contract.md` (levels, conflicts, provenance, the opt-in raw projection); generated level and parser reference; a user-guide recipe ("find a column the library does not parse"); a runnable `examples/source_values.py`. NumPy docstrings on every new public member. |
 
 **Order.** CORE2-0 runs now, alongside C0. CORE2-1 runs in Phase S. Then
@@ -1058,12 +1157,12 @@ resolution.
 - **O-8. Pathology specimen.** The catalog models `pathology_specimen`
   separately from pathology observations. This design stores specimen
   columns on `Pathology`. Do you want a specimen level later?
-- **O-9. `ImageStack`.** Is a grouping entity acceptable for multi-file
-  objects only (Siemens per-frame DBT, MR volumes), given curation's "no
-  Series entity" request (I-4)?
+- **O-9. Decided:** `ImageStack` is in (§10.2–10.4), shaped by curation's
+  requirements (a)–(f). One point remains for curation to confirm in
+  CORE2-13's design step: ROIs attach to member images, with
+  `frame_index_space="stack"` for ROIs that span files.
 - **O-10. Decided:** both libraries move to Python 3.12. Environments are
   managed by `uv`, so nothing remains open.
-- **O-11. Memory budget.** Is about 4 GB per million images for full V1c
-  storage acceptable (S1 extrapolation, to be measured in CORE2-1)? If not,
-  the fallback is a load option that keeps only some levels or tables raw
-  (`keep_source=`), which weakens G1.
+- **O-11. Decided:** about 4 GB per million images is acceptable, and lower
+  is better. CORE2-1 measures the real figure. The `keep_source=` fallback is
+  not planned. Interning and shared layouts stay the levers.
