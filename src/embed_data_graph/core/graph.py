@@ -168,11 +168,13 @@ class DatasetGraph:
     def contains_phi(self) -> bool:
         """True when this graph may hold original-space (PHI) identifiers.
 
-        True for an ``orig``-primary graph, and once a load into this graph,
-        or into the graph it was copied from, read an original-space column:
-        a requested ``orig`` space or an explicit ``columns=`` binding of an
-        original-space column. It is a label, not an access control, and
-        never returns to False. Kept by pickle, partitions and selections.
+        True for an ``orig``-primary graph, while any entity holds
+        original-space identifiers in ``ids``, and once a load into this
+        graph, or into the graph it was copied from, read an original-space
+        column: a requested ``orig`` space or an explicit ``columns=``
+        binding of an original-space column. It is a label, not an access
+        control; a graph that read original columns never returns to False.
+        Kept by pickle, partitions and selections.
 
         Examples
         --------
@@ -180,7 +182,8 @@ class DatasetGraph:
         >>> DatasetGraph().contains_phi, DatasetGraph(primary_space="orig").contains_phi
         (False, True)
         """
-        return self._primary_space == "orig" or self._read_phi
+        return self._primary_space == "orig" or self._read_phi or any(
+            holders for index, holders in self._space_holders.items() if index.endswith("@orig"))
 
     def _space_index(self, index: str, space: Optional[Space]) -> Optional[str]:
         """Alias index name for ``space``: None for the primary space's own registry."""
