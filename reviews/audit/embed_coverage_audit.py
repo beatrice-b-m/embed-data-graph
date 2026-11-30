@@ -67,6 +67,34 @@ Outputs, written to ``--out``:
   planned column-map generator reads.
 * ``identity_spaces.json``: identity evidence per table, plus the proposed
   ``PHI_EXCEPTIONS`` seed and crosswalk coverage.
+* ``tables/NAME.json``: one checkpoint per table, written as soon as that
+  table finishes; ``tables/_cross_table.json`` holds the last cross-table
+  results.
+
+The four summary files are rewritten after every table, so they always reflect
+the tables finished so far.
+
+Failures and resuming
+---------------------
+A failure costs only the part that failed. Each column profile, constancy
+level, identity check, alignment check, stack check and cross-table
+comparison runs on its own; an exception there is recorded under the table's
+``errors`` (section, exception type, message, traceback) and printed, and the
+audit continues. A table that cannot be read or audited at all is recorded
+with a ``fatal_error``.
+
+Rerunning the same command reuses every table checkpoint whose file (path,
+size, modification time) and table options are unchanged and that has no
+fatal error. Tables that failed are profiled again. Use ``--redo NAME`` to
+reprofile chosen tables, ``--retry-errors`` to reprofile tables with any
+recorded error, and ``--skip-cross-table`` to skip the cross-table checks (and
+the rereading of reused tables they need), for example when rechecking one
+table; the previous cross-table results are then kept. The exit status is 1
+when anything failed.
+
+Cells holding lists, arrays, dicts or sets (multi-valued DICOM tags in pickled
+or Parquet tables) are converted to tuples before profiling; the affected
+columns and cell counts are reported under ``container_columns``.
 
 Requires Python 3.9+ and pandas.
 """
@@ -75,11 +103,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import sys
+import time
+import traceback
 from collections import Counter
 from itertools import combinations
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, TypeVar
 
 import pandas as pd
 
@@ -145,7 +177,95 @@ def read_table(path: Path) -> pd.DataFrame:
         return pd.read_feather(path)
     if suffix in (".pkl", ".pickle"):
         return pd.read_pickle(path)
-    raise SystemExit(f"Unsupported file type for {path.name}: {suffix}")
+    raise ValueError(f"Unsupported file type for {path.name}: {suffix}")
+
+
+# ---------------------------------------------------------------------------
+# Failure isolation
+
+T = TypeVar("T")
+Errors = List[Dict[str, str]]
+
+
+def error_entry(section: str, exc: BaseException) -> Dict[str, str]:
+    """One recorded failure; the message is truncated so it cannot carry much row data."""
+    message = str(exc)
+    return {
+        "section": section,
+        "error": f"{type(exc).__name__}: {message[:300]}{'…' if len(message) > 300 else ''}",
+        "traceback": "".join(traceback.format_exception(type(exc), exc, exc.__traceback__, limit=-4)),
+    }
+
+
+def guarded(errors: Errors, section: str, run: Callable[[], T], default: T) -> T:
+    """Run one audit section; on failure record it, print it and return ``default``."""
+    try:
+        return run()
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as exc:  # MemoryError included: one section must not end the run
+        entry = error_entry(section, exc)
+        errors.append(entry)
+        print(f"  ! {section} failed: {entry['error']}", file=sys.stderr, flush=True)
+        return default
+
+
+# ---------------------------------------------------------------------------
+# Container cells (lists, arrays, dicts, sets)
+
+
+def _unhashable(value: Any) -> bool:
+    try:
+        hash(value)
+        return False
+    except TypeError:
+        return True
+
+
+def freeze(value: Any) -> Any:
+    """A hashable stand-in for a container cell: lists and arrays become tuples."""
+    if isinstance(value, dict):
+        return tuple(sorted(((str(k), freeze(v)) for k, v in value.items()), key=repr))
+    if isinstance(value, (set, frozenset)):
+        return tuple(sorted((freeze(v) for v in value), key=repr))
+    if isinstance(value, (list, tuple)):
+        return tuple(freeze(v) for v in value)
+    tolist = getattr(value, "tolist", None)
+    if callable(tolist):  # NumPy arrays and scalars
+        return freeze(tolist())
+    return value if not _unhashable(value) else repr(value)
+
+
+def make_hashable(df: pd.DataFrame) -> Dict[str, int]:
+    """Replace unhashable cells in place; return {column: cells converted}."""
+    converted: Dict[str, int] = {}
+    for position, column in enumerate(df.columns):
+        series = df.iloc[:, position]
+        if series.dtype != object:
+            continue
+        try:
+            series.nunique(dropna=True)  # fast C path; raises only when a cell is unhashable
+            continue
+        except TypeError:
+            pass
+        values = series.to_numpy(dtype=object, copy=True)
+        changed = 0
+        for i, value in enumerate(values):
+            if _unhashable(value):
+                values[i] = freeze(value)
+                changed += 1
+        converted[str(column)] = changed
+        df.isetitem(position, pd.Series(values, index=df.index, dtype=object))
+    return converted
+
+
+def load_table(path: Path, sample_patients: Optional[int]) -> Tuple[pd.DataFrame, Dict[str, int]]:
+    df = sample_by_patient(read_table(path), sample_patients)
+    if not df.columns.is_unique:
+        duplicated = sorted({str(c) for c in df.columns[df.columns.duplicated()]})
+        raise ValueError(f"duplicate column names: {duplicated}")
+    containers = make_hashable(df)
+    return df, containers
 
 
 def first_present(df: pd.DataFrame, names: Sequence[str]) -> Optional[str]:
@@ -251,10 +371,17 @@ def level_keys(df: pd.DataFrame, overrides: Dict[str, List[str]]) -> List[Tuple[
     return [(name, found[name]) for name in ordered]
 
 
-def constancy(df: pd.DataFrame, levels: List[Tuple[str, List[str]]], columns: List[str]) -> Dict[str, Dict[str, float]]:
-    """Share of multi-row groups in which a column holds at most one distinct non-null value."""
+def constancy(df: pd.DataFrame, levels: List[Tuple[str, List[str]]], columns: List[str],
+              errors: Optional[Errors] = None) -> Dict[str, Dict[str, float]]:
+    """Share of multi-row groups in which a column holds at most one distinct non-null value.
+
+    Each level is computed on its own; if the all-columns pass fails, the level
+    is retried one column at a time so only the failing columns lose a score.
+    """
+    errors = [] if errors is None else errors
     result: Dict[str, Dict[str, float]] = {column: {} for column in columns}
-    for level, keys in levels:
+
+    def one_level(level: str, keys: List[str]) -> None:
         grouped = df.dropna(subset=keys).groupby(keys, sort=False)
         sizes = grouped.size()
         multi = sizes[sizes > 1].index
@@ -263,10 +390,24 @@ def constancy(df: pd.DataFrame, levels: List[Tuple[str, List[str]]], columns: Li
             # trivially constant within it.
             for column in columns:
                 result[column][level] = 1.0
-            continue
-        distinct = grouped[columns].nunique(dropna=True).loc[multi]
-        for column in columns:
-            result[column][level] = round(float((distinct[column] <= 1).mean()), 4)
+            return
+        try:
+            distinct = grouped[columns].nunique(dropna=True).loc[multi]
+            per_column = {column: distinct[column] for column in columns}
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException:
+            per_column = {}
+            for column in columns:
+                counts = guarded(errors, f"constancy[{level}].{column}",
+                                 lambda: grouped[column].nunique(dropna=True).loc[multi], None)
+                if counts is not None:
+                    per_column[column] = counts
+        for column, counts in per_column.items():
+            result[column][level] = round(float((counts <= 1).mean()), 4)
+
+    for level, keys in levels:
+        guarded(errors, f"constancy[{level}]", lambda: one_level(level, keys), None)
     return result
 
 
@@ -342,8 +483,9 @@ def alignment_check(df: pd.DataFrame) -> Dict[str, Any]:
         "manufacturer_x_image_type": crosstab(df, ["Manufacturer", "FinalImageType"]),
     }
     if "PatientOrientation" in df.columns:
-        forms = df["PatientOrientation"].dropna().astype(str).map(
-            lambda v: "literal_list" if v.strip().startswith("[") else "backslash" if "\\" in v else "other"
+        forms = df["PatientOrientation"].dropna().map(
+            lambda v: "container" if isinstance(v, tuple) else "literal_list" if str(v).strip().startswith("[")
+            else "backslash" if "\\" in str(v) else "other"
         )
         report["patient_orientation_forms"] = forms.value_counts().to_dict()
     try:
@@ -363,6 +505,12 @@ def alignment_check(df: pd.DataFrame) -> Dict[str, Any]:
         return "known" if alignment.chest_wall in (Edge.LEFT, Edge.RIGHT) else "rotated"
 
     def outcome(row: pd.Series) -> str:
+        try:
+            return compare(row)
+        except Exception as exc:  # one unreadable row is counted, not fatal
+            return f"error: {type(exc).__name__}"
+
+    def compare(row: pd.Series) -> str:
         lat = row["ImageLateralityFinal"]
         by_o = Alignment.from_orientation(row["PatientOrientation"], lat)
         by_f = Alignment.from_fov(row["FieldOfViewRotation"], row["FieldOfViewHorizontalFlip"], lat,
@@ -390,10 +538,17 @@ def alignment_check(df: pd.DataFrame) -> Dict[str, Any]:
 # Stacks (ImageStack evidence for O-9 / CORE2-13)
 
 
-def stack_check(df: pd.DataFrame) -> Dict[str, Any]:
+def stack_check(df: pd.DataFrame, errors: Optional[Errors] = None) -> Dict[str, Any]:
     """Series-size and frame-count distributions per manufacturer and modality."""
-    series = first_present(df, SERIES_KEYS)
+    errors = [] if errors is None else errors
     report: Dict[str, Any] = {}
+    guarded(errors, "stacks.series", lambda: _series_stacks(df, report), None)
+    guarded(errors, "stacks.frames", lambda: _frame_stacks(df, report), None)
+    return report
+
+
+def _series_stacks(df: pd.DataFrame, report: Dict[str, Any]) -> None:
+    series = first_present(df, SERIES_KEYS)
     group = [c for c in ("Manufacturer", "Modality", "FinalImageType") if c in df.columns]
     if series:
         sizes = df.groupby(series).size().rename("members")
@@ -410,12 +565,15 @@ def stack_check(df: pd.DataFrame) -> Dict[str, Any]:
             if column in df.columns:
                 dup = df.groupby(series)[column].apply(lambda s: s.dropna().duplicated().any())
                 report[f"series_with_duplicate_{column}"] = int(dup.sum())
+
+
+def _frame_stacks(df: pd.DataFrame, report: Dict[str, Any]) -> None:
+    group = [c for c in ("Manufacturer", "Modality", "FinalImageType") if c in df.columns]
     for frames in ("NumberOfFrames", "ImagesInAcquisition"):
         if frames in df.columns:
             report[f"{frames}_by_group"] = crosstab(df.assign(**{frames: pd.to_numeric(df[frames], errors="coerce")
                                                                  .gt(1).map({True: ">1", False: "1"})}),
                                                     group + [frames])
-    return report
 
 
 # ---------------------------------------------------------------------------
@@ -557,8 +715,9 @@ def path_layout(df: pd.DataFrame) -> Dict[str, Any]:
 
 
 def identity_report(df: pd.DataFrame, declared_pairs: Dict[str, str], declared_version: Optional[str],
-                    bindings: Dict[str, List[str]]) -> Dict[str, Any]:
+                    bindings: Dict[str, List[str]], errors: Optional[Errors] = None) -> Dict[str, Any]:
     """Identity-space evidence for one table (identity-spaces §7.3 items 1-9)."""
+    errors = [] if errors is None else errors
     columns = list(df.columns)
     by_lower = {c.lower(): c for c in columns}
     pairs: Dict[str, Any] = {}
@@ -590,8 +749,10 @@ def identity_report(df: pd.DataFrame, declared_pairs: Dict[str, str], declared_v
         else:
             entry["outcome"] = f"paired:{existing[0][1]}"
         if existing:
-            entry["original"] = existing[0][0]
-            entry["stats"] = pair_stats(df, anon, existing[0][0], kind)
+            original = existing[0][0]
+            entry["original"] = original
+            entry["stats"] = guarded(errors, f"identity.pair[{anon}]",
+                                     lambda: pair_stats(df, anon, original, kind), {})
         pairs[anon] = entry
 
     paired = {p["original"] for p in pairs.values() if "original" in p}
@@ -609,7 +770,8 @@ def identity_report(df: pd.DataFrame, declared_pairs: Dict[str, str], declared_v
     classified = set(anon_columns) | paired
     unclassified_ids = sorted(c for c in columns if c not in classified and c not in DICOM_TAG_IDENTIFIERS
                               and IDENTIFIER_PATTERN.search(c))
-    unclassified_dates = sorted(c for c in columns if c not in classified and date_like(df[c]))
+    unclassified_dates = sorted(c for c in columns if c not in classified
+                                and guarded(errors, f"identity.date_like[{c}]", lambda: date_like(df[c]), False))
     return {
         "pairing_code": "audit copy of the strip-_anon rule (library ID-12 not yet available)",
         "version": {
@@ -622,8 +784,8 @@ def identity_report(df: pd.DataFrame, declared_pairs: Dict[str, str], declared_v
         "pairs": pairs,
         "unclassified_identifier_like": unclassified_ids,
         "unclassified_date_like": unclassified_dates,
-        "dicom_tag_columns": tag_trap(df),
-        "path_layout": path_layout(df),
+        "dicom_tag_columns": guarded(errors, "identity.dicom_tag_columns", lambda: tag_trap(df), {}),
+        "path_layout": guarded(errors, "identity.path_layout", lambda: path_layout(df), {}),
         "original_date_columns": sorted(c for c in original_evidence if "date" in c.lower()),
     }
 
@@ -632,39 +794,54 @@ def table_family(name: str) -> str:
     return re.sub(r"_(phi_anon|phi|anon)$", "", name)
 
 
-def identity_summary(frames: Dict[str, pd.DataFrame], tables: Dict[str, Any]) -> Dict[str, Any]:
-    """Cross-table seed for PHI_EXCEPTIONS and crosswalk coverage (§7.3 summary)."""
+def identity_summary(frames: Dict[str, pd.DataFrame], tables: Dict[str, Any],
+                     errors: Optional[Errors] = None) -> Dict[str, Any]:
+    """Cross-table seed for PHI_EXCEPTIONS and crosswalk coverage (§7.3 summary).
+
+    Tables without a frame (skipped) or without identity evidence (failed) are left out.
+    """
+    errors = [] if errors is None else errors
+    tables = {n: t for n, t in tables.items() if n in frames and isinstance(t.get("identity"), dict)}
     seed: Dict[str, Dict[str, List[str]]] = {}
     for name, table in tables.items():
-        df = frames[name]
-        version = table["identity"]["version"]
-        if (version["declared"] or version["guess"]) == "anon":
-            continue  # anon-only tables are expected to have no originals
-        for anon, entry in table["identity"]["pairs"].items():
-            if entry["outcome"] not in ("unpaired", "ambiguous"):
-                continue
-            core = re.sub(r"[^a-z0-9]", "", entry["stripped_name"].lower())
-            nearby = sorted(c for c in df.columns if c != anon and not is_anon_column(c) and core and (
-                re.sub(r"[^a-z0-9]", "", c.lower()) == core
-                or re.sub(r"[^a-z0-9]", "", c.lower()).startswith(core)
-                or core.startswith(re.sub(r"[^a-z0-9]", "", c.lower()) or "\0")))
-            seed.setdefault(name, {})[anon] = nearby
+        guarded(errors, f"identity_summary.seed[{name}]", lambda: _seed_table(name, frames[name], table, seed), None)
     coverage: List[Dict[str, Any]] = []
     version = {n: (t["identity"]["version"]["declared"] or t["identity"]["version"]["guess"]) for n, t in tables.items()}
     for source, target in combinations(tables, 2):
         for left, right in ((source, target), (target, source)):
             if table_family(left) != table_family(right) or version[left] != "phi_anon" or version[right] != "anon":
                 continue
-            for level, keys in (("patient", ("empi_anon",)), ("exam", ("acc_anon", "AccessionNumber_anon")),
-                                ("image", ("anon_dicom_path",))):
-                kl, kr = first_present(frames[left], keys), first_present(frames[right], keys)
-                if not (kl and kr):
-                    continue
-                anon_keys = set(frames[right][kr].dropna().astype(str))
-                known = set(frames[left][kl].dropna().astype(str))
-                coverage.append({"phi_anon_table": left, "anon_table": right, "level": level,
-                                 "anon_keys": len(anon_keys), "covered_by_phi_anon": len(anon_keys & known)})
+            guarded(errors, f"identity_summary.coverage[{left}~{right}]",
+                    lambda: _coverage(frames, left, right, coverage), None)
     return {"proposed_phi_exceptions_seed": seed, "crosswalk_coverage": coverage}
+
+
+def _seed_table(name: str, df: pd.DataFrame, table: Dict[str, Any], seed: Dict[str, Dict[str, List[str]]]) -> None:
+    version = table["identity"]["version"]
+    if (version["declared"] or version["guess"]) == "anon":
+        return  # anon-only tables are expected to have no originals
+    for anon, entry in table["identity"]["pairs"].items():
+        if entry["outcome"] not in ("unpaired", "ambiguous"):
+            continue
+        core = re.sub(r"[^a-z0-9]", "", entry["stripped_name"].lower())
+        nearby = sorted(c for c in df.columns if c != anon and not is_anon_column(c) and core and (
+            re.sub(r"[^a-z0-9]", "", c.lower()) == core
+            or re.sub(r"[^a-z0-9]", "", c.lower()).startswith(core)
+            or core.startswith(re.sub(r"[^a-z0-9]", "", c.lower()) or "\0")))
+        seed.setdefault(name, {})[anon] = nearby
+
+
+def _coverage(frames: Dict[str, pd.DataFrame], left: str, right: str, coverage: List[Dict[str, Any]]) -> None:
+    for level, keys in (("patient", ("empi_anon",)), ("exam", ("acc_anon", "AccessionNumber_anon")),
+                        ("image", ("anon_dicom_path",))):
+        kl, kr = first_present(frames[left], keys), first_present(frames[right], keys)
+        if not (kl and kr):
+            continue
+        anon_keys = set(frames[right][kr].dropna().astype(str))
+        known = set(frames[left][kl].dropna().astype(str))
+        coverage.append({"phi_anon_table": left, "anon_table": right, "level": level,
+                         "anon_keys": len(anon_keys), "covered_by_phi_anon": len(anon_keys & known)})
+
 
 
 # ---------------------------------------------------------------------------
@@ -679,8 +856,10 @@ def shared_key(a: pd.DataFrame, b: pd.DataFrame) -> Optional[Tuple[str, str]]:
     return None
 
 
-def agreement(frames: Dict[str, pd.DataFrame], same: List[Tuple[str, str, str, str]]) -> List[Dict[str, Any]]:
+def agreement(frames: Dict[str, pd.DataFrame], same: List[Tuple[str, str, str, str]],
+              errors: Optional[Errors] = None) -> List[Dict[str, Any]]:
     """Agreement of shared or declared-equivalent columns between table pairs, per shared key."""
+    errors = [] if errors is None else errors
     results: List[Dict[str, Any]] = []
     checks: List[Tuple[str, str, str, str]] = list(same)
     for (ta, a), (tb, b) in combinations(frames.items(), 2):
@@ -695,24 +874,29 @@ def agreement(frames: Dict[str, pd.DataFrame], same: List[Tuple[str, str, str, s
         if (ta, ca, tb, cb) in seen or ta not in frames or tb not in frames:
             continue
         seen.add((ta, ca, tb, cb))
-        a, b = frames[ta], frames[tb]
-        if ca not in a.columns or cb not in b.columns:
-            continue
-        keys = shared_key(a, b)
-        if keys is None or ca in keys or cb in keys:
-            continue
-        ka, kb = keys
-        left = a[[ka, ca]].dropna().drop_duplicates(ka).set_index(ka)[ca]
-        right = b[[kb, cb]].dropna().drop_duplicates(kb).set_index(kb)[cb]
-        joined = pd.concat([normalized_text(left).rename("a"), normalized_text(right).rename("b")],
-                           axis=1, join="inner")
-        if joined.empty:
-            continue
-        results.append({
-            "left": f"{ta}.{ca}", "right": f"{tb}.{cb}", "key": f"{ka}~{kb}",
-            "n_compared": int(len(joined)), "n_agree": int((joined["a"] == joined["b"]).sum()),
-        })
+        guarded(errors, f"agreement[{ta}.{ca}~{tb}.{cb}]",
+                lambda: _agree(frames[ta], ta, ca, frames[tb], tb, cb, results), None)
     return results
+
+
+def _agree(a: pd.DataFrame, ta: str, ca: str, b: pd.DataFrame, tb: str, cb: str,
+           results: List[Dict[str, Any]]) -> None:
+    if ca not in a.columns or cb not in b.columns:
+        return
+    keys = shared_key(a, b)
+    if keys is None or ca in keys or cb in keys:
+        return
+    ka, kb = keys
+    left = a[[ka, ca]].dropna().drop_duplicates(ka).set_index(ka)[ca]
+    right = b[[kb, cb]].dropna().drop_duplicates(kb).set_index(kb)[cb]
+    joined = pd.concat([normalized_text(left).rename("a"), normalized_text(right).rename("b")],
+                       axis=1, join="inner")
+    if joined.empty:
+        return
+    results.append({
+        "left": f"{ta}.{ca}", "right": f"{tb}.{cb}", "key": f"{ka}~{kb}",
+        "n_compared": int(len(joined)), "n_agree": int((joined["a"] == joined["b"]).sum()),
+    })
 
 
 # ---------------------------------------------------------------------------
@@ -721,12 +905,14 @@ def agreement(frames: Dict[str, pd.DataFrame], same: List[Tuple[str, str, str, s
 
 def audit_table(name: str, release: Optional[str], df: pd.DataFrame, path: Path, max_levels: int,
                 level_overrides: Dict[str, List[str]], declared_pairs: Dict[str, str],
-                declared_version: Optional[str]) -> Dict[str, Any]:
+                declared_version: Optional[str], containers: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
+    errors: Errors = []
     n_rows = len(df)
     bindings = library_bindings(name)
     levels = level_keys(df, level_overrides)
     columns = list(df.columns)
-    level_scores = constancy(df, levels, columns) if levels else {c: {} for c in columns}
+    print(f"  constancy over {len(levels)} level(s) ...", flush=True)
+    level_scores = constancy(df, levels, columns, errors) if levels else {c: {} for c in columns}
     report: Dict[str, Any] = {
         "file": path.name,
         "release": release,
@@ -735,10 +921,15 @@ def audit_table(name: str, release: Optional[str], df: pd.DataFrame, path: Path,
         "column_names": columns,
         "levels_detected": {level: keys for level, keys in levels},
         "library_comparison": bool(bindings),
+        "container_columns": dict(containers or {}),
         "columns": {},
+        "errors": errors,
     }
+    print(f"  profiling {len(columns)} columns ...", flush=True)
     for column in columns:
-        info = profile_column(column, df[column], n_rows, max_levels)
+        info = guarded(errors, f"column[{column}]",
+                       lambda: profile_column(column, df[column], n_rows, max_levels),
+                       {"profile_failed": True})
         scores = level_scores.get(column, {})
         info["constancy_by_level"] = scores
         info["suggested_level"] = suggested_level(scores)
@@ -748,11 +939,13 @@ def audit_table(name: str, release: Optional[str], df: pd.DataFrame, path: Path,
         report["columns"][column] = info
     if bindings:
         report["library_bound_but_absent"] = sorted(set(bindings) - set(columns))
-    report["identity"] = identity_report(df, declared_pairs, declared_version, bindings)
+    print("  identity, alignment and stack checks ...", flush=True)
+    report["identity"] = guarded(errors, "identity",
+                                 lambda: identity_report(df, declared_pairs, declared_version, bindings, errors), None)
     if any(c in df.columns for c in ("PatientOrientation", "FieldOfViewRotation")):
-        report["alignment"] = alignment_check(df)
+        report["alignment"] = guarded(errors, "alignment", lambda: alignment_check(df), None)
     if first_present(df, SERIES_KEYS) or any(c in df.columns for c in ("NumberOfFrames", "ImagesInAcquisition")):
-        report["stacks"] = stack_check(df)
+        report["stacks"] = stack_check(df, errors)
     return report
 
 
@@ -760,17 +953,20 @@ def column_levels(results: Dict[str, Any]) -> Dict[str, Any]:
     """Per-column level evidence for the planned column-map generator (CORE2-3)."""
     out: Dict[str, Any] = {}
     for name, table in results["tables"].items():
+        if "fatal_error" in table:
+            out[name] = {"release": table.get("release"), "fatal_error": table["fatal_error"]["error"]}
+            continue
         out[name] = {
             "release": table["release"],
             "levels": table["levels_detected"],
             "columns": {
                 column: {
-                    "suggested_level": info["suggested_level"],
-                    "constant_at_side_levels": info["constant_at_side_levels"],
-                    "patient_at_exam": info["patient_at_exam"],
-                    "constancy_by_level": info["constancy_by_level"],
-                    "identifier_like": info["identifier_like"],
-                    "bound_by_library": info["bound_by_library"],
+                    "suggested_level": info.get("suggested_level"),
+                    "constant_at_side_levels": info.get("constant_at_side_levels", []),
+                    "patient_at_exam": info.get("patient_at_exam"),
+                    "constancy_by_level": info.get("constancy_by_level", {}),
+                    "identifier_like": info.get("identifier_like"),
+                    "bound_by_library": info.get("bound_by_library", []),
                 }
                 for column, info in table["columns"].items()
             },
@@ -780,23 +976,42 @@ def column_levels(results: Dict[str, Any]) -> Dict[str, Any]:
 
 def markdown_summary(results: Dict[str, Any]) -> str:
     lines = ["# EMBED coverage audit summary", ""]
+    failures = [(name, e) for name, table in results["tables"].items()
+                for e in ([table["fatal_error"]] if "fatal_error" in table else table.get("errors", []))]
+    failures += [("cross-table", e) for e in results.get("cross_table_errors", [])]
+    if failures:
+        lines += ["## Errors", "", "| table | section | error |", "|---|---|---|"]
+        lines += [f"| {name} | `{e['section']}` | {e['error'].replace('|', '/')} |" for name, e in failures]
+        lines.append("")
     for name, table in results["tables"].items():
-        ident = table["identity"]
-        version = ident["version"]
+        if "fatal_error" in table:
+            lines += [f"## {name} (`{table.get('file')}`): FAILED", "", f"`{table['fatal_error']['error']}`", ""]
+            continue
+        ident = table.get("identity") or {}
+        version = ident.get("version") or {"guess": "not computed", "declared": None, "mismatch": False}
         lines += [f"## {name} (`{table['file']}`, release {table['release'] or 'unlabelled'})", "",
                   f"Rows profiled: {table['rows_profiled']}; columns: {table['n_columns']}; "
                   f"levels: {', '.join(table['levels_detected']) or 'none detected'}; "
                   f"identity version: guessed {version['guess']}, declared {version['declared'] or '—'}"
-                  f"{' **(MISMATCH)**' if version['mismatch'] else ''}", "",
-                  "| column | null % | distinct | suggested level | also constant at | patient@exam | bound by library | id-like |",
+                  f"{' **(MISMATCH)**' if version['mismatch'] else ''}", ""]
+        if table.get("container_columns"):
+            lines += ["Container-valued columns (cells converted to tuples): "
+                      + ", ".join(f"`{c}` ({n})" for c, n in table["container_columns"].items()), ""]
+        lines += ["| column | null % | distinct | suggested level | also constant at | patient@exam | bound by library | id-like |",
                   "|---|---|---|---|---|---|---|---|"]
         for column, info in table["columns"].items():
+            if info.get("profile_failed"):
+                lines.append(f"| `{column}` | profile failed | | | | | | |")
+                continue
             null = "" if info["null_fraction"] is None else f"{100 * info['null_fraction']:.1f}"
             bound = ", ".join(info["bound_by_library"]) or ("—" if table["library_comparison"] else "n/a")
             lines.append(f"| `{column}` | {null} | {info['n_distinct']} | {info['suggested_level'] or '—'} "
                          f"| {', '.join(info['constant_at_side_levels'])} "
                          f"| {'yes' if info['patient_at_exam'] else ''} | {bound} "
                          f"| {'yes' if info['identifier_like'] else ''} |")
+        if not ident:
+            lines += ["", "Identity checks failed; see Errors.", ""]
+            continue
         if ident["pairs"]:
             lines += ["", "| anon column | outcome | original | kind | both / anon only / orig only | kind-specific counts |",
                       "|---|---|---|---|---|---|"]
@@ -829,7 +1044,7 @@ def markdown_summary(results: Dict[str, Any]) -> str:
             lines.append(f"| {c['phi_anon_table']} | {c['anon_table']} | {c['level']} | {c['anon_keys']} "
                          f"| {c['covered_by_phi_anon']} |")
         lines.append("")
-    if results["agreement"]:
+    if results.get("agreement"):
         lines += ["## Cross-table agreement", "", "| left | right | key | compared | agree |", "|---|---|---|---|---|"]
         for r in results["agreement"]:
             lines.append(f"| `{r['left']}` | `{r['right']}` | `{r['key']}` | {r['n_compared']} | {r['n_agree']} |")
@@ -872,6 +1087,12 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                         help="declare equivalent columns in two tables for the agreement check")
     parser.add_argument("--version", action="append", default=[], metavar="TABLE=phi|anon|phi_anon",
                         help="declare a table's identity version; compared with the detected one")
+    parser.add_argument("--redo", action="append", default=[], metavar="NAME",
+                        help="profile this table again even if its checkpoint is reusable")
+    parser.add_argument("--retry-errors", action="store_true",
+                        help="profile again every table whose checkpoint records a failed section")
+    parser.add_argument("--skip-cross-table", action="store_true",
+                        help="skip cross-table checks, and the rereading of reused tables they need")
     args = parser.parse_args(argv)
     declared_versions: Dict[str, str] = {}
     for spec in args.version:
@@ -890,29 +1111,152 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             raise SystemExit(f"--same-column expects A.COL=B.COL, got {spec!r}")
         same.append((ta, ca, tb, cb))
 
-    results: Dict[str, Any] = {"tables": {}, "agreement": []}
+    out: Path = args.out
+    checkpoints = out / "tables"
+    checkpoints.mkdir(parents=True, exist_ok=True)
+    results: Dict[str, Any] = {"tables": {}, "agreement": [], "identity_summary": {}, "cross_table_errors": []}
     frames: Dict[str, pd.DataFrame] = {}
     for spec in args.table:
         name, release, path = parse_table_spec(spec)
-        print(f"profiling {name} ...", flush=True)
-        df = sample_by_patient(read_table(path), args.sample_patients)
-        frames[name] = df
-        results["tables"][name] = audit_table(name, release, df, path, args.max_levels,
-                                              level_overrides.get(name, {}), declared_pairs.get(name, {}),
-                                              declared_versions.get(name))
-    print("checking cross-table agreement and identity coverage ...", flush=True)
-    results["agreement"] = agreement(frames, same)
-    results["identity_summary"] = identity_summary(frames, results["tables"])
+        settings = table_settings(path, release, args, level_overrides.get(name, {}), declared_pairs.get(name, {}))
+        checkpoint = checkpoints / f"{name}.json"
+        cached = read_checkpoint(checkpoint)
+        reason = reuse_blocker(name, cached, settings, args)
+        if reason is None:
+            print(f"reusing {name} from {checkpoint}", flush=True)
+            report = cached["report"]
+            apply_declared_version(report, declared_versions.get(name))
+            results["tables"][name] = report
+            if args.skip_cross_table:
+                continue
+            print(f"  reading {name} for the cross-table checks ...", flush=True)
+            loaded = guarded(results["cross_table_errors"], f"read[{name}]",
+                             lambda: load_table(path, args.sample_patients), None)
+            if loaded is not None:
+                frames[name] = loaded[0]
+            continue
 
-    args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "coverage_audit.json").write_text(json.dumps(results, indent=1, default=str))
-    (args.out / "coverage_audit.md").write_text(markdown_summary(results))
-    (args.out / "column_levels.json").write_text(json.dumps(column_levels(results), indent=1, default=str))
-    identity = {name: table["identity"] for name, table in results["tables"].items()}
-    identity["_summary"] = results["identity_summary"]
-    (args.out / "identity_spaces.json").write_text(json.dumps(identity, indent=1, default=str))
-    print(f"wrote coverage_audit.json, coverage_audit.md, column_levels.json and identity_spaces.json to {args.out}")
+        print(f"profiling {name} ({reason}) ...", flush=True)
+        started = time.time()
+        try:
+            df, containers = load_table(path, args.sample_patients)
+            report = audit_table(name, release, df, path, args.max_levels, level_overrides.get(name, {}),
+                                 declared_pairs.get(name, {}), declared_versions.get(name), containers)
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException as exc:
+            entry = error_entry("table", exc)
+            print(f"  ! {name} failed: {entry['error']}", file=sys.stderr, flush=True)
+            report, df = {"file": path.name, "release": release, "fatal_error": entry}, None
+        report["seconds"] = round(time.time() - started, 1)
+        write_json(checkpoint, {"settings": settings, "report": report})
+        results["tables"][name] = report
+        if df is not None and not args.skip_cross_table:
+            frames[name] = df
+        del df
+        write_outputs(out, results)
+        errors = report.get("errors", [])
+        print(f"  done in {report['seconds']}s"
+              + (f"; {len(errors)} section error(s) recorded" if errors else ""), flush=True)
 
+    cross_checkpoint = checkpoints / "_cross_table.json"
+    if args.skip_cross_table:
+        previous = read_checkpoint(cross_checkpoint)
+        if previous is not None:
+            print("skipping cross-table checks (--skip-cross-table); keeping the previous run's results", flush=True)
+            results.update(previous)
+            results["cross_table_from_previous_run"] = True
+        else:
+            print("skipping cross-table checks (--skip-cross-table)", flush=True)
+            results["cross_table_skipped"] = True
+    else:
+        print("checking cross-table agreement and identity coverage ...", flush=True)
+        errors = results["cross_table_errors"]
+        results["agreement"] = guarded(errors, "agreement", lambda: agreement(frames, same, errors), [])
+        results["identity_summary"] = guarded(errors, "identity_summary",
+                                              lambda: identity_summary(frames, results["tables"], errors), {})
+        write_json(cross_checkpoint, {key: results[key] for key in
+                                      ("agreement", "identity_summary", "cross_table_errors")})
+    write_outputs(out, results)
+    print(f"wrote coverage_audit.json, coverage_audit.md, column_levels.json and identity_spaces.json to {out}")
+
+    fatal = [n for n, t in results["tables"].items() if "fatal_error" in t]
+    partial = [n for n, t in results["tables"].items() if t.get("errors")]
+    if fatal or partial or results["cross_table_errors"]:
+        print("\nSome parts failed; everything else is saved. Details are under Errors in coverage_audit.md.",
+              file=sys.stderr)
+        if fatal:
+            print(f"  tables that failed (rerun the same command to retry them): {', '.join(fatal)}", file=sys.stderr)
+        if partial:
+            print(f"  tables with failed sections (add --redo NAME to recheck one): {', '.join(partial)}",
+                  file=sys.stderr)
+        if results["cross_table_errors"]:
+            print(f"  cross-table errors: {len(results['cross_table_errors'])}", file=sys.stderr)
+        raise SystemExit(1)
+
+
+def table_settings(path: Path, release: Optional[str], args: argparse.Namespace,
+                   levels: Dict[str, List[str]], pairs: Dict[str, str]) -> Dict[str, Any]:
+    """What a checkpoint depends on. The declared version is applied on reuse instead."""
+    try:
+        stat = path.stat()
+        file_state: Any = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+    except OSError:
+        file_state = None
+    return {"path": str(path.resolve()), "file": file_state, "release": release,
+            "sample_patients": args.sample_patients, "max_levels": args.max_levels,
+            "levels": levels, "pairs": pairs}
+
+
+def read_checkpoint(path: Path) -> Optional[Dict[str, Any]]:
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def reuse_blocker(name: str, cached: Optional[Dict[str, Any]], settings: Dict[str, Any],
+                  args: argparse.Namespace) -> Optional[str]:
+    """Why a table must be profiled again, or None when its checkpoint can be reused."""
+    if cached is None:
+        return "no checkpoint"
+    if name in args.redo:
+        return "--redo"
+    if json.loads(json.dumps(settings, default=str)) != cached.get("settings"):
+        return "file or table options changed"
+    report = cached.get("report", {})
+    if "fatal_error" in report:
+        return "previous attempt failed"
+    if args.retry_errors and report.get("errors"):
+        return "--retry-errors"
+    return None
+
+
+def apply_declared_version(report: Dict[str, Any], declared: Optional[str]) -> None:
+    version = (report.get("identity") or {}).get("version")
+    if version is not None:
+        version["declared"] = declared
+        version["mismatch"] = bool(declared and declared != version["guess"])
+
+
+def write_json(path: Path, payload: Any) -> None:
+    """Write through a temporary file so an interrupted write never leaves a broken file."""
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(payload, indent=1, default=str))
+    os.replace(temporary, path)
+
+
+def write_outputs(out: Path, results: Dict[str, Any]) -> None:
+    """Write the four summary files from whatever has finished so far."""
+    out.mkdir(parents=True, exist_ok=True)
+    write_json(out / "coverage_audit.json", results)
+    temporary = out / "coverage_audit.md.tmp"
+    temporary.write_text(markdown_summary(results))
+    os.replace(temporary, out / "coverage_audit.md")
+    write_json(out / "column_levels.json", column_levels(results))
+    identity: Dict[str, Any] = {name: table.get("identity") for name, table in results["tables"].items()}
+    identity["_summary"] = results.get("identity_summary", {})
+    write_json(out / "identity_spaces.json", identity)
 
 if __name__ == "__main__":
     main()
