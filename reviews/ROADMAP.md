@@ -195,6 +195,7 @@ Each commit carries its golden diff and one draft migration line.
 | C1 | `fc86da9` |
 | C2 | `eec869c` (`TableSpec` per table, `sources.embed.specs`), `2c084f9` (spec structure tests), `4dd9bc9` (public `resolve_columns(columns=, *, levels=)` → `ResolvedTable`; reversed-map errors), `d5cf917` (docs), `0714117` (typing). Golden unchanged. |
 | C3 | `3721aaf` |
+| C4 | `10a0dba` (codes), `5e82ab3` (`primary_space`, `ids[space]`, per-space indexes, `space=` lookups), `32c4684` (`sources.embed.spaces`: pairing, exceptions, version detection), `8f4a880` (`load_embed(spaces=, table_versions=, phi_pairs=)`), `732ab77`, `6b8b0da` (◆ last-four path parse), `bb3ff6b`, `ccd38ac`, `4ce6de8`, `d686cb4`, `7479375`, `5df44b7`, `bf2b8b1`, `cd98667` (ambiguous pairs both ways). Golden unchanged. |
 | C5 | `cb506e5` (one reconcile engine, `conflicting_value`), `9bf87b4` (code registry, `Issue.subject`) |
 
 Waiting:
@@ -205,7 +206,13 @@ Waiting:
   `load_embed(levels=)` (passed to `resolve_columns`), and implements the
   MagView fallbacks (no finding → exam; no finding → procedure key for
   pathology).
-- **C4:** unblocked; D-a to D-e are decided (below). The follow-up
+- **C4 → C6/C11 hand-off:** the router must store raw columns from the
+  pre-rewrite row (C4's identity pre-pass rewrites bound columns to the
+  primary space). Deferred: the MR exceptions family (with the MR table),
+  per-space dates/ages on entities (C6 raw store), procedure/pathology
+  secondary identity, the INFO space issues, and C11's projection items.
+  Shared secondary values are kept on every holder and lookups return
+  None rather than choose (K4), unlike the design's clear-both rule. The follow-up
   checks (`reviews/audit/audit_followup_checks.py`) confirm them and settle
   smaller details; their results adjust C2/C4 but do not gate starting.
 - **C6–C9, C11:** C2, in dependency order.
