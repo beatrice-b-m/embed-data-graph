@@ -345,11 +345,15 @@ concerns, or None for table- and row-level issues; the `issues` table's `kind`
 and `entity_key` are read from it. A conflict between rows, or between a merge
 and the stored value, is always `conflicting_value`, with `grain`, `field`,
 `identity` and `values` in its context (and `reason="merge"` for merges).
-An entity paired with disagreeing identifiers in the other identity space
-gets it too, with `field="ids.<space>.<role>"` and `reason` `"rows"` or
-`"merge"`. `ambiguous_phi_pair` covers both a column with several original
-partners (`column`, `candidates`) and a row identifier that pairs with several
-primary identifiers (`column`, `space`, `candidates`).
+A merge that contradicts an entity's stored identifier in the other identity
+space gets it too, with `field="ids.<space>.<role>"` and `reason="merge"`.
+`ambiguous_phi_pair` covers every pairing that meets several partners, and none
+is chosen: a column with several original partner columns (`table`, `column`,
+`candidates`); an entity whose rows pair it with several identifiers in the
+other space (subject the entity; `grain`, `identity`, `field`, `candidates`);
+and a row identifier that pairs with several entities (`table`, `ordinal`,
+`column`, `grain`, `candidates`). The last two name both spaces: `space` holds
+the identifier being paired, `partner_space` the candidates.
 
 | Code | Severity | Group |
 |---|---|---|

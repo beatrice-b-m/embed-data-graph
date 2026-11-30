@@ -366,8 +366,11 @@ def load_embed(
     ``missing_primary_identity`` ERROR per row; one that pairs with several
     primary identifiers (an original image accession shared by several
     ``acc_anon``) is left out with ``ambiguous_phi_pair``, never guessed.
-    An entity whose rows pair it with several secondary values keeps none,
-    with ``conflicting_value`` (``field="ids.<space>.<role>"``). An explicit
+    In the other direction, an entity whose rows pair it with several
+    secondary values keeps none, also with ``ambiguous_phi_pair``; every
+    unambiguous pair keeps working. A merge that contradicts a stored
+    secondary identifier gives ``conflicting_value``
+    (``field="ids.<space>.<role>"``). An explicit
     ``columns`` binding is trusted as the primary-space column and pairs
     nothing.
 

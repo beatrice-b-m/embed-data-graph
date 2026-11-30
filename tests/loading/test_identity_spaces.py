@@ -156,18 +156,41 @@ def test_an_identifier_paired_with_several_primaries_is_never_chosen():
     report = load_embed(exams=[{"accession": "X", "empi": "M1"}], into=graph, spaces=BOTH,
                         table_versions={"exams": "phi"})
     (ambiguous,) = [issue for issue in report.issues if issue.code == "ambiguous_phi_pair"]
-    assert ambiguous.context["candidates"] == ("A1", "A2") and ambiguous.context["space"] == "orig"
+    assert ambiguous.context["candidates"] == ("A1", "A2")
+    assert (ambiguous.context["space"], ambiguous.context["partner_space"]) == ("orig", "anon")
     assert len(graph.exams) == 2
+    assert graph.exam("A1").exam_date is None  # nothing from the ambiguous row reached either exam
 
 
-def test_an_entity_paired_with_disagreeing_identifiers_keeps_none():
+def test_an_entity_paired_with_several_identifiers_keeps_none():
     report = load_embed(magview=[magview_row(orig="M1"), magview_row(orig="M2", acc="A2", accession="X2")],
                         spaces=BOTH)
 
-    (conflict,) = [issue for issue in report.issues if issue.code == "conflicting_value"]
-    assert conflict.context["field"] == "ids.orig.patient_id" and conflict.context["values"] == ["M1", "M2"]
-    assert conflict.subject == ("patient", "P1")
+    (ambiguous,) = [issue for issue in report.issues if issue.code == "ambiguous_phi_pair"]
+    assert ambiguous.subject == ("patient", "P1")
+    assert ambiguous.context["field"] == "ids.orig.patient_id" and ambiguous.context["candidates"] == ("M1", "M2")
+    assert (ambiguous.context["space"], ambiguous.context["partner_space"]) == ("anon", "orig")
+    assert "conflicting_value" not in codes(report)
     assert "orig" not in report.graph.patient("P1").ids
+
+
+def test_one_anonymized_accession_with_two_originals_is_ambiguous_both_ways():
+    rows = [image_row(sop="1.1", orig_sop="2.1", acc="A1", accession="X1"),
+            image_row(sop="1.2", orig_sop="2.2", acc="A1", accession="X2")]
+    report = load_embed(images=rows, spaces=BOTH)
+
+    (ambiguous,) = [issue for issue in report.issues if issue.code == "ambiguous_phi_pair"]
+    assert ambiguous.subject == ("exam", "A1") and ambiguous.context["candidates"] == ("X1", "X2")
+    assert "orig" not in report.graph.exam("A1").ids
+
+    # Keyed by original accessions, the same rows find two exams for one acc_anon.
+    original = DatasetGraph(primary_space="orig")
+    load_embed(images=rows, into=original)
+    report = load_embed(exams=[{"acc_anon": "A1", "empi_anon": "P1"}], into=original)
+    (lookup,) = [issue for issue in report.issues if issue.code == "ambiguous_phi_pair"]
+    assert lookup.context["candidates"] == ("X1", "X2")
+    assert (lookup.context["space"], lookup.context["partner_space"]) == ("anon", "orig")
+    assert original.exam("A1", space="anon") is None
 
 
 def test_an_original_primary_graph_keys_by_original_identifiers():

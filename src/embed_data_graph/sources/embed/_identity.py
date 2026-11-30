@@ -166,10 +166,11 @@ def _columns(rows: list[Any]) -> list[str]:
 def apply_space_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issue]) -> None:
     """Store the call's learned pairs on entities as secondary-space ``SpaceIds``.
 
-    An entity whose rows give several secondary values keeps none
-    (``conflicting_value``). One secondary value shared by several entities
-    is kept on each: it is a fact about the data, and lookups by it decline
-    to choose.
+    An entity whose rows pair it with several secondary values keeps none
+    and gets ``ambiguous_phi_pair``; a merge that contradicts the stored
+    value gives ``conflicting_value``. One secondary value shared by several
+    entities is kept on each: it is a fact about the data, and lookups by it
+    decline to choose.
     """
 
     if not plan.learn:
@@ -184,7 +185,7 @@ def apply_space_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issue
             candidates = sorted(secondaries)
             new: Optional[str] = candidates[0]
             if len(candidates) > 1:
-                _conflict(issues, kind, entity.key, space, role, candidates, "rows")
+                _ambiguous(issues, kind, entity.key, space, role, candidates)
                 new = None
             current = entity._space_ids.get(space)
             stored = getattr(current, role) if current is not None else None
@@ -217,7 +218,7 @@ def _apply_image_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issu
             paths = paths | set(current.paths)
         uids = sorted({_path_sop_uid(path) or "" for path in paths})
         if len(uids) != 1 or not uids[0]:
-            _conflict(issues, "image", image.key, space, "sop_instance_uid", uids, "rows")
+            _ambiguous(issues, "image", image.key, space, "sop_instance_uid", uids)
             if current is not None:
                 graph._set_space_ids(image, space)
             continue
@@ -227,6 +228,16 @@ def _apply_image_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issu
             space, patient_id=patient, sop_instance_uid=uids[0], paths=frozenset(paths),
             study_instance_uid=parsed.get("study_instance_uid"),
             series_instance_uid=parsed.get("series_instance_uid")))
+
+
+def _ambiguous(issues: list[Issue], kind: str, key: Any, space: Space, role: str, candidates: list[Any]) -> None:
+    """One entity paired with several identifiers in ``space``: report and keep none."""
+
+    issues.append(issue("ambiguous_phi_pair", f"{kind} pairs with several {space} identifiers; none is "
+                        "chosen", subject=(kind, key),
+                        context={"grain": kind, "identity": key, "space": other_space(space),
+                                 "partner_space": space, "field": f"ids.{space}.{role}",
+                                 "candidates": tuple(candidates)}))
 
 
 def _conflict(issues: list[Issue], kind: str, key: Any, space: Space, role: str, values: list[Any],
@@ -380,7 +391,8 @@ def _rewrite(row: Any, slots: list[_Slot], resolved: Mapping[str, Mapping[str, s
             issues.append(issue("ambiguous_phi_pair", f"{row.table} {space} identifier pairs with several "
                                 f"{other_space(space)} identifiers; none is chosen", source=row.source,
                                 context={"table": row.table, "ordinal": row.ordinal, "column": slot.secondary,
-                                         "space": space, "candidates": tuple(partners)}))
+                                         "grain": slot.kind, "space": space, "partner_space": other_space(space),
+                                         "candidates": tuple(partners)}))
         else:
             unresolved.append(slot.secondary)  # type: ignore[arg-type]
     if unresolved:
