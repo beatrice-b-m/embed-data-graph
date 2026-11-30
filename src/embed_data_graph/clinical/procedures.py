@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Set, Tuple, Union
 
 from embed_data_graph.core.codes import Code
+from embed_data_graph.core.identity import Space, SpaceIds
 from embed_data_graph.core.entity import MutableEntity, Reference
 from embed_data_graph.core.graph import _ensure_graph
 from embed_data_graph.core.primitives import Laterality
@@ -110,6 +111,15 @@ class Procedure(MutableEntity):
 
     kind = "procedure"
     __key_fields__ = ("identity",)
+
+    def _primary_ids(self, space: Space) -> SpaceIds:
+        return SpaceIds(space, patient_id=self.identity.patient_id)
+
+    def _inherited_ids(self) -> Mapping[Space, SpaceIds]:
+        patient = self.patient
+        if patient is None:
+            return {}
+        return {space: SpaceIds(space, patient_id=ids.patient_id) for space, ids in patient._space_ids.items()}
     _references = (
         Reference("finding_references", "finding", many=True),
         Reference("exam_references", "exam", many=True),

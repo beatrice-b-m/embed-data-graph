@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Dict, FrozenSet, Iterable, Mapping, Optio
 from embed_data_graph.clinical.incomplete import UnkeyedFinding
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.source import SourceRef, optional_source
+from embed_data_graph.core.identity import Space, SpaceIds
 from embed_data_graph.core.entity import MutableEntity, Reference, readonly_mapping
 from embed_data_graph.core.graph import _ensure_graph
 from embed_data_graph.core.primitives import Laterality
@@ -138,6 +139,9 @@ class Exam(MutableEntity):
 
     kind = "exam"
     __key_fields__ = ("accession_number",)
+
+    def _primary_ids(self, space: Space) -> SpaceIds:
+        return SpaceIds(space, accession=self.accession_number)
     _references = (
         Reference("patient_id", "patient"),
         Reference("linked_accessions", "exam", "association", many=True),

@@ -7,6 +7,7 @@ from enum import IntEnum
 from typing import TYPE_CHECKING, Any, Dict, Hashable, Iterable, Mapping, Optional, Set, Tuple, Union
 
 from embed_data_graph.core.codes import Code
+from embed_data_graph.core.identity import Space, SpaceIds
 from embed_data_graph.core.entity import MutableEntity, Reference
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.source import SourceRef, optional_source
@@ -154,6 +155,15 @@ class Pathology(MutableEntity):
 
     kind = "pathology"
     __key_fields__ = ("identity",)
+
+    def _primary_ids(self, space: Space) -> SpaceIds:
+        return SpaceIds(space, patient_id=self.patient_id)
+
+    def _inherited_ids(self) -> Mapping[Space, SpaceIds]:
+        patient = self.patient
+        if patient is None:
+            return {}
+        return {space: SpaceIds(space, patient_id=ids.patient_id) for space, ids in patient._space_ids.items()}
     _references = (
         Reference("procedure_references", "procedure", many=True),
         Reference("finding_references", "finding", many=True),
@@ -538,6 +548,15 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
 
     kind = "registry"
     __key_fields__ = ("patient_id", "registry_id", "record_id")
+
+    def _primary_ids(self, space: Space) -> SpaceIds:
+        return SpaceIds(space, patient_id=self.patient_id)
+
+    def _inherited_ids(self) -> Mapping[Space, SpaceIds]:
+        patient = self.patient
+        if patient is None:
+            return {}
+        return {space: SpaceIds(space, patient_id=ids.patient_id) for space, ids in patient._space_ids.items()}
 
     patient_id: str
     """Patient the record belongs to; part of the key."""

@@ -24,6 +24,7 @@ from typing import (
 )
 
 from embed_data_graph.core.entity import MutableEntity, Reference
+from embed_data_graph.core.identity import Space, check_space
 from embed_data_graph.core.source import Issue, UnresolvedReference
 from embed_data_graph.core.tabular import Scalar, TableName, TableSchema
 
@@ -61,6 +62,12 @@ class DatasetGraph:
     source_scope : str or None, optional
         Default label for SourceRef diagnostics created by loads into this
         graph. None or empty means ``"in-memory"``.
+    primary_space : {"anon", "orig"}, optional
+        Identity space of every key, typed field and default lookup. Default
+        ``"anon"``, the anonymized EMBED identifiers. ``"orig"`` keys entities
+        by original (PHI) identifiers; ``load_embed`` then reads the
+        original-space partner of each default ``*_anon`` binding. Fixed for
+        the graph's lifetime and kept by pickle, partitions and selections.
 
     Attributes
     ----------
@@ -73,11 +80,20 @@ class DatasetGraph:
         keyed by the attachment the adapter could establish. They are not
         entities or inferred events.
 
+    Raises
+    ------
+    ValueError
+        ``primary_space`` is not ``"anon"`` or ``"orig"``.
+
     Notes
     -----
     Lookups return live objects or None. Collection properties are tuples in
     registration order; a rekeyed entity moves to the end. The graph opens no
     files and owns no pixels.
+
+    Identifiers in the other space are indexed separately per space, so
+    ``graph.patient(pid, space="orig")`` never matches an anonymized ID, even
+    one with the same text.
 
     Examples
     --------
@@ -89,11 +105,16 @@ class DatasetGraph:
     True
     """
 
-    def __init__(self, source_scope: Optional[str] = None) -> None:
+    def __init__(self, source_scope: Optional[str] = None, *, primary_space: Space = "anon") -> None:
+        self._primary_space: Space = check_space(primary_space, "primary_space")
+        self._read_phi = False
         self.source_scope = source_scope or "in-memory"
         self._entities: Dict[str, Dict[Hashable, Any]] = {kind: {} for kind in KINDS}
         self._referrers: Dict[Tuple[str, Hashable], Dict[Tuple[int, str], MutableEntity]] = defaultdict(dict)
         self._aliases: Dict[str, Dict[Hashable, MutableEntity]] = defaultdict(dict)
+        # Secondary-space identifiers, ``index@space -> value -> holders``. A value
+        # may be held by several entities (a data fact); lookups then decline.
+        self._space_holders: Dict[str, Dict[Hashable, Dict[int, MutableEntity]]] = defaultdict(dict)
         self._scoped: Dict[str, Dict[int, MutableEntity]] = defaultdict(dict)
         self._context: Set[int] = set()
         self.unresolved_records: Dict[Any, Any] = {}
@@ -113,6 +134,8 @@ class DatasetGraph:
         # are rebuilt from them on load.
         return {
             "source_scope": self.source_scope,
+            "primary_space": self._primary_space,
+            "read_phi": self._read_phi,
             "entities": [list(self._entities[kind].values()) for kind in KINDS],
             "context": [(entity.kind, entity.key) for kind in KINDS
                         for entity in self._entities[kind].values() if id(entity) in self._context],
@@ -121,13 +144,80 @@ class DatasetGraph:
         }
 
     def __setstate__(self, state: Dict[str, Any]) -> None:
-        self.__init__(state["source_scope"])  # type: ignore[misc]
+        self.__init__(state["source_scope"], primary_space=state["primary_space"])  # type: ignore[misc]
+        self._read_phi = state["read_phi"]
         for entities in state["entities"]:
             for entity in entities:
                 self._index(entity)
         self._context = {id(self._entities[kind][key]) for kind, key in state["context"]}
         self.unresolved_records = state["unresolved_records"]
         self.load_issues = state["load_issues"]
+
+    # -- identity spaces -----------------------------------------------------
+
+    @property
+    def primary_space(self) -> Space:
+        """Identity space of every key, typed field and default lookup.
+
+        Set by ``DatasetGraph(primary_space=...)`` and fixed for the graph's
+        lifetime. Default ``"anon"``.
+        """
+        return self._primary_space
+
+    @property
+    def contains_phi(self) -> bool:
+        """True when this graph may hold original-space (PHI) identifiers.
+
+        True for an ``orig``-primary graph, and once a load into this graph,
+        or into the graph it was copied from, read an original-space column:
+        a requested ``orig`` space or an explicit ``columns=`` binding of an
+        original-space column. It is a label, not an access control, and
+        never returns to False. Kept by pickle, partitions and selections.
+
+        Examples
+        --------
+        >>> from embed_data_graph import DatasetGraph
+        >>> DatasetGraph().contains_phi, DatasetGraph(primary_space="orig").contains_phi
+        (False, True)
+        """
+        return self._primary_space == "orig" or self._read_phi
+
+    def _space_index(self, index: str, space: Optional[Space]) -> Optional[str]:
+        """Alias index name for ``space``: None for the primary space's own registry."""
+
+        if space is None or check_space(space) == self._primary_space:
+            return None
+        return f"{index}@{space}"
+
+    def _space_holders_of(self, index: str, value: Hashable) -> Tuple[MutableEntity, ...]:
+        """Every entity holding ``value`` in a secondary-space index, in index order."""
+
+        return tuple(self._space_holders.get(index, {}).get(value, {}).values())
+
+    def _space_lookup(self, index: str, value: Hashable) -> Any:
+        """The one entity holding ``value`` in a secondary index; None for none or several."""
+
+        holders = self._space_holders_of(index, value)
+        return holders[0] if len(holders) == 1 else None
+
+    def _set_space_ids(self, entity: MutableEntity, ids: Any) -> None:
+        """Store or clear (None) the entity's identifiers in one secondary space.
+
+        ``ids`` is a ``SpaceIds`` whose space is not the primary space. Several
+        entities may hold the same secondary identifier.
+        """
+
+        from embed_data_graph.core.identity import SpaceIds
+
+        stored = dict(entity._space_ids)
+        space = ids.space if isinstance(ids, SpaceIds) else ids
+        if space == self._primary_space:
+            raise ValueError("secondary identifiers cannot be stored in the primary space")
+        if isinstance(ids, SpaceIds):
+            stored[space] = ids
+        else:
+            stored.pop(space, None)
+        self._apply_update(entity, {"_space_ids": stored})
 
     # -- registries ----------------------------------------------------------
 
@@ -231,16 +321,67 @@ class DatasetGraph:
             raise ValueError(f"Unknown entity kind {kind!r}; valid kinds: {', '.join(KINDS)}") from None
         return registry.get(key)
 
-    def patient(self, patient_id: str) -> Optional[Patient]:
-        """Return the patient with ``patient_id``, or None."""
+    def patient(self, patient_id: str, *, space: Optional[Space] = None) -> Optional[Patient]:
+        """Return the patient with ``patient_id``, or None.
+
+        Parameters
+        ----------
+        patient_id : str
+            Patient identifier in ``space``.
+        space : {"anon", "orig"} or None, optional
+            Identity space of ``patient_id``. Default None, or the primary
+            space, looks up the key; the other space looks up identifiers a
+            load paired with the patient.
+
+        Returns
+        -------
+        Patient or None
+            The patient, or None when no patient holds the identifier. In the
+            secondary space, None also when several patients hold it: a lookup
+            never picks one of them.
+
+        Raises
+        ------
+        ValueError
+            ``space`` is not an identity space.
+
+        Examples
+        --------
+        >>> from embed_data_graph import DatasetGraph, Patient
+        >>> graph = DatasetGraph()
+        >>> patient = graph.register(Patient("P1"))
+        >>> graph.patient("P1") is patient, graph.patient("P1", space="orig")
+        (True, None)
+        """
+        index = self._space_index("patient", space)
+        if index is not None:
+            return self._space_lookup(index, patient_id)  # type: ignore[no-any-return]
         return self.get("patient", patient_id)
 
-    def exam(self, accession: str) -> Optional[Exam]:
-        """Return the exam with ``accession``, or None."""
+    def exam(self, accession: str, *, space: Optional[Space] = None) -> Optional[Exam]:
+        """Return the exam with ``accession``, or None.
+
+        ``space`` selects the identity space of ``accession`` as in
+        ``patient``; default None is the primary space. A secondary accession
+        held by several exams finds none.
+        """
+        index = self._space_index("exam", space)
+        if index is not None:
+            return self._space_lookup(index, accession)  # type: ignore[no-any-return]
         return self.get("exam", accession)
 
-    def finding(self, accession: str, finding_number: Any) -> Optional[Finding]:
-        """Return the finding ``(accession, str(finding_number))``, or None."""
+    def finding(self, accession: str, finding_number: Any, *, space: Optional[Space] = None) -> Optional[Finding]:
+        """Return the finding ``(accession, str(finding_number))``, or None.
+
+        ``space`` selects the identity space of ``accession``, resolved
+        through the exam; default None is the primary space. Finding numbers
+        are the same in every space.
+        """
+        if self._space_index("exam", space) is not None:
+            exam = self.exam(accession, space=space)
+            if exam is None:
+                return None
+            accession = exam.accession_number
         return self.get("finding", (accession, str(finding_number)))
 
     def procedure(self, identity: ProcedureIdentity) -> Optional[Procedure]:
@@ -291,12 +432,28 @@ class DatasetGraph:
                else (patient_id, str(registry_id), str(record_id)))
         return self.get("registry", key)
 
-    def source_image(self, sop_uid: str) -> Optional[MammogramImage]:
-        """Return the original (non-derived) image with this source SOP UID, or None."""
+    def source_image(self, sop_uid: str, *, space: Optional[Space] = None) -> Optional[MammogramImage]:
+        """Return the original (non-derived) image with this source SOP UID, or None.
+
+        ``space`` selects the identity space of ``sop_uid``; default None is
+        the primary space. Each space has its own index, so a UID that is
+        equal in both spaces finds each space's image. A secondary UID held by
+        several images finds none.
+        """
+        index = self._space_index("sop", space)
+        if index is not None:
+            return self._space_lookup(index, sop_uid)  # type: ignore[no-any-return]
         return self._aliases["sop"].get(sop_uid)  # type: ignore[return-value]
 
-    def image_at_path(self, path: str) -> Optional[MammogramImage]:
-        """Return the original image with this source path alias, or None."""
+    def image_at_path(self, path: str, *, space: Optional[Space] = None) -> Optional[MammogramImage]:
+        """Return the original image with this source path alias, or None.
+
+        ``space`` selects the identity space of ``path``; default None is the
+        primary space. A secondary path held by several images finds none.
+        """
+        index = self._space_index("path", space)
+        if index is not None:
+            return self._space_lookup(index, path)  # type: ignore[no-any-return]
         return self._aliases["path"].get(path)  # type: ignore[return-value]
 
     def roi_at_source(self, path: str, position: int) -> Optional[RegionOfInterest]:
@@ -431,7 +588,10 @@ class DatasetGraph:
             for target in self._targets(entity, ref):
                 self._referrers[(ref.kind, target)][(id(entity), ref.field)] = entity
         for index, alias, _ in _aliases(entity, {}):
-            self._aliases[index][alias] = entity
+            if "@" in index:
+                self._space_holders[index].setdefault(alias, {})[id(entity)] = entity
+            else:
+                self._aliases[index][alias] = entity
         if isinstance(entity, Exam):
             for claimant in entity.asserted_patient_ids:
                 self._claimants[claimant][id(entity)] = entity
@@ -455,7 +615,13 @@ class DatasetGraph:
                     if not referrers:
                         del self._referrers[(ref.kind, target)]
         for index, alias, _ in _aliases(entity, {}):
-            if self._aliases[index].get(alias) is entity:
+            if "@" in index:
+                holders = self._space_holders[index].get(alias)
+                if holders is not None:
+                    holders.pop(id(entity), None)
+                    if not holders:
+                        del self._space_holders[index][alias]
+            elif self._aliases[index].get(alias) is entity:
                 del self._aliases[index][alias]
         if isinstance(entity, Exam):
             for claimant in entity.asserted_patient_ids:
@@ -511,12 +677,23 @@ class DatasetGraph:
 
     def _add(self, entities: Iterable[MutableEntity]) -> None:
         additions = list(entities)
+        for entity in additions:
+            if self._primary_space in entity._space_ids:
+                raise ValueError(f"{entity.kind} {entity.key!r} holds secondary identifiers in this "
+                                 f"graph's primary space {self._primary_space!r}")
         self._check_available({id(entity): (entity, {}) for entity in additions})
         # Context marks are id()s; a newly added object must not inherit the
         # mark of a departed object whose id it reuses.
         self._context.difference_update(id(entity) for entity in additions)
         for entity in additions:
             self._index(entity)
+
+    def _empty(self) -> DatasetGraph:
+        """A new empty graph with this graph's scope, primary space and PHI label."""
+
+        output = DatasetGraph(source_scope=self.source_scope, primary_space=self._primary_space)
+        output._read_phi = self._read_phi
+        return output
 
     def _require_member(self, entity: MutableEntity) -> None:
         if getattr(entity, "graph", None) is not self:
@@ -589,7 +766,7 @@ class DatasetGraph:
 
         self._require_member(entity)
         extracted = self._extract(entity)
-        DatasetGraph(source_scope=self.source_scope)._add(extracted)
+        self._empty()._add(extracted)
         return entity
 
     def _extract(self, entity: MutableEntity) -> List[MutableEntity]:
@@ -1245,7 +1422,7 @@ class DatasetGraph:
                 if inbound:
                     copy = copies[marker]
                     copy.update(linked_accessions={*getattr(copy, "linked_accessions"), *inbound})
-        output = DatasetGraph(source_scope=self.source_scope)
+        output = self._empty()
         output._add(copies.values())
         output._context = {id(copies[marker]) for marker in context}
         included = [*members.values(), *context.values()]
@@ -1304,8 +1481,8 @@ class DatasetGraph:
 
         check = validator or validate
         parts = self.partition(level=level, key=lambda obj: check(obj).valid)
-        valid = parts.get(True) or DatasetGraph(source_scope=self.source_scope)
-        invalid = parts.get(False) or DatasetGraph(source_scope=self.source_scope)
+        valid = parts.get(True) or self._empty()
+        invalid = parts.get(False) or self._empty()
         return valid, invalid
 
     def to_dict(self) -> Dict[str, Any]:
