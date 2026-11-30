@@ -34,7 +34,7 @@ def test_offset_timestamp_keeps_reported_day_and_utc_instant():
 
 def test_pandas_values():
     pd = pytest.importorskip("pandas")
-    assert parse_clinical_day(pd.Timestamp("2020-03-04 22:00", tz="US/Eastern")) == date(2020, 3, 4)
+    assert parse_clinical_day(pd.Timestamp("2020-03-04 22:00", tz="America/New_York")) == date(2020, 3, 4)
     assert parse_clinical_date(pd.Timestamp("2020-03-04 22:00")) == datetime(2020, 3, 4, 22, 0)
     assert parse_clinical_day(pd.NaT) is None
     assert parse_clinical_day(pd.NA) is None
