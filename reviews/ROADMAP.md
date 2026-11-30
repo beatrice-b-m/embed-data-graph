@@ -198,10 +198,74 @@ Each commit carries its golden diff and one draft migration line.
 
 Waiting:
 
-- **C2, C4:** the C0 audit output (`TableSpec` constancy check; the ID-12
-  exceptions table).
+- **C2, C4:** maintainer decisions D-a to D-e below, and the follow-up
+  checks that settle them (`reviews/audit/audit_followup_checks.py`).
 - **C6–C9, C11:** C2, in dependency order.
-- **C10:** C2, and the mammo-aligner `v0.4.0` tag (§7; implemented, awaiting merge).
+- **C10:** C2. mammo-aligner `v0.4.0` is tagged (§7).
+
+### C0 audit outcome (2026-11-30)
+
+The audit ran over ten tables (v1b/v1c image metadata, the v1b PACS pickle,
+MagView anon and phi_anon, the registry, WIP V2 MG cleaned and raw, V2 MRI
+expanded and reduced). Five review sessions checked it by topic. Their
+findings and counts live outside git, with the maintainer's audit outputs; the
+conclusions that change this roadmap are below.
+
+**Decisions pending (each settled by one follow-up check):**
+
+| # | Decision | Recommendation |
+|---|---|---|
+| D-a | Registry key `(empi_anon, TUMOR_RECORD_NUMBER)`; `cancer_outcome_registry_id` becomes a nullable attribute that MagView points at. It is too often null, and too coarse, to key tumors. | Adopt if the pair is unique (K2). |
+| D-b | MagView pathology keyed by procedure × finding. `path*`, `path_severity`, `technique`, `biopsite`, `loc` and `bdistance` vary within a procedure. | Adopt if constant at that key (K1); otherwise the row is the grain. |
+| D-c | C4 settles original-only names (DICOM date elements, MRN aliases, `OtherPatientIDs`, `SOPInstanceUID_original`) by table version, like DICOM tag names. | Adopt. |
+| D-d | `frame_count` stops reading `ImagesInAcquisition`, which is not a frame count outside Hologic v1. ◆ | Adopt (K8 confirms). |
+| D-e | Keep the `empi_anon → PatientID` exception only if `PatientID` is the EMPI. | K3. |
+
+**Scope changes by item:**
+
+- **C2:** spec drafts exist for MagView (full map), image metadata and the
+  registry. A spec check is one-way: a mapped level must be constant at that
+  level. `suggested_level` is not used as a rule. `registry.vital_status` is
+  patient-level. Registry and MagView `dt_*`/birth columns get date roles;
+  life-event ages get age roles. V2 MG and MRI specs stay after 0.4.0 (Q9).
+- **C3 follow-ups:** move `source_code` (`1.0` → `1`) into `core/parsers.py`
+  and use it in `vocabulary_parser` for decode and compare. This blocks C7.
+  Accept `YYYYMMDD.0`. `EXAM_AGE`'s upper bound depends on K7.
+- **C4:** the strip rule plus four exceptions covers every table. Remove
+  `empi` from the image candidates and `acc_anon`/`empi_anon` from MR. Learn
+  pairs only where both sides are populated. Tests cover a UID identical in
+  both spaces and a placeholder anon value. Registry and MRI resolve at the
+  patient level through MagView pairs.
+- **C6:** `linkedaccession_anon` is set-valued per exam. An exam or series
+  key meeting two patients raises an identity issue and is never re-parented.
+  Compare normalizers keep multi-release image loads from conflicting on
+  formatting. A stray header row must not create an image.
+- **C7:**
+  - lenient enums keep the raw `ViewPosition` and `FinalImageType` codes;
+  - dates go through `CLINICAL_DAY`;
+  - depth digits are grid codes, not unknown;
+  - registry `LATERALITY` uses NAACCR codes, not the `Laterality` enum;
+  - zero life-event ages map to missing if K7 confirms.
+- **C8:**
+  - YES/NO implant flag;
+  - pixel spacing parsed from tuple text;
+  - `WHOLE_NUMBER` for `BitsStored`, `SeriesNumber` and `InstanceNumber`;
+  - `NUMBER` for thickness and force;
+  - add `SliceThickness`/`SpacingBetweenSlices`;
+  - parse MagView `loc`, since the catalog codes it.
+- **Image paths (C6, ◆):** no audited path has a `cohortN` parent. Parse the
+  last four components.
+- **C10:** `PatientOrientation` is tuple text everywhere. Alignment comes from
+  orientation first, then FOV, then IOP. Unknown is expected for GE Pristina
+  v1 DBT, Fuji and Siemens slices. MR gets no alignment. FOV trust depends on
+  K13.
+- **D1:**
+  - time columns need left-padding as well as text reads;
+  - ROIs come from v1c when several releases load;
+  - declare image table versions;
+  - never derive age from anonymized dates.
+- **CORE2-13 (after 0.4.0):** the image-stack requirements are recorded with
+  the review. A series is not a stack in MG or MR.
 - **C12:** folded into C6. `Provenance.release` exists since C1; the
   `release=` argument lands when the router first writes segments.
 
@@ -262,7 +326,7 @@ marked ◆.
 |---|---|---|
 | **embed-roi-curation** | Its cutover (`minimal-refactor`) deletes most of the old modules (`loading.py`, `persistence.py`, `translation/pipeline.py`, `visualization.py`, `review.py`, `annotation/selection.py`). The rebuilt code already plans to:<ul><li>use `source_frame_indices`;</li><li>use `DatasetGraph(source_scope=...)`;</li><li>use the public resolver, or a labelled transitional read until C2;</li><li>drop the `source_path` override;</li><li>import no graph orientation or FOV types.</li></ul>What remains:<ul><li>rename `frame_indices` in `depth/inference.py` (:65, :191, :211, :219, :222) during the cutover;</li><li>import the B20 function once its semantics are confirmed and it lands;</li><li>ID-11: migrate to `primary_space="orig"` plus `ids["anon"]` after C4;</li><li>keep the EMBED row writer and ROI lineage (I-9, I-10);</li><li>move to Python 3.12;</li><li>keep its interop smoke test (`Box` module path, `RegionOfInterest(**doc)`).</li></ul> | Its cutover; then as each library item lands |
 | **embed-label-pipeline (ELP)** | Update the `conflicting_clinical_values` constant and the context parsing to the new registry codes (C5). Keep the join between `record_key` and `entity_key` (B16). Switch `resolve_columns` (8 sites) to the public resolver (C2). Optionally replace its pathology→exam join with `exam_pathology` (C9), and its per-table loop with `tables(names=)` (B24). Pick up the C6 subject changes for MagView, `duplicate_finding_number` and image issues. | **One bump after 0.4.0 is tagged** (maintainer, 2026-11-30): ELP stays on 0.3.1 throughout the refactor, so no intermediate compatibility is needed. |
-| **mammo-aligner** (maintainer) | **Implemented, awaiting merge and tag (2026-11-30)** on branch `claude/v0-4-0-interop-caddb1` (`b3e14f0`; 297 tests pass): A4 public `Alignment.transform(target)`; A6 `realign_box(..., half_open=True)`, which needs `size`; root exports of `Laterality`, `PatientOrientation`, `FovRotation`, `FovHorizontalFlip`, `ProjectionSide` and `Manufacturer`; `pd.NA`/NaN treated as missing; version 0.4.0. A1 and A3 dropped. C10 pins the `v0.4.0` tag and uses `realign_box(half_open=True)` for ROIs, so the library keeps no box-flip arithmetic of its own. | Merge and tag `v0.4.0` before C10 |
+| **mammo-aligner** (maintainer) | **Released as `v0.4.0` (2026-11-30; PR #13 merged, tag `5dcb025`)**: A4 public `Alignment.transform(target)`; A6 `realign_box(..., half_open=True)`, which needs `size`; root exports of `Laterality`, `PatientOrientation`, `FovRotation`, `FovHorizontalFlip`, `ProjectionSide` and `Manufacturer`; `pd.NA`/NaN treated as missing; version 0.4.0. A1 and A3 dropped. C10 pins the `v0.4.0` tag and uses `realign_box(half_open=True)` for ROIs, so the library keeps no box-flip arithmetic of its own. | Done |
 | **mammo-landmark-pipeline** | Receives the B1 snippets. | B1 |
 | **embed-graph-vis** | Receives an as-is copy (A2). | A2 |
 
