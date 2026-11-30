@@ -24,16 +24,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import FrozenSet, Literal, Optional, Tuple, get_args
 
-__all__ = ["PHI_SPACES", "SPACES", "Space", "SpaceIds"]
+__all__ = ["SPACES", "Space", "SpaceIds"]
 
 Space = Literal["anon", "orig"]
 """Identity space of an identifier: anonymized (``anon``) or original PHI (``orig``)."""
 
 SPACES: Tuple[Space, ...] = get_args(Space)
 """The two identity spaces, ``("anon", "orig")``."""
-
-PHI_SPACES: FrozenSet[Space] = frozenset({"orig"})
-"""Spaces whose values are protected health information."""
 
 
 @dataclass(frozen=True)

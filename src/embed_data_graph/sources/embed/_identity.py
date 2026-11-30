@@ -25,7 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Iterable, Mapping, Optional
 
-from embed_data_graph.core.identity import SPACES, Space, SpaceIds, check_space, other_space
+from embed_data_graph.core.identity import Space, SpaceIds, check_space, other_space
 from embed_data_graph.core.source import Issue
 from embed_data_graph.sources.embed.issue_codes import issue
 from embed_data_graph.sources.embed.spaces import SITE_MRN_COLUMNS, TableSpaces, TableVersion, classify_columns
@@ -377,4 +377,4 @@ def _rewrite(row: Any, slots: list[_Slot], resolved: Mapping[str, Mapping[str, s
     return replace(row, mapping=mapping)
 
 
-__all__ = ["SPACES", "SpacePlan", "apply_space_pairs", "requested_spaces", "resolve_spaces"]
+__all__ = ["SpacePlan", "apply_space_pairs", "requested_spaces", "resolve_spaces"]
