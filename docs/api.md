@@ -482,10 +482,13 @@ side. It is computed on each access.
 `source_paths` stores location aliases. The source SOP UID is the mapped explicit
 SOP column or, without one, the `source_path` filename with a case-insensitive
 `.dcm` suffix removed, whatever directories hold it; a path with another suffix
-or an empty stem names no UID. Image and ROI rows apply the same rule. A path
-whose trailing components match `cohortN/patient/study/series/SOP.dcm` also
-supplies patient, study and series facts, but the layout never decides whether
-an image loads. Explicit UID wins over disagreement with `source_sop_path_mismatch`,
+or an empty stem names no UID. Image and ROI rows apply the same rule. The last
+four components of a path are read as EMBED's `patient/study/series/SOP.dcm`
+layout and also supply patient, study and series facts, whatever directories
+precede them (EMBED has no fixed parent directory, and 3D paths add a level);
+a path with fewer components supplies none. The layout never decides whether
+an image loads, and a path patient that disagrees with the bound patient is
+reported as `source_patient_path_mismatch`. Explicit UID wins over disagreement with `source_sop_path_mismatch`,
 and the conflicting path UID is not a SOP alias; the supplied path remains a
 location alias for the explicit UID. A row with no explicit ID, no explicit SOP
 and no `<SOP>.dcm` filename is dropped with `unresolved_image_identity`. Derivatives require explicit model IDs and

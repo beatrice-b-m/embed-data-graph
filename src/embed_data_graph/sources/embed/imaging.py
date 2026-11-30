@@ -366,8 +366,12 @@ def _path_sop_uid(path: Optional[str]) -> Optional[str]:
 
 
 def _parse_embed_path(path: Optional[str]) -> Optional[dict[str, str]]:
-    """Return patient, study and series facts from a ``cohortN/patient/study/series/SOP.dcm`` path.
+    """Return patient, study and series facts from a ``.../patient/study/series/SOP.dcm`` path.
 
+    EMBED paths end in these four components in every release and in both
+    identity spaces; the directories above them vary (no ``cohortN`` parent,
+    and 3D paths add a level), so they are not checked. A path with fewer
+    than four components below its root (``/`` or a Windows drive) gives None.
     These facts are optional context; image identity comes from
     :func:`_path_sop_uid`, which accepts any directory layout.
     """
@@ -375,11 +379,14 @@ def _parse_embed_path(path: Optional[str]) -> Optional[dict[str, str]]:
     uid = _path_sop_uid(path)
     if path is None or uid is None:
         return None
-    parts = PurePosixPath(path.replace("\\", "/")).parts
-    if len(parts) < 5:
+    location = PurePosixPath(path.replace("\\", "/"))
+    parts = location.parts[1:] if location.anchor else location.parts
+    if parts and parts[0].endswith(":"):
+        parts = parts[1:]  # a Windows drive is a root, not a directory
+    if len(parts) < 4:
         return None
-    cohort, patient, study, series, _ = parts[-5:]
-    if not cohort.startswith("cohort") or not cohort[6:].isdigit() or not all((patient, study, series)):
+    patient, study, series, _ = parts[-4:]
+    if not all((patient, study, series)):
         return None
     return dict(patient_id=patient, study_instance_uid=study, series_instance_uid=series, source_sop_instance_uid=uid)
 

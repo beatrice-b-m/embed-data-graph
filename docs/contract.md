@@ -93,9 +93,9 @@ context exam date has no as-of date and is never treated as known earlier.
 
 An image's mutable `image_id` is separate from its source SOP UID and path aliases.
 Without an explicit SOP UID, the adapter takes source identity from the
-`<SOP>.dcm` filename in any directory layout. The EMBED path convention
-`cohortN/patient/study/series/SOP.dcm` additionally supplies patient, study and
-series context. Explicit SOP UIDs take precedence over conflicting
+`<SOP>.dcm` filename in any directory layout. The last four components of a
+path, EMBED's `patient/study/series/SOP.dcm` convention, additionally supply
+patient, study and series context, whatever directories precede them. Explicit SOP UIDs take precedence over conflicting
 path-derived UIDs. Derivatives have explicit IDs and `derived_from`.
 
 Image metadata describes the stored DICOM frame. The library never reorients or

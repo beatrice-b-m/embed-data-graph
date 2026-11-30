@@ -200,8 +200,9 @@ def load_embed(
         skips explicit input. Image rows can also project ROI collections.
         An image's source SOP UID is the mapped explicit SOP column, else the
         source-path filename minus a case-insensitive ``.dcm`` suffix in any
-        directory layout; a ``cohortN/patient/study/series/SOP.dcm`` path also
-        supplies patient, study and series facts. Rows with neither, and no
+        directory layout; the last four components of a path, read as EMBED's
+        ``patient/study/series/SOP.dcm`` layout, also supply patient, study
+        and series facts, whatever directories precede them. Rows with neither, and no
         explicit ``image_id``, are dropped with ``unresolved_image_identity``.
         Missing/null ROI coordinates preserve the collection; an explicit empty
         list clears it. Explicit rois take precedence for addressed images.

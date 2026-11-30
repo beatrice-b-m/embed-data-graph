@@ -4,7 +4,7 @@ import pytest
 
 from embed_data_graph import load_embed
 
-ANON_PATH = "/mnt/data/anon/1.2.3.dcm"
+ANON_PATH = "/anon/1.2.3.dcm"
 COHORT_PATH = "/data/cohort2/P1/S1/SE1/1.2.3.dcm"
 
 
@@ -17,7 +17,7 @@ def codes(report):
     [
         ({"anon_dicom_path": ANON_PATH, "empi_anon": "P1", "acc_anon": "A1"}, None),
         (
-            {"original_path": r"D:\originals\2019\exam 7\1.2.3.DCM", "empi": "P1", "acc": "A1"},
+            {"original_path": r"D:\originals\exam 7\1.2.3.DCM", "empi": "P1", "acc": "A1"},
             {"images": {"source_path": "original_path", "patient_id": "empi", "accession": "acc"}},
         ),
     ],
@@ -127,3 +127,25 @@ def test_path_that_names_no_sop_loads_under_an_explicit_image_id():
 
     assert report.graph.image("img-1") is not None
     assert codes(report) == []
+
+
+@pytest.mark.parametrize("path", [
+    "cohort1/P1/S1/SE1/1.2.3.dcm",
+    "/mnt/embed/images_v2/P1/S1/SE1/1.2.3.dcm",
+    "/mnt/embed/3d/extra/P1/S1/SE1/1.2.3.dcm",
+    "P1/S1/SE1/1.2.3.dcm",
+])
+def test_the_last_four_path_components_are_patient_study_series_and_sop(path):
+    report = load_embed(images=[{"anon_dicom_path": path, "acc_anon": "A1"}])
+
+    (image,) = report.graph.images
+    assert (image.patient_id, image.study_instance_uid, image.series_instance_uid) == ("P1", "S1", "SE1")
+    assert image.source_sop_instance_uid == "1.2.3"
+    assert codes(report) == []
+
+
+def test_a_path_patient_that_disagrees_with_the_bound_patient_is_reported():
+    report = load_embed(images=[{"anon_dicom_path": "/mnt/embed/P9/S1/SE1/1.2.3.dcm", "empi_anon": "P1"}])
+
+    assert report.graph.images[0].patient_id == "P1"
+    assert codes(report) == ["source_patient_path_mismatch"]
