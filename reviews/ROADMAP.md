@@ -198,8 +198,9 @@ Each commit carries its golden diff and one draft migration line.
 
 Waiting:
 
-- **C2, C4:** maintainer decisions D-a to D-e below, and the follow-up
-  checks that settle them (`reviews/audit/audit_followup_checks.py`).
+- **C2, C4:** unblocked; D-a to D-e are decided (below). The follow-up
+  checks (`reviews/audit/audit_followup_checks.py`) confirm them and settle
+  smaller details; their results adjust C2/C4 but do not gate starting.
 - **C6–C9, C11:** C2, in dependency order.
 - **C10:** C2. mammo-aligner `v0.4.0` is tagged (§7).
 
@@ -211,15 +212,21 @@ expanded and reduced). Five review sessions checked it by topic. Their
 findings and counts live outside git, with the maintainer's audit outputs; the
 conclusions that change this roadmap are below.
 
-**Decisions pending (each settled by one follow-up check):**
+**Decisions (maintainer, 2026-11-30):**
 
-| # | Decision | Recommendation |
+| # | Decision | Confirmation |
 |---|---|---|
-| D-a | Registry key `(empi_anon, TUMOR_RECORD_NUMBER)`; `cancer_outcome_registry_id` becomes a nullable attribute that MagView points at. It is too often null, and too coarse, to key tumors. | Adopt if the pair is unique (K2). |
-| D-b | MagView pathology keyed by procedure × finding. `path*`, `path_severity`, `technique`, `biopsite`, `loc` and `bdistance` vary within a procedure. | Adopt if constant at that key (K1); otherwise the row is the grain. |
-| D-c | C4 settles original-only names (DICOM date elements, MRN aliases, `OtherPatientIDs`, `SOPInstanceUID_original`) by table version, like DICOM tag names. | Adopt. |
-| D-d | `frame_count` stops reading `ImagesInAcquisition`, which is not a frame count outside Hologic v1. ◆ | Adopt (K8 confirms). |
-| D-e | Keep the `empi_anon → PatientID` exception only if `PatientID` is the EMPI. | K3. |
+| D-a | **Adopted.** Registry key `(empi_anon, TUMOR_RECORD_NUMBER)`; `cancer_outcome_registry_id` becomes a nullable attribute that MagView points at. It is too often null, and too coarse, to key tumors. ◆ | K2: pair unique. Duplicates would be reported as duplicate identities, never merged. |
+| D-b | **Adopted.** MagView pathology keyed by procedure × finding `(empi_anon, procdate_anon, type, bside, acc_anon, numfind)`. `path*`, `path_severity`, `technique`, `biopsite`, `loc` and `bdistance` move there from procedure. ◆ | K1. Residual variation surfaces as `conflicting_value`. |
+| D-c | **Adopted.** C4 settles original-only names (DICOM date elements, MRN aliases, `OtherPatientIDs`, `SOPInstanceUID_original`) by table version, like DICOM tag names. | — |
+| D-d | **Adopted.** `frame_count` stops reading `ImagesInAcquisition`, which is not a frame count outside Hologic v1; it reads `NumberOfFrames` when present, and `ImagesInAcquisition` stays its own raw attribute. ◆ | K8. |
+| D-e | **Settled: `PatientID` is the EMPI.** Keep the `empi_anon → PatientID` exception. `cmrn`, `ejcmrn` and `euhmrn` are site-level MRNs merged into the single `empi`: they load as original-space patient attributes (bind, don't drop) but are **never** identity keys or pairing candidates. | K3 confirms. |
+
+**Meanings from the maintainer:** `open_data_flag` marks patients included in
+the public credentialed-access EMBED Open Data release (v1 cohorts 1 and 2).
+`ethnic` is a self-reported race code; its dictionary is not known. `dstatus`
+is unknown. These go to the embed-mcp change list; the library keeps the
+raw values.
 
 **Scope changes by item:**
 
