@@ -50,6 +50,15 @@ The claims an exam asserts therefore do not depend
 on the order in which tables are loaded. An image row whose patient column
 disagrees with its EMBED path claims the column's patient and is reported.
 
+Identity is in one space per graph: anonymized by default, original with
+`DatasetGraph(primary_space="orig")`. Keys, typed fields and default lookups
+never mix spaces. Identifiers in the other space live in `entity.ids[space]`
+and their own per-space indexes; they are loaded only when requested, learned
+only from rows that populate both sides, and never chosen when one value pairs
+with several entities. A row whose identifier exists only in the secondary
+space resolves through learned pairs or leaves that identifier out with an
+issue; dates never translate.
+
 A finding's side is an attribute, not part of its two-part graph key. In EMBED a supplied
 null finding side means bilateral (code `B`) and projects to both breast sides;
 a side column absent from every row leaves the side unknown. Finding sides list

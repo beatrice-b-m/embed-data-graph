@@ -72,11 +72,13 @@ module of their own:
 | `embed_data_graph.clinical.histories` | Reported medication, procedure and cancer history |
 | `embed_data_graph.clinical.incomplete` | Records kept without a complete identity |
 | `embed_data_graph.core.anatomy` | Anatomical position, quadrant and clock values |
+| `embed_data_graph.core.identity` | `SpaceIds` (what `entity.ids` holds), the `Space` type and `SPACES` |
 | `embed_data_graph.core.parsers` | `Parser`, `ParseError`, scalar parsers and plausibility ranges |
 | `embed_data_graph.core.source_store` | `SourceConflictError` and the segment types behind `source_values` |
 | `embed_data_graph.sources.embed.issue_codes` | `ISSUE_SEVERITY` and the `IssueCode` type |
 | `embed_data_graph.core.tabular` | `TableSchema`, `TableName`, `TABLE_NAMES`, `Scalar` |
 | `embed_data_graph.sources.embed.columns` | `DEFAULT_COLUMNS`, the `resolve_columns` resolver and `ResolvedTable` |
+| `embed_data_graph.sources.embed.spaces` | `classify_columns`, `TableSpaces`, `PHI_EXCEPTIONS`, `TableVersion` and the original-only name sets |
 | `embed_data_graph.sources.embed.specs` | `TableSpec`, `ColumnRule`, `TABLE_SPECS` and the level, role and space types |
 | `embed_data_graph.sources.embed.vocabulary` | EMBED code vocabularies |
 
@@ -180,6 +182,57 @@ the group is added to the copied exam's `linked_accessions` for the same reason.
 The context mark is fixed when the partition is made and ends when the entity is
 removed or moved. Copy failures raise an informative error; consumer
 `__deepcopy__` hooks are supported.
+
+### Identity spaces
+
+EMBED identifiers come in two spaces: anonymized (`anon`, the `*_anon`
+columns) and original (`orig`, PHI, present only on approved servers). A graph
+keys every entity in one primary space, `DatasetGraph(primary_space="anon")`
+by default; `"orig"` keys by original identifiers. Every typed field and
+default lookup is in the primary space. Identifiers in the other space are
+stored on the entity, as `entity.ids["orig"]` (a `core.identity.SpaceIds`),
+and indexed separately per space:
+
+```python
+from embed_data_graph import load_embed
+
+rows = [{"empi_anon": "P1", "empi": "M1", "acc_anon": "A1", "accession": "X1", "numfind": 1}]
+graph = load_embed(magview=rows, spaces=("anon", "orig")).graph
+exam = graph.exam("A1")
+assert exam.ids["orig"].accession == "X1"
+assert graph.exam("X1", space="orig") is exam
+assert graph.finding("X1", 1, space="orig") is graph.finding("A1", 1)
+assert graph.exam("X1") is None and graph.contains_phi
+```
+
+`patient`, `exam`, `finding`, `source_image` and `image_at_path` take
+`space=`. A value equal in both spaces finds each space's own entity. A
+secondary identifier several entities hold (one original image accession
+paired with several `acc_anon`) is kept on each, and a lookup by it returns
+None rather than choosing. `contains_phi` is True for an `orig`-primary graph,
+while any entity holds original identifiers, and once a load read original
+columns into the graph or the graph it was copied from; pickle, partitions and
+selections keep it and `primary_space`.
+
+`load_embed` reads original columns only on request (`spaces=("anon",
+"orig")`); otherwise they are left out of every row, and a `phi` table (original
+identifiers only) raises `ValueError`. `sources.embed.spaces.classify_columns`
+shows how a table is read: declared spaces from the specs, then pairing (per-load
+`phi_pairs=`, then `PHI_EXCEPTIONS`, then stripping `_anon`, case-insensitively),
+then the table version for DICOM tag and date names and the other original-only
+names. Versions are declared with `table_versions=` or detected from anonymized
+columns and non-DICOM original partners; DICOM names are never evidence, so
+declare the version of image metadata tables. The site MRNs `cmrn`, `ejcmrn`
+and `euhmrn` are original-space attributes, never keys or pairing partners.
+
+A pair is learned only from a row where both values are populated (the
+anonymizer writes a placeholder where the original is null). A row whose
+identifier exists only in the other space resolves through pairs learned in the
+same call or earlier loads; with no partner its identifier is left out with
+`missing_primary_identity`, with several partners with `ambiguous_phi_pair`.
+Dates and ages never translate between spaces, because anonymized dates are
+patient-shifted and the library never shifts dates. An explicit `columns=`
+binding is trusted as the primary-space column and pairs nothing.
 
 ## Semantic loading
 
