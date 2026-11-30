@@ -11,7 +11,8 @@ names, null fractions, distinct counts and level evidence stay, so reviewers
 still see that the column exists. The rules:
 
 * person names and staff: patient, operator, physician, surgeon, radiologist,
-  technologist, reader and similar name or ID columns, including ``path_dr``;
+  technologist, reader and similar name or ID columns, including ``path_dr``,
+  staff initials (``init``, ``tech_init``, ``binit``) and ``rnumber``;
 * addresses and contact details, including institution addresses;
 * device identifiers: serial numbers (anonymized ones too), station names,
   device and detector IDs;
@@ -79,7 +80,7 @@ RULES: Tuple[Tuple[str, str, bool], ...] = (
     ("person name or staff", r"patient.?s?.?name|other.?patient.?names|birth.?name|physician|operator|surgeon|"
                              r"radiologist|technologist|reader|responsible.?person|person.?name|performing|"
                              r"referring|requesting|ordering|signed.?by|author|provider|staff|doctor|"
-                             r"(^|_)dr($|_)", False),
+                             r"(^|_)dr($|_)|(^|_)(b|tech_)?init($|_)|initials|rnumber", False),
     ("address or contact", r"address|phone|e.?mail|(^|_)zip|postal|street|(^|_)city($|_)", False),
     ("device identifier", r"serial|station.?name|device.?uid|device.?id|detector.?id|gantry.?id", False),
     ("raw location code", r"loc_?num|_loc($|_)", True),
