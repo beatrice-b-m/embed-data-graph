@@ -201,7 +201,7 @@ Waiting:
 - **C2, C4:** the C0 audit output (`TableSpec` constancy check; the ID-12
   exceptions table).
 - **C6–C9, C11:** C2, in dependency order.
-- **C10:** mammo-aligner A6 or A4 (§7).
+- **C10:** C2, and the mammo-aligner `v0.4.0` tag (§7; implemented, awaiting merge).
 - **C12:** folded into C6. `Provenance.release` exists since C1; the
   `release=` argument lands when the router first writes segments.
 
@@ -262,7 +262,7 @@ marked ◆.
 |---|---|---|
 | **embed-roi-curation** | Its cutover (`minimal-refactor`) deletes most of the old modules (`loading.py`, `persistence.py`, `translation/pipeline.py`, `visualization.py`, `review.py`, `annotation/selection.py`). The rebuilt code already plans to:<ul><li>use `source_frame_indices`;</li><li>use `DatasetGraph(source_scope=...)`;</li><li>use the public resolver, or a labelled transitional read until C2;</li><li>drop the `source_path` override;</li><li>import no graph orientation or FOV types.</li></ul>What remains:<ul><li>rename `frame_indices` in `depth/inference.py` (:65, :191, :211, :219, :222) during the cutover;</li><li>import the B20 function once its semantics are confirmed and it lands;</li><li>ID-11: migrate to `primary_space="orig"` plus `ids["anon"]` after C4;</li><li>keep the EMBED row writer and ROI lineage (I-9, I-10);</li><li>move to Python 3.12;</li><li>keep its interop smoke test (`Box` module path, `RegionOfInterest(**doc)`).</li></ul> | Its cutover; then as each library item lands |
 | **embed-label-pipeline (ELP)** | Update the `conflicting_clinical_values` constant and the context parsing to the new registry codes (C5). Keep the join between `record_key` and `entity_key` (B16). Switch `resolve_columns` (8 sites) to the public resolver (C2). Optionally replace its pathology→exam join with `exam_pathology` (C9), and its per-table loop with `tables(names=)` (B24). Pick up the C6 subject changes for MagView, `duplicate_finding_number` and image issues. | **One bump after 0.4.0 is tagged** (maintainer, 2026-11-30): ELP stays on 0.3.1 throughout the refactor, so no intermediate compatibility is needed. |
-| **mammo-aligner** (maintainer) | Required by C10: **A6**, half-open float boxes in `realign_box`, or **A4**, a public `transform`. Also **A5**, stable tags. Export its type classes from the package root. | Before C10 |
+| **mammo-aligner** (maintainer) | **Implemented, awaiting merge and tag (2026-11-30)** on branch `claude/v0-4-0-interop-caddb1` (`b3e14f0`; 297 tests pass): A4 public `Alignment.transform(target)`; A6 `realign_box(..., half_open=True)`, which needs `size`; root exports of `Laterality`, `PatientOrientation`, `FovRotation`, `FovHorizontalFlip`, `ProjectionSide` and `Manufacturer`; `pd.NA`/NaN treated as missing; version 0.4.0. A1 and A3 dropped. C10 pins the `v0.4.0` tag and uses `realign_box(half_open=True)` for ROIs, so the library keeps no box-flip arithmetic of its own. | Merge and tag `v0.4.0` before C10 |
 | **mammo-landmark-pipeline** | Receives the B1 snippets. | B1 |
 | **embed-graph-vis** | Receives an as-is copy (A2). | A2 |
 
