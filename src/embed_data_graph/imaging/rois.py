@@ -242,7 +242,8 @@ class RegionOfInterest(MutableEntity):
     def _source_aliases(self, overrides: Mapping[str, Any]) -> Iterable[Tuple[str, Any, bool]]:
         """Yield the ``(source_path, collection_position)`` lookup when both are set."""
 
-        yield from self._space_aliases(overrides)
+        if self._space_ids or "_space_ids" in overrides:
+            yield from self._space_aliases(overrides)
         path = overrides.get("source_path", self.source_path)
         position = overrides.get("collection_position", self.collection_position)
         if path is not None and position is not None:

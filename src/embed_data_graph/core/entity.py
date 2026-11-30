@@ -168,6 +168,8 @@ class MutableEntity:
         ROIs add their source locations.
         """
 
+        if not self._space_ids and "_space_ids" not in overrides:
+            return ()
         return self._space_aliases(overrides)
 
     def _space_aliases(self, overrides: Mapping[str, Any]) -> Iterable[Tuple[str, Any, bool]]:

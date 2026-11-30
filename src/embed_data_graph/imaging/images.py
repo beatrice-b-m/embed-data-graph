@@ -284,7 +284,8 @@ class MammogramImage(MutableEntity):
 
         if value("derived_from") is not None:
             return
-        yield from self._space_aliases(overrides)
+        if self._space_ids or "_space_ids" in overrides:
+            yield from self._space_aliases(overrides)
         uid = value("source_sop_instance_uid")
         if uid:
             yield "sop", uid, True

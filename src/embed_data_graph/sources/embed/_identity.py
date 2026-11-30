@@ -100,7 +100,7 @@ def resolve_spaces(
     for table, rows in materialized.items():
         if not rows and table not in versions and table not in overrides:
             continue
-        columns = list(dict.fromkeys(name for row in rows for name in row.mapping))
+        columns = _columns(rows)
         spaces = classify_columns(table, columns, version=versions.get(table),  # type: ignore[arg-type]
                                   phi_pairs=overrides.get(table))
         if spaces.version == "phi" and "orig" not in requested and (spaces.declared == "phi" or classify_columns(
@@ -143,6 +143,24 @@ def resolve_spaces(
             continue
         result[table] = [_rewrite(row, slots, resolved, graph, plan.secondary, issues) for row in result[table]]
     return result, plan
+
+
+def _columns(rows: list[Any]) -> list[str]:
+    """Every column name of a table, in first-seen order.
+
+    Rows of one DataFrame share a key layout, so each new layout is scanned
+    once instead of every cell.
+    """
+
+    found: dict[str, None] = {}
+    previous: Any = None
+    for row in rows:
+        keys = row.mapping.keys()
+        if previous is not None and keys == previous:
+            continue
+        previous = keys
+        found.update(dict.fromkeys(keys))
+    return list(found)
 
 
 def apply_space_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issue]) -> None:

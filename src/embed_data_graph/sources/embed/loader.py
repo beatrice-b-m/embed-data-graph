@@ -303,9 +303,9 @@ def load_embed(
         them. Repeated merge loads therefore retain repeated rows.
     spaces : iterable of {"anon", "orig"} or None, optional
         Identity spaces to read. Default None reads the graph's primary space
-        and ``"anon"``; original-space (PHI) columns are then left out of
-        every row before loading, except columns bound explicitly through
-        ``columns``. Must include the graph's primary space. With both
+        and ``"anon"``, so an anonymized-primary graph reads no original
+        space: original (PHI) columns are left out of every row before
+        loading, except columns bound explicitly through ``columns``. Must include the graph's primary space. With both
         spaces, each entity is keyed in the primary space and the other
         space's identifiers are stored in ``entity.ids`` and indexed for
         ``graph.patient(..., space=...)`` and the other space lookups. Pairs
