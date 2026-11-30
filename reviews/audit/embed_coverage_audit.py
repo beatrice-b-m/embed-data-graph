@@ -68,8 +68,8 @@ Outputs, written to ``--out``:
 * ``identity_spaces.json``: identity evidence per table, plus the proposed
   ``PHI_EXCEPTIONS`` seed and crosswalk coverage.
 * ``tables/NAME.json``: one checkpoint per table, written as soon as that
-  table finishes; ``tables/_cross_table.json`` holds the last cross-table
-  results.
+  table finishes; ``tables/_agreement/A~B.json`` one per table pair compared;
+  ``tables/_cross_table.json`` holds the last cross-table results.
 
 The four summary files are rewritten after every table, so they always reflect
 the tables finished so far.
@@ -113,6 +113,7 @@ from itertools import combinations
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, TypeVar
 
+import numpy as np
 import pandas as pd
 
 IDENTIFIER_PATTERN = re.compile(
@@ -856,47 +857,146 @@ def shared_key(a: pd.DataFrame, b: pd.DataFrame) -> Optional[Tuple[str, str]]:
     return None
 
 
-def agreement(frames: Dict[str, pd.DataFrame], same: List[Tuple[str, str, str, str]],
-              errors: Optional[Errors] = None) -> List[Dict[str, Any]]:
-    """Agreement of shared or declared-equivalent columns between table pairs, per shared key."""
-    errors = [] if errors is None else errors
-    results: List[Dict[str, Any]] = []
-    checks: List[Tuple[str, str, str, str]] = list(same)
-    for (ta, a), (tb, b) in combinations(frames.items(), 2):
-        for column in sorted(set(a.columns) & set(b.columns)):
-            checks.append((ta, column, tb, column))
-        for ca, cb in DEFAULT_SAME_COLUMNS:
-            for x, y in ((ca, cb), (cb, ca)):
-                if x in a.columns and y in b.columns:
-                    checks.append((ta, x, tb, y))
-    seen = set()
-    for ta, ca, tb, cb in checks:
-        if (ta, ca, tb, cb) in seen or ta not in frames or tb not in frames:
-            continue
-        seen.add((ta, ca, tb, cb))
-        guarded(errors, f"agreement[{ta}.{ca}~{tb}.{cb}]",
-                lambda: _agree(frames[ta], ta, ca, frames[tb], tb, cb, results), None)
-    return results
+def pair_checks(ta: str, a: pd.DataFrame, tb: str, b: pd.DataFrame,
+                same: List[Tuple[str, str, str, str]]) -> List[Tuple[str, str]]:
+    """(column in a, column in b) to compare: shared names, default equivalents, declared ones."""
+    checks = [(c, c) for c in sorted(set(a.columns) & set(b.columns))]
+    for ca, cb in DEFAULT_SAME_COLUMNS:
+        checks += [(x, y) for x, y in ((ca, cb), (cb, ca)) if x in a.columns and y in b.columns]
+    for xa, ca, xb, cb in same:
+        if (xa, xb) == (ta, tb):
+            checks.append((ca, cb))
+        elif (xa, xb) == (tb, ta):
+            checks.append((cb, ca))
+    seen: set = set()
+    return [c for c in checks if not (c in seen or seen.add(c))
+            and c[0] in a.columns and c[1] in b.columns]
 
 
-def _agree(a: pd.DataFrame, ta: str, ca: str, b: pd.DataFrame, tb: str, cb: str,
-           results: List[Dict[str, Any]]) -> None:
-    if ca not in a.columns or cb not in b.columns:
-        return
+def key_text(series: pd.Series) -> pd.Series:
+    """Join keys as stripped text, so an integer key in one file matches text in another."""
+    if pd.api.types.is_float_dtype(series):
+        whole = series.dropna()
+        if len(whole) and (whole == whole.round()).all():
+            series = series.astype("Int64")
+    return series.astype("string").str.strip()
+
+
+def first_values(df: pd.DataFrame, keyed: pd.Series, columns: List[str], keys: pd.Index) -> pd.DataFrame:
+    """First non-null value of each column per key, one row per key in ``keys`` order.
+
+    ``keyed`` is the table's key column as text (``key_text``). Columns are
+    renumbered, because the same column may be compared under two names.
+    """
+    rows = keyed.isin(keys).to_numpy()
+    frame = df.loc[rows, columns]
+    frame.columns = range(len(columns))
+    in_keys = keyed[rows]
+    if in_keys.is_unique:  # one row per key (image paths): nothing to collapse
+        frame.index = pd.Index(in_keys.to_numpy())
+    else:
+        frame = frame.assign(__key=in_keys.to_numpy()).groupby("__key", sort=False).first()
+    return frame.reindex(keys)
+
+
+def agreeing(a: np.ndarray, b: np.ndarray) -> Tuple[int, int]:
+    """(compared, agreeing): rows where both are populated, and where their stripped text matches.
+
+    Raw equality is tested in one vectorized pass; only rows that differ raw
+    are converted to text, so ``" 1 "`` and ``"1"`` still agree.
+    """
+    both = ~(pd.isna(a) | pd.isna(b))
+    compared = int(both.sum())
+    if not compared:
+        return 0, 0
+    left, right = a[both], b[both]
+    raw = left == right
+    if not isinstance(raw, np.ndarray) or raw.shape != left.shape:  # elementwise comparison refused
+        raw = np.fromiter((x == y for x, y in zip(left, right)), dtype=bool, count=len(left))
+    equal = raw.astype(bool)
+    rest = np.flatnonzero(~equal)
+    if len(rest):
+        equal[rest] = stripped_text(left[rest]) == stripped_text(right[rest])
+    return compared, int(equal.sum())
+
+
+def stripped_text(values: np.ndarray) -> np.ndarray:
+    """``str(value).strip()`` for populated values, converting each distinct value once."""
+    codes, uniques = pd.factorize(values)
+    return np.array([str(u).strip() for u in uniques], dtype=object)[codes]
+
+
+def agree_pair(ta: str, a: pd.DataFrame, tb: str, b: pd.DataFrame, checks: List[Tuple[str, str]],
+               key_cache: Optional[Dict[Tuple[str, str], pd.Series]] = None) -> List[Dict[str, Any]]:
+    """Agreement for every check of one table pair, aligning the two tables by key once.
+
+    For each column, each key's first non-null value (in file order) is
+    compared, as stripped text, across the keys populated in both tables.
+    """
+    key_cache = {} if key_cache is None else key_cache
     keys = shared_key(a, b)
-    if keys is None or ca in keys or cb in keys:
-        return
+    if keys is None:
+        return []
     ka, kb = keys
-    left = a[[ka, ca]].dropna().drop_duplicates(ka).set_index(ka)[ca]
-    right = b[[kb, cb]].dropna().drop_duplicates(kb).set_index(kb)[cb]
-    joined = pd.concat([normalized_text(left).rename("a"), normalized_text(right).rename("b")],
-                       axis=1, join="inner")
-    if joined.empty:
-        return
-    results.append({
-        "left": f"{ta}.{ca}", "right": f"{tb}.{cb}", "key": f"{ka}~{kb}",
-        "n_compared": int(len(joined)), "n_agree": int((joined["a"] == joined["b"]).sum()),
-    })
+    checks = [(ca, cb) for ca, cb in checks if ca not in keys and cb not in keys]
+    if not checks:
+        return []
+    for table, frame, key in ((ta, a, ka), (tb, b, kb)):
+        if (table, key) not in key_cache:
+            key_cache[(table, key)] = key_text(frame[key])
+    left_keys, right_keys = key_cache[(ta, ka)], key_cache[(tb, kb)]
+    common = pd.Index(left_keys.dropna().unique()).intersection(pd.Index(right_keys.dropna().unique()))
+    if len(common) == 0:
+        return []
+    left = first_values(a, left_keys, [ca for ca, _ in checks], common)
+    right = first_values(b, right_keys, [cb for _, cb in checks], common)
+    out: List[Dict[str, Any]] = []
+    for i, (ca, cb) in enumerate(checks):
+        compared, agree = agreeing(left[i].to_numpy(dtype=object), right[i].to_numpy(dtype=object))
+        if compared:
+            out.append({"left": f"{ta}.{ca}", "right": f"{tb}.{cb}", "key": f"{ka}~{kb}",
+                        "n_compared": compared, "n_agree": agree})
+    return out
+
+
+def agreement(frames: Dict[str, pd.DataFrame], same: List[Tuple[str, str, str, str]],
+              errors: Optional[Errors] = None, cache: Optional[Path] = None,
+              settings: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """Agreement of shared or declared-equivalent columns between table pairs, per shared key.
+
+    Each table pair is one pass and, when ``cache`` is given, is saved there as
+    it finishes and reused by a later run whose two tables (``settings``) and
+    checks are unchanged.
+    """
+    errors = [] if errors is None else errors
+    settings = settings or {}
+    results: List[Dict[str, Any]] = []
+    key_cache: Dict[Tuple[str, str], pd.Series] = {}
+    pairs = list(combinations(frames, 2))
+    for number, (ta, tb) in enumerate(pairs, 1):
+        a, b = frames[ta], frames[tb]
+        checks = pair_checks(ta, a, tb, b, same)
+        if not checks or shared_key(a, b) is None:
+            continue
+        identity = json.loads(json.dumps({"left": settings.get(ta), "right": settings.get(tb),
+                                          "checks": checks}, default=str))
+        saved = cache / f"{ta}~{tb}.json" if cache is not None else None
+        previous = read_checkpoint(saved) if saved is not None else None
+        if previous is not None and previous.get("settings") == identity:
+            print(f"  [{number}/{len(pairs)}] {ta} ~ {tb}: reused", flush=True)
+            results += previous["results"]
+            continue
+        started = time.time()
+        print(f"  [{number}/{len(pairs)}] {ta} ~ {tb}: {len(checks)} column(s) ...", flush=True)
+        found = guarded(errors, f"agreement[{ta}~{tb}]", lambda: agree_pair(ta, a, tb, b, checks, key_cache), None)
+        if found is None:
+            continue
+        print(f"    {len(found)} compared in {time.time() - started:.1f}s", flush=True)
+        results += found
+        if saved is not None:
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            write_json(saved, {"settings": identity, "results": found})
+    return results
 
 
 # ---------------------------------------------------------------------------
@@ -1116,9 +1216,11 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     checkpoints.mkdir(parents=True, exist_ok=True)
     results: Dict[str, Any] = {"tables": {}, "agreement": [], "identity_summary": {}, "cross_table_errors": []}
     frames: Dict[str, pd.DataFrame] = {}
+    table_state: Dict[str, Any] = {}
     for spec in args.table:
         name, release, path = parse_table_spec(spec)
         settings = table_settings(path, release, args, level_overrides.get(name, {}), declared_pairs.get(name, {}))
+        table_state[name] = settings
         checkpoint = checkpoints / f"{name}.json"
         cached = read_checkpoint(checkpoint)
         reason = reuse_blocker(name, cached, settings, args)
@@ -1172,7 +1274,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     else:
         print("checking cross-table agreement and identity coverage ...", flush=True)
         errors = results["cross_table_errors"]
-        results["agreement"] = guarded(errors, "agreement", lambda: agreement(frames, same, errors), [])
+        results["agreement"] = guarded(errors, "agreement", lambda: agreement(
+            frames, same, errors, checkpoints / "_agreement", table_state), [])
         results["identity_summary"] = guarded(errors, "identity_summary",
                                               lambda: identity_summary(frames, results["tables"], errors), {})
         write_json(cross_checkpoint, {key: results[key] for key in
