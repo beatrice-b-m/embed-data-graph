@@ -10,6 +10,8 @@ from embed_data_graph import (
     Provenance, Selection, SourceValues, UnkeyedRegistryEntry, UnresolvedClinicalRecord, load_embed,
 )
 from embed_data_graph.core.tabular import TABLE_NAMES, Scalar, TableName, TableSchema
+from embed_data_graph.sources.embed.columns import ResolvedTable, resolve_columns
+from embed_data_graph.sources.embed.specs import TABLE_SPECS, ColumnLevel, ColumnRule, EmbedTable, TableSpec
 from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding
 from embed_data_graph.clinical.attributes import AttributeResolution
 from embed_data_graph.clinical.histories import CancerHistoryObservation, PatientHistoryObservation
@@ -120,3 +122,13 @@ assert_type(TABLE_NAMES, Tuple[TableName, ...])
 values = Exam("A").source_values
 assert_type(values, SourceValues)
 assert_type(values["acc_anon"].provenance, Tuple[Provenance, ...])
+
+resolved = resolve_columns({"patients": {"patient_id": "mrn"}}, levels={"magview": {"loc": "procedure"}})
+assert_type(resolved, Dict[str, ResolvedTable])
+assert_type(resolved["patients"]["patient_id"], Optional[str])
+assert_type(resolved["magview"].level_of("loc"), ColumnLevel)
+assert_type(resolved["magview"].spec, TableSpec)
+assert_type(resolved["magview"].table, EmbedTable)
+assert_type(TABLE_SPECS["magview"].keys["pathology"], Tuple[str, ...])
+assert_type(TABLE_SPECS["magview"].rule_for("loc"), Optional[ColumnRule])
+assert_type(TABLE_SPECS["magview"].with_levels({"loc": "procedure"}), TableSpec)
