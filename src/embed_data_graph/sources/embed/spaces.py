@@ -216,9 +216,9 @@ def classify_columns(
     ------
     ValueError
         An unknown table or version; an override whose key is not an
-        anonymized column, that names neither a column of the table nor a
-        present partner, or that pairs with a site MRN (``cmrn``, ``ejcmrn``,
-        ``euhmrn``).
+        anonymized column, whose original column (or, for a None value, whose
+        anonymized column) the table does not have, or that pairs with a site
+        MRN (``cmrn``, ``ejcmrn``, ``euhmrn``).
     TypeError
         ``phi_pairs`` is not a mapping of strings to strings or None.
 
@@ -377,9 +377,9 @@ def _checked_overrides(
         if original is not None and original.lower() in _MRN_LOWER:
             raise ValueError(f"phi_pairs[{table!r}][{anonymized!r}]: {original!r} is a site MRN; "
                              "MRNs are original-space attributes, never pairing partners")
-        if anonymized.lower() not in by_lower and (original is None or original.lower() not in by_lower):
-            raise ValueError(f"phi_pairs[{table!r}] names {anonymized!r}"
-                             f"{'' if original is None else f' and {original!r}'}, but the table has "
-                             "neither column")
+        missing = anonymized if original is None else original
+        if missing.lower() not in by_lower:
+            raise ValueError(f"phi_pairs[{table!r}][{anonymized!r}] names {missing!r}, which the table does "
+                             "not have")
         checked[anonymized] = original
     return checked

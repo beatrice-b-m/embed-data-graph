@@ -338,8 +338,8 @@ def load_embed(
         an invalid scope, column binding or source-key table; ``spaces``
         without the graph's primary space; a ``phi`` table without ``"orig"``
         requested; an unknown table or version in ``table_versions``; a
-        ``phi_pairs`` entry naming no column of its table or pairing with a
-        site MRN; or an identity field bound to a site MRN.
+        ``phi_pairs`` entry naming a column its table does not have or pairing
+        with a site MRN; or an identity field bound to a site MRN.
 
     Notes
     -----
