@@ -292,6 +292,9 @@ concerns, or None for table- and row-level issues; the `issues` table's `kind`
 and `entity_key` are read from it. A conflict between rows, or between a merge
 and the stored value, is always `conflicting_value`, with `grain`, `field`,
 `identity` and `values` in its context (and `reason="merge"` for merges).
+Disagreeing identifier pairs across identity spaces use it too, with
+`field="ids.<space>.<role>"` and `reason` `"rows"`, `"shared"` (one identifier
+paired with several entities) or `"merge"`.
 
 | Code | Severity | Group |
 |---|---|---|
@@ -326,6 +329,10 @@ and the stored value, is always `conflicting_value`, with `grain`, `field`,
 | `incomplete_medication_history_identity` | error | identity |
 | `incomplete_procedure_history_identity` | error | identity |
 | `history_merge_requires_record_id` | error | identity |
+| `undetermined_table_version` | warning | identity spaces |
+| `table_version_mismatch` | warning | identity spaces |
+| `ambiguous_phi_pair` | warning | identity spaces |
+| `missing_primary_identity` | error | identity spaces |
 | `value_parse` | warning | values |
 | `conflicting_value` | warning | values |
 | `conflicting_history_field` | error | values |
