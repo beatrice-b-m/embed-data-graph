@@ -76,7 +76,8 @@ module of their own:
 | `embed_data_graph.core.source_store` | `SourceConflictError` and the segment types behind `source_values` |
 | `embed_data_graph.sources.embed.issue_codes` | `ISSUE_SEVERITY` and the `IssueCode` type |
 | `embed_data_graph.core.tabular` | `TableSchema`, `TableName`, `TABLE_NAMES`, `Scalar` |
-| `embed_data_graph.sources.embed.columns` | `DEFAULT_COLUMNS` and `resolve_columns` |
+| `embed_data_graph.sources.embed.columns` | `DEFAULT_COLUMNS`, the `resolve_columns` resolver and `ResolvedTable` |
+| `embed_data_graph.sources.embed.specs` | `TableSpec`, `ColumnRule`, `TABLE_SPECS` and the level, role and space types |
 | `embed_data_graph.sources.embed.vocabulary` | EMBED code vocabularies |
 
 Other modules, and every underscored name, are internal and may change
@@ -201,6 +202,48 @@ MagView rows are read with the narrow tables' `columns=` maps (`patients`,
 only its identity and association columns. Rename a column in a custom MagView
 extract by overriding the narrow table, which also applies to that table's own
 input in the same call.
+
+### Column bindings, table specs and the resolver
+
+Two declarations describe each input table. `DEFAULT_COLUMNS` binds the
+semantic fields that typed attributes read to physical columns; `columns=`
+overrides it. `TABLE_SPECS` (module `sources.embed.specs`) gives each table a
+`TableSpec`: its default level, a column-to-level map (exact names, or
+`re.fullmatch` patterns such as MagView `path\d+`), the key columns of every
+level its rows reach, and the role (`patient_id`, `accession`, `date`, `age`,
+…) and identity space (`anon`, `orig`) of key, date and age columns. Specs are
+declarations: they do not yet change what a load produces, and the loader
+still keys entities through `DEFAULT_COLUMNS`. The MagView pathology key
+(procedure × finding) and the registry key `(empi_anon, TUMOR_RECORD_NUMBER)`
+are declared ahead of the loader.
+
+`resolve_columns(columns=None, *, levels=None)` is the supported resolver. It
+applies the same validation as `load_embed(columns=...)` and returns one
+read-only `ResolvedTable` per table: a `{field: column}` mapping with `.spec`
+and `.level_of(column)`. `levels={table: {column: level}}` moves exact columns
+for that call only. An unknown table, field or level lists the valid choices,
+a level the table cannot reach names the key roles it lacks, key columns cannot
+move, and a map written the wrong way round raises a `ValueError` that says so.
+
+```python
+from embed_data_graph.sources.embed.columns import resolve_columns
+from embed_data_graph.sources.embed.specs import TABLE_SPECS
+
+resolved = resolve_columns(
+    {"findings": {"laterality": "breast"}},
+    levels={"magview": {"loc": "procedure"}},
+)
+assert resolved["findings"]["laterality"] == "breast"
+assert resolved["findings"]["finding_number"] == "numfind"
+assert resolved["magview"].level_of("loc") == "procedure"
+assert TABLE_SPECS["magview"].level_of("loc") == "pathology"
+assert TABLE_SPECS["registry"].keys["registry"] == ("empi_anon", "TUMOR_RECORD_NUMBER")
+
+try:
+    resolve_columns({"patients": {"empi_anon": "patient_id"}})
+except ValueError as error:
+    assert "reversed" in str(error)
+```
 
 `parents="existing"` (default `"create"`) requires `into` and loads a row only
 when every patient and exam it addresses is already in the graph when the call

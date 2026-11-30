@@ -15,7 +15,7 @@ import pytest
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DOCUMENTS = ["README.md", "docs/user-guide.md", "docs/downstream-integration.md"]
+DOCUMENTS = ["README.md", "docs/api.md", "docs/user-guide.md", "docs/downstream-integration.md"]
 
 
 def _blocks() -> list:

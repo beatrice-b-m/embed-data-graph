@@ -67,6 +67,10 @@ identity fields cannot be unbound. The mapping is partial: unspecified fields
 keep their defaults. The complete current default map is available from
 `embed_data_graph.sources.embed.columns.DEFAULT_COLUMNS` and is summarized in
 the [user guide](user-guide.md).
+To read the physical column a field resolves to under your overrides, call
+`embed_data_graph.sources.embed.columns.resolve_columns(columns)` rather than
+re-deriving it; it validates the overrides exactly as `load_embed` does (see
+[the API reference](api.md#column-bindings-table-specs-and-the-resolver)).
 
 This complete example uses a renamed DataFrame schema and demonstrates the
 expected result:
