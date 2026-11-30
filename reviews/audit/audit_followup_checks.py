@@ -184,7 +184,7 @@ def k2(t: Tables) -> Dict[str, Any]:
 
 def k3(t: Tables) -> Dict[str, Any]:
     mv = t.get("magview_phi_anon", ["empi_anon", "empi"])
-    ids = mv.drop_duplicates("empi_anon").set_index("empi_anon")
+    ids = mv.assign(empi_anon=text(mv["empi_anon"])).dropna(subset=["empi_anon"]).drop_duplicates("empi_anon").set_index("empi_anon")
     out: Dict[str, Any] = {}
     for table, cols in (("images_v1b_phi_anon", ["PatientID"]),
                         ("mg_v2_raw", ["PatientID", "0_OtherPatientIDsSequence_PatientID"])):
@@ -193,7 +193,8 @@ def k3(t: Tables) -> Dict[str, Any]:
         except LookupError as exc:
             out[table] = {"skipped": str(exc)}
             continue
-        per = df.dropna(subset=["empi_anon"]).drop_duplicates("empi_anon").set_index("empi_anon")
+        # Join on normalized text: the same ID is int64 in one file and text in another.
+        per = df.assign(empi_anon=text(df["empi_anon"])).dropna(subset=["empi_anon"]).drop_duplicates("empi_anon").set_index("empi_anon")
         joined = per.join(ids, how="inner")
         entry: Dict[str, Any] = {"patients": int(len(per)), "patients_in_magview": int(len(joined))}
         for col in [c for c in cols if c in joined.columns]:
@@ -400,6 +401,28 @@ def k16(t: Tables) -> Dict[str, Any]:
             "date_disagree_and_empi_disagree": int((date_diff & empi_diff).sum())}
 
 
+def k18(t: Tables) -> Dict[str, Any]:
+    mv = t.get("magview", ["empi_anon", "acc_anon"])
+    patients, exams = set(text(mv["empi_anon"]).dropna()), set(text(mv["acc_anon"]).dropna())
+    out: Dict[str, Any] = {}
+    for table, pcol, acols in (("registry", "empi_anon", []), ("mr_v2", "empi_anon", ["acc_anon", "AccessionNumber_anon"]),
+                               ("mg_v2_raw", "empi_anon", ["AccessionNumber_anon"]), ("images_mg_v2", "empi_anon", ["AccessionNumber_anon"]),
+                               ("images_v1c", "empi_anon", ["acc_anon"])):
+        try:
+            df = t.get(table, [pcol])
+        except LookupError as exc:
+            out[table] = {"skipped": str(exc)}
+            continue
+        p = set(text(df[pcol]).dropna())
+        entry = {"patients": len(p), "patients_in_magview": len(p & patients)}
+        for col in [c for c in acols if c in df.columns]:
+            a = set(text(df[col]).dropna())
+            entry[f"{col}_exams"] = len(a)
+            entry[f"{col}_exams_in_magview"] = len(a & exams)
+        out[table] = entry
+    return out
+
+
 def k17(t: Tables) -> Dict[str, Any]:
     df = t.get("mr_v2", ["acc_anon", "empi_anon", "SeriesInstanceUID_anon"])
     per_acc = df.groupby("acc_anon")["empi_anon"].nunique()
@@ -438,6 +461,10 @@ CHECKS: Tuple[Check, ...] = (
     ("K16", "S1-023 image vs MagView date/patient disagreement", {"images_v1c": ["acc_anon", "empi_anon", "study_date_anon"],
                                                                   "magview": ["acc_anon", "empi_anon", "studydate_anon"]}, k16),
     ("K17", "S1-017 MR accessions across patients", {"mr_v2": ["acc_anon", "empi_anon", "SeriesInstanceUID_anon"]}, k17),
+    ("K18", "S2-014 patient/exam ID space of registry, V2 MG and MRI vs MagView",
+     {"magview": ["empi_anon", "acc_anon"], "registry": ["empi_anon"], "mr_v2": ["empi_anon", "acc_anon", "AccessionNumber_anon"],
+      "mg_v2_raw": ["empi_anon", "AccessionNumber_anon"], "images_mg_v2": ["empi_anon", "AccessionNumber_anon"],
+      "images_v1c": ["empi_anon", "acc_anon"]}, k18),
 )
 
 
