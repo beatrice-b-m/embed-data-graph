@@ -312,10 +312,14 @@ upstream PACS artifacts and are out of scope (maintainer). Other results:
   the first run's join compared integer with text IDs, fixed in `d5eef2d`.
   K18 checks the V2/MRI/registry ID space.
 - **C4 exceptions (K4).**
-  - `acc_anon → AccessionNumber` is **not 1:1** in the image pickle: many
-    original accessions map to several `acc_anon`. Drop that exception.
-    Image `AccessionNumber` is an original-space attribute; MagView's 1:1
-    `acc_anon ↔ accession` stays the accession crosswalk.
+  - `acc_anon → AccessionNumber` **stays** (maintainer, 2026-11-30). It is
+    the image tables' own crosswalk, needed when MagView is not loaded. It is
+    not 1:1 in the image pickle: anon→orig is effectively functional, but many
+    original accessions map to several `acc_anon`. That is a data-quality
+    issue, not a reason to drop the mapping.
+    - Unambiguous pairs resolve normally.
+    - A lookup that meets several partners raises `ambiguous_phi_pair` and
+      stays unresolved; it never picks one.
   - `study_date_anon ↔ StudyDate` has a constant offset per patient. Keep it.
 - **D-c confirmed (K5).** DICOM `ContentDate`, `SeriesDate` and
   `AcquisitionDate` are unshifted originals.
