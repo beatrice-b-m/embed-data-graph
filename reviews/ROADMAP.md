@@ -228,6 +228,16 @@ the public credentialed-access EMBED Open Data release (v1 cohorts 1 and 2).
 is unknown. These go to the embed-mcp change list; the library keeps the
 raw values.
 
+**Missing states and odd keys (maintainer, 2026-11-30):**
+
+- `Unknown` and `Not Recorded` stay **distinct** missing states, as written.
+  Views must not merge them into one null.
+- `numfind 0` is probably not a valid finding number, but this is not
+  confirmed. Such rows load as findings like any other (bind, don't drop),
+  and C7 flags each one with a registered WARNING, for example
+  `unexpected_finding_number`, whose subject is the finding. Its context names
+  the value, so users can filter these findings.
+
 **Scope changes by item:**
 
 - **C2:** spec drafts exist for MagView (full map), image metadata and the
