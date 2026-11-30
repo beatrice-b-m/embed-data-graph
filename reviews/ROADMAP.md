@@ -193,12 +193,19 @@ Each commit carries its golden diff and one draft migration line.
 | Item | Commits |
 |---|---|
 | C1 | `fc86da9` |
+| C2 | `eec869c` (`TableSpec` per table, `sources.embed.specs`), `2c084f9` (spec structure tests), `4dd9bc9` (public `resolve_columns(columns=, *, levels=)` → `ResolvedTable`; reversed-map errors), `d5cf917` (docs), `0714117` (typing). Golden unchanged. |
 | C3 | `3721aaf` |
 | C5 | `cb506e5` (one reconcile engine, `conflicting_value`), `9bf87b4` (code registry, `Issue.subject`) |
 
 Waiting:
 
-- **C2, C4:** unblocked; D-a to D-e are decided (below). The follow-up
+- **C2 → C6 hand-off:** C2 declares D-a (registry key) and D-b (pathology key)
+  in the specs only. C6 changes the loader identities, drops the
+  `registry_id` requirement from `DEFAULT_COLUMNS["registry"]`, adds
+  `load_embed(levels=)` (passed to `resolve_columns`), and implements the
+  MagView fallbacks (no finding → exam; no finding → procedure key for
+  pathology).
+- **C4:** unblocked; D-a to D-e are decided (below). The follow-up
   checks (`reviews/audit/audit_followup_checks.py`) confirm them and settle
   smaller details; their results adjust C2/C4 but do not gate starting.
 - **C6–C9, C11:** C2, in dependency order.
