@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, fields, is_dataclass
+from datetime import date, datetime
 from enum import Enum
 from types import MappingProxyType
 from typing import (
@@ -21,13 +22,17 @@ from typing import (
     Dict,
     FrozenSet,
     Hashable,
+    Iterable,
     Mapping,
     Optional,
     Tuple,
     TypeVar,
 )
 
+from embed_data_graph.core.source import is_null_scalar
+
 if TYPE_CHECKING:
+    from embed_data_graph.core.source_store import Segment, SourceValues
     from embed_data_graph.core.graph import DatasetGraph
 
 
@@ -80,7 +85,39 @@ class MutableEntity:
     def __init__(self) -> None:
         object.__setattr__(self, "_graph", None)
 
+    _source_segments: Tuple["Segment", ...] = ()
+    # Raw source values, one Segment per (table, release); written by the loader.
+
+    @property
+    def source_values(self) -> "SourceValues":
+        """Every source column loaded onto this entity, raw and with provenance.
+
+        A read-only mapping from source column name to ``SourceValue``. Empty
+        for an entity that was built directly rather than loaded. Typed
+        attributes (``exam.exam_date`` and so on) are parsed from these values
+        at load; editing a typed attribute does not change them. Carried by
+        pickle, ``copy.deepcopy``, ``partition`` and ``pop``.
+
+        Examples
+        --------
+        >>> from embed_data_graph import Exam
+        >>> len(Exam("A1").source_values)
+        0
+        """
+
+        from embed_data_graph.core.source_store import SourceValues
+        return SourceValues(self._source_segments)
+
     # -- graph integration -------------------------------------------------
+
+    def _source_aliases(self, overrides: Mapping[str, Any]) -> Iterable[Tuple[str, Any, bool]]:
+        """Source-location aliases the graph indexes, as ``(index, alias, unique)``.
+
+        ``overrides`` holds pending field values to evaluate instead of current
+        ones. The default has none; images and ROIs override it.
+        """
+
+        return ()
 
     @classmethod
     def _indexed_fields(cls) -> FrozenSet[str]:
@@ -141,30 +178,72 @@ class MutableEntity:
         values = tuple(overrides.get(name, getattr(self, name)) for name in self.__key_fields__)
         return values[0] if len(values) == 1 else values
 
-    def update(self: _EntitySelf, **values: Any) -> _EntitySelf:
+    def __repr__(self) -> str:
+        # Keys only: never field values, source payloads or secondary identifiers.
+        shown = ", ".join(f"{name}={getattr(self, name)!r}" for name in self.__key_fields__
+                          if getattr(self, name) is not None)
+        return f"{type(self).__name__}({shown})"
+
+    def update(self: _EntitySelf, *, allow_new: bool = False, **values: Any) -> _EntitySelf:
         """Set fields in place and return this same object.
 
         Parameters
         ----------
+        allow_new : bool, optional
+            Default False rejects names this entity does not have, so a typo
+            such as ``descripton=`` raises instead of silently adding an
+            attribute. True adds consumer attributes.
         **values
-            Field names, including consumer-defined attributes, to new values.
-            A registered entity delegates to its graph, which rejects a key
-            collision before changing anything and rewrites the keys stored by
-            related entities. No quality validation runs.
+            Field names to new values: declared fields, attributes the entity
+            already has (including consumer attributes), or new names with
+            ``allow_new=True``. A registered entity delegates to its graph,
+            which rejects a key collision before changing anything and
+            rewrites the keys stored by related entities. No quality
+            validation runs.
 
         Returns
         -------
         MutableEntity
             ``self``, with its concrete type.
+
+        Raises
+        ------
+        ValueError
+            A name is unknown and ``allow_new`` is False, or (when registered)
+            a key collision. Nothing changes in either case.
         """
 
         graph = self.graph
         if graph is not None:
-            graph.update(self, **values)
+            graph.update(self, allow_new=allow_new, **values)
         else:
+            self._check_update_names(values, allow_new)
             for name, value in self._prepare_update(dict(values)).items():
                 self._assign(name, value)
         return self
+
+    def _check_update_names(self, names: Iterable[str], allow_new: bool) -> None:
+        """Reject names the caller passed that this entity does not have.
+
+        Runs on the caller's names before ``_prepare_update``, which subclasses
+        override (and which may add private bookkeeping fields). Known names
+        are declared fields and class attributes, attributes already set on
+        the instance, and private names (leading underscore) used internally.
+        """
+
+        if allow_new:
+            return
+        cls = type(self)
+        unknown = sorted(
+            name for name in names
+            if not name.startswith("_") and name not in self.__dict__ and not hasattr(cls, name)
+            and not any(name in getattr(klass, "__annotations__", {}) for klass in cls.__mro__)
+        )
+        if unknown:
+            raise ValueError(
+                f"{cls.__name__} has no field {', '.join(map(repr, unknown))}; "
+                "pass allow_new=True to add a consumer attribute"
+            )
 
     def rekey(self: _EntitySelf, **identifiers: Any) -> _EntitySelf:
         """Change key fields; like ``update`` but accepts only ``__key_fields__``.
@@ -231,11 +310,24 @@ def readonly_mapping(values: Optional[Mapping[Any, Any]] = None) -> Mapping[Any,
 def plain_value(value: Any) -> Any:
     """Convert enums, dataclasses, collections and ``to_dict`` values to JSON types.
 
-    Sets are sorted by ``repr`` so output is deterministic.
+    Sets are sorted by ``repr`` so output is deterministic. Dates and
+    datetimes (including pandas ``Timestamp``) become ISO text; missing
+    scalars (NaN, pandas ``NaT``/``NA``) become None; NumPy scalars become
+    Python scalars. The result can be passed to ``json.dumps`` directly.
     """
 
+    if value is None or isinstance(value, (str, bool, int)):
+        return value
+    if is_null_scalar(value):
+        return None
     if isinstance(value, Enum):
         return value.value
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, float):
+        return value
     if isinstance(value, Mapping):
         return {plain_value(key): plain_value(item) for key, item in value.items()}
     if isinstance(value, (tuple, list, set, frozenset)):
@@ -246,6 +338,12 @@ def plain_value(value: Any) -> Any:
     to_dict = getattr(value, "to_dict", None)
     if callable(to_dict) and not isinstance(value, (str, bytes, type)):
         return plain_value(to_dict())
+    item = getattr(value, "item", None)
+    if callable(item) and not isinstance(value, (bytes, type)):
+        try:
+            return plain_value(item())  # NumPy scalar
+        except (TypeError, ValueError):
+            pass
     if is_dataclass(value) and not isinstance(value, type):
         return {item.name: plain_value(getattr(value, item.name)) for item in fields(value)}
     return value

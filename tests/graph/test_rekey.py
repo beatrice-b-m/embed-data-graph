@@ -22,7 +22,7 @@ def tree():
     graph = DatasetGraph()
     patient = graph.register(Patient("P"))
     exam = patient.add_exam(Exam("A"))
-    finding = exam.add_finding(Finding("A", Laterality.LEFT, "1", interpretation=ImagingInterpretation("N")))
+    finding = exam.add_finding(Finding("A", "1", laterality=Laterality.LEFT, interpretation=ImagingInterpretation("N")))
     procedure = finding.add_procedure(Procedure(ProcedureIdentity("P", "2020-01-01", "B", "L")))
     image = exam.add_image(MammogramImage("I", accession_number="A"))
     roi = image.add_roi(RegionOfInterest((0, 0, 1, 1), "I", "0"))
@@ -93,7 +93,7 @@ def test_linked_accessions_follow_a_rekeyed_exam():
 
 def test_collision_anywhere_in_the_cascade_changes_nothing(tree):
     graph, _, exam, finding, *_ = tree
-    graph.register(Finding("B", Laterality.RIGHT, "1"))
+    graph.register(Finding("B", "1", laterality=Laterality.RIGHT))
 
     with pytest.raises(ValueError):
         exam.rekey(accession_number="B")
@@ -108,7 +108,7 @@ def test_rekey_accepts_only_key_fields(tree):
 
 
 def test_an_entity_without_a_graph_rekeys_locally():
-    finding = Finding("A", Laterality.LEFT, "1")
+    finding = Finding("A", "1", laterality=Laterality.LEFT)
 
     finding.rekey(finding_number="2")
 

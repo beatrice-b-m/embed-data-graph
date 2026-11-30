@@ -4,7 +4,6 @@ import pytest
 
 from embed_data_graph.core.anatomy import (
     ClockFacePosition,
-    ContinuousAnatomicalPosition,
     DepthThird,
     MedialLateralAxis,
     Quadrant,
@@ -86,42 +85,6 @@ def test_quadrant_merge_fills_only_unknown_axes() -> None:
 def test_quadrant_merge_rejects_side_mismatch() -> None:
     with pytest.raises(ValueError):
         Quadrant(Laterality.LEFT).merge_missing(Quadrant(Laterality.RIGHT))
-
-
-def test_continuous_position_reports_observable_axes() -> None:
-    position = ContinuousAnatomicalPosition(
-        laterality=Laterality.RIGHT,
-        ml_value=0.2,
-        depth_value=1.7,
-        coordinate_frame_id="image-1",
-    )
-
-    assert position.observable_axes == ("ml", "depth")
-
-
-@pytest.mark.parametrize(
-    ("ml_value", "si_value", "depth_value", "expected"),
-    [
-        (-0.6, -0.6, 0.1, (MedialLateralAxis.MEDIAL, SuperiorInferiorAxis.INFERIOR, DepthThird.ANTERIOR)),
-        (0.0, 0.0, 1.0, (MedialLateralAxis.CENTRAL, SuperiorInferiorAxis.CENTRAL, DepthThird.MIDDLE)),
-        (0.6, 0.6, 1.8, (MedialLateralAxis.LATERAL, SuperiorInferiorAxis.SUPERIOR, DepthThird.POSTERIOR)),
-        (None, None, None, (MedialLateralAxis.UNKNOWN, SuperiorInferiorAxis.UNKNOWN, DepthThird.UNKNOWN)),
-    ],
-)
-def test_continuous_position_quantizes_to_discrete_quadrant(
-    ml_value: float,
-    si_value: float,
-    depth_value: float,
-    expected: tuple[MedialLateralAxis, SuperiorInferiorAxis, DepthThird],
-) -> None:
-    quadrant = ContinuousAnatomicalPosition(
-        laterality=Laterality.LEFT,
-        ml_value=ml_value,
-        si_value=si_value,
-        depth_value=depth_value,
-    ).to_quadrant()
-
-    assert (quadrant.ml, quadrant.si, quadrant.depth) == expected
 
 
 def test_out_of_range_clock_hour_is_preserved_for_optional_validation():

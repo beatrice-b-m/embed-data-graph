@@ -30,7 +30,7 @@ def test_tumors_keep_distinct_facts_and_exam_links_independent_of_load_order(ord
                 first, second = second, first
             load_embed(**first, into=graph)
             report = load_embed(**second, into=graph)
-        assert not any(issue.code == "conflicting_clinical_values" for issue in report.issues)
+        assert not any(issue.code == "conflicting_value" for issue in report.issues)
         left = graph.registry_entry("P", "R", "1")
         right = graph.registry_entry("P", "R", "2")
         assert left.identity == ("P", "R", "1") and right.identity == ("P", "R", "2")
@@ -53,7 +53,7 @@ def test_partial_refresh_preserves_other_tumor_and_conflicts_stay_within_identit
     assert graph.registry_entry("P", "R", "1") is first
     assert first.primary_site is None and first.metadata == {"consumer": "keep"}
     assert graph.registry_entry("P", "R", "2") is second and second.primary_site == "C501"
-    conflict = next(issue for issue in report.issues if issue.code == "conflicting_clinical_values")
+    conflict = next(issue for issue in report.issues if issue.code == "conflicting_value")
     assert conflict.context["identity"] == ("P", "R", "1")
     assert len(graph.exam("A").registry_entries) == 2
 
@@ -69,7 +69,7 @@ def test_missing_tumor_id_keeps_legacy_grouping_and_conflict_issues(missing):
     assert entry.identity == ("P", "R") and entry.record_id is None
     assert entry.laterality is Laterality.UNKNOWN
     assert entry.behavior is None and entry.primary_site is None
-    assert any(issue.code == "conflicting_clinical_values" for issue in report.issues)
+    assert any(issue.code == "conflicting_value" for issue in report.issues)
 
 
 def test_explicit_sequence_number_mapping_and_patient_scope():

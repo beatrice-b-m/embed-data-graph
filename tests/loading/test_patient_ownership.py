@@ -98,7 +98,7 @@ def test_an_explicit_owner_keeps_claims_from_other_tables():
 
 def test_claims_added_outside_the_loader_survive_a_refresh():
     graph = load_embed(exams=[{"acc_anon": "A1", "empi_anon": "P1"}]).graph
-    graph.claim_patient(graph.exam("A1"), ["P3"])
+    graph.set_patient_claims(graph.exam("A1"), {*graph.exam("A1").asserted_patient_ids, "P3"})
     load_embed(exams=[{"acc_anon": "A1", "empi_anon": "P2"}], into=graph)
 
     assert graph.exam("A1").asserted_patient_ids == {"P2", "P3"}

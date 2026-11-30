@@ -22,7 +22,7 @@ def test_refresh_preserves_subclass_reference_extensions_and_children():
     exam = graph.register(ResearchExam("A", description="old", exam_date="2020-01-01"))
     exam.project = {"values":[1]}
     exam.metadata["consumer"] = "keep"
-    finding = exam.add_finding(Finding("A", Laterality.LEFT, "1"))
+    finding = exam.add_finding(Finding("A", "1", laterality=Laterality.LEFT))
     load_embed(exams=[{"acc_anon":"A", "desc":"new"}], into=graph)
     assert graph.exam("A") is exam and isinstance(exam, ResearchExam)
     assert exam.description == "new" and exam.exam_date == "2020-01-01"
@@ -48,7 +48,7 @@ def test_wide_and_narrow_complementary_rows_group_without_precedence():
     graph = load_embed(exams=[{"acc_anon":"A", "desc":"old"}]).graph
     report = load_embed(exams=[{"acc_anon":"A", "desc":"x"},{"acc_anon":"A", "desc":"y"}], into=graph, mode="merge")
     assert graph.exam("A").description is None
-    assert any("conflicting_exam" in issue.code for issue in report.issues)
+    assert any(i.code == "conflicting_value" and i.context.get("grain") == "exam" for i in report.issues)
 
 
 def test_child_only_rows_preserve_parent_fields_and_establish_ownership():

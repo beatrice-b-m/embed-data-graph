@@ -74,6 +74,14 @@ def test_archives_contain_package_typing_marker_and_license(installed):
         assert any(name.endswith("/src/embed_data_graph/py.typed") for name in archive.getnames())
 
 
+def test_wheel_declares_only_the_optional_pandas_extra(installed):
+    with ZipFile(installed["wheel"]) as archive:
+        metadata = archive.read(next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))).decode()
+    requires = [line for line in metadata.splitlines() if line.startswith("Requires-Dist:")]
+    assert "Provides-Extra: pandas" in metadata
+    assert requires and all('extra == "pandas"' in line for line in requires)
+
+
 def test_installed_package_loads_data_outside_the_checkout(installed):
     result = subprocess.run(
         [str(installed["python"]), "-c", SMOKE],
@@ -86,7 +94,7 @@ def test_installed_package_type_checks_the_consumer_journey(installed):
     consumer = installed["root"] / "public_api.py"
     shutil.copyfile(PROJECT_ROOT / "tests" / "typing" / "public_api.py", consumer)
     config = installed["root"] / "mypy.ini"
-    config.write_text("[mypy]\npython_version = 3.9\n")
+    config.write_text("[mypy]\npython_version = 3.12\n")
     result = subprocess.run(
         [sys.executable, "-m", "mypy", "--config-file", str(config),
          "--python-executable", str(installed["python"]), str(consumer)],

@@ -19,6 +19,70 @@ the entity constructor for ordinary fields and their types. ROI factory overload
 expose base constructor options and preserve arbitrary subclass forwarding.
 These annotations do not introduce runtime validation or new root exports.
 
+## Public surface
+
+This table is the supported surface; `tests/packaging/test_public_surface.py`
+checks it against `embed_data_graph.__all__`. Import these names from
+`embed_data_graph`:
+
+| Name | Kind | Purpose |
+|---|---|---|
+| `load_embed` | function | Load EMBED tables into a graph |
+| `LoadReport` | class | Result of `load_embed`: graph, issues, counts |
+| `TableCounts` | class | Rows read and skipped for one loaded table |
+| `DatasetGraph` | class | Owns entities, lookups, projections and partitions |
+| `Selection` | class | Live entities chosen by `DatasetGraph.select` |
+| `Patient` | entity | Patient keyed by `patient_id` |
+| `Exam` | entity | Exam keyed by accession |
+| `BreastSide` | value | Per-side view of an exam's findings |
+| `Finding` | entity | Finding keyed by accession and finding number |
+| `Procedure` | entity | Performed procedure keyed by `ProcedureIdentity` |
+| `ProcedureIdentity` | value | Patient, date, type and side of a procedure |
+| `Pathology` | entity | Pathology bundle |
+| `CancerRegistryEntry` | entity | Registry tumor record |
+| `UnkeyedRegistryEntry` | value | Registry row without a registry ID |
+| `UnresolvedClinicalRecord` | value | Procedure or pathology row with incomplete identity |
+| `MammogramImage` | entity | Image metadata keyed by `image_id` |
+| `RegionOfInterest` | entity | ROI keyed by image and ROI key |
+| `Box` | value | Half-open ROI box |
+| `embed_box` | function | Convert a box to EMBED inclusive pixels |
+| `Code` | value | Source code with its meaning |
+| `Laterality` | enum | Breast side |
+| `ViewPosition` | enum | Mammography view |
+| `ImageModality` | enum | Image modality |
+| `DbtForm` | enum | DBT image form |
+| `ViewModification` | enum | View modifier |
+| `Issue` | value | One loading or validation diagnostic |
+| `IssueSeverity` | enum | Issue severity |
+| `SourceRef` | value | Physical source row reference |
+| `SourceValues` | mapping | `entity.source_values`: every raw source column on an entity |
+| `SourceValue` | value | One raw column value with its provenance |
+| `Provenance` | value | Table, release, scope and load of one segment |
+| `Conflict` | value | Disagreeing raw values kept for one column |
+| `validate` | function | Read-only quality inspection |
+| `ValidationResult` | value | Result of `validate` |
+
+Supported specialist modules hold types that entities return or that need a
+module of their own:
+
+| Module | Contents |
+|---|---|
+| `embed_data_graph.clinical.attributes` | Patient attribute observations and resolution |
+| `embed_data_graph.clinical.findings` | Finding normalization evidence and warnings, record types |
+| `embed_data_graph.clinical.histories` | Reported medication, procedure and cancer history |
+| `embed_data_graph.clinical.incomplete` | Records kept without a complete identity |
+| `embed_data_graph.core.anatomy` | Anatomical position, quadrant and clock values |
+| `embed_data_graph.core.parsers` | `Parser`, `ParseError`, scalar parsers and plausibility ranges |
+| `embed_data_graph.core.source_store` | `SourceConflictError` and the segment types behind `source_values` |
+| `embed_data_graph.sources.embed.issue_codes` | `ISSUE_SEVERITY` and the `IssueCode` type |
+| `embed_data_graph.core.tabular` | `TableSchema`, `TableName`, `TABLE_NAMES`, `Scalar` |
+| `embed_data_graph.sources.embed.columns` | `DEFAULT_COLUMNS`, the `resolve_columns` resolver and `ResolvedTable` |
+| `embed_data_graph.sources.embed.specs` | `TableSpec`, `ColumnRule`, `TABLE_SPECS` and the level, role and space types |
+| `embed_data_graph.sources.embed.vocabulary` | EMBED code vocabularies |
+
+Other modules, and every underscored name, are internal and may change
+without a migration note.
+
 ## Identity, relationships, and mutation
 
 The graph holds eight entity kinds, each keyed by its source identity:
@@ -26,6 +90,22 @@ patient (`patient_id`), exam (`accession_number`), finding
 (`(accession_number, finding_number)`), procedure (`ProcedureIdentity`),
 pathology (`identity`), registry entry (`(patient_id, registry_id)` or `(patient_id, registry_id, record_id)`), image
 (`image_id`) and ROI (`(image_id, roi_key)`).
+
+Every entity reaches its parents through typed read-only properties, so
+`graph.parents` is needed only for generic code:
+
+| Entity | Upward properties |
+|---|---|
+| Exam | `patient` |
+| Finding | `exam`, `patient` |
+| Procedure | `exams` (attached directly), `findings`, `patient` (named by its identity) |
+| Pathology | `procedures`, `findings`, `exams` (attached directly), `patient` |
+| CancerRegistryEntry | `exams`, `patient` |
+| MammogramImage | `exam`, `patient` |
+| RegionOfInterest | `image`, `exam`, `patient` |
+
+Each returns None or `()` when the entity is not in a graph or the parent is not
+registered. Findings do not link to images or ROIs.
 
 For repeated EMBED numbers with different populated sides, `load_embed` assigns
 opaque distinct `finding_number` values and sets
@@ -56,7 +136,9 @@ claims. Conflicting claims leave `patient_id` unset until
 persists on reload; source identities are unchanged.
 
 Each entity has `graph` (zero or one owner), `update(**fields)`, and
-`rekey(**key_fields)`. Changing a key, reference or source-alias field of a
+`rekey(**key_fields)`. `update` rejects a name the entity does not have, so a
+typo raises `ValueError` instead of adding an attribute; pass
+`update(allow_new=True, ...)` to add a consumer attribute. Changing a key, reference or source-alias field of a
 registered entity, by `update`, `rekey` or plain assignment, goes through the
 graph. A key change is propagated: every entity that stored the old key stores
 the new one, and entities whose own key includes it (findings of a rekeyed exam,
@@ -70,6 +152,12 @@ child)`, `update(entity, **fields)`, `rekey(entity, **fields)`, `pop(entity)`,
 `remove(entity)` and `replace_rois(image, rois)`. `detach` removes an optional or
 many-valued containment and refuses one that is part of the child's key.
 `children`, `parents`, `descendants` and `ancestors` expose the structure.
+
+Exam relationship methods: `set_patient_claims(exam, patient_ids)` replaces an
+exam's source patient claims and reconciles its owner; `assign_patient(exam,
+patient_id)` chooses an owner explicitly; `set_linked_accessions(exam,
+accessions, merge=False)` and `set_registry_assignments(exam, keys, merge=False)`
+replace, or with `merge=True` extend, an exam's links and registry references.
 
 `pop(entity)` moves the entity and everything it contains into a new graph and
 returns it (`entity.graph` is the new graph). Contained entities keep their Python
@@ -109,6 +197,54 @@ conflicts with another supplied value or with a populated value already in the
 graph becomes unknown with a diagnostic. Wide and narrow projections
 share one grouping stage. Child rows ensure parents without refreshing them.
 
+MagView rows are read with the narrow tables' `columns=` maps (`patients`,
+`exams`, `findings`, `procedures`, `pathology`); `columns["magview"]` binds
+only its identity and association columns. Rename a column in a custom MagView
+extract by overriding the narrow table, which also applies to that table's own
+input in the same call.
+
+### Column bindings, table specs and the resolver
+
+Two declarations describe each input table. `DEFAULT_COLUMNS` binds the
+semantic fields that typed attributes read to physical columns; `columns=`
+overrides it. `TABLE_SPECS` (module `sources.embed.specs`) gives each table a
+`TableSpec`: its default level, a column-to-level map (exact names, or
+`re.fullmatch` patterns such as MagView `path\d+`), the key columns of every
+level its rows reach, and the role (`patient_id`, `accession`, `date`, `age`,
+…) and identity space (`anon`, `orig`) of key, date and age columns. Specs are
+declarations: they do not yet change what a load produces, and the loader
+still keys entities through `DEFAULT_COLUMNS`. The MagView pathology key
+(procedure × finding) and the registry key `(empi_anon, TUMOR_RECORD_NUMBER)`
+are declared ahead of the loader.
+
+`resolve_columns(columns=None, *, levels=None)` is the supported resolver. It
+applies the same validation as `load_embed(columns=...)` and returns one
+read-only `ResolvedTable` per table: a `{field: column}` mapping with `.spec`
+and `.level_of(column)`. `levels={table: {column: level}}` moves exact columns
+for that call only. An unknown table, field or level lists the valid choices,
+a level the table cannot reach names the key roles it lacks, key columns cannot
+move, and a map written the wrong way round raises a `ValueError` that says so.
+
+```python
+from embed_data_graph.sources.embed.columns import resolve_columns
+from embed_data_graph.sources.embed.specs import TABLE_SPECS
+
+resolved = resolve_columns(
+    {"findings": {"laterality": "breast"}},
+    levels={"magview": {"loc": "procedure"}},
+)
+assert resolved["findings"]["laterality"] == "breast"
+assert resolved["findings"]["finding_number"] == "numfind"
+assert resolved["magview"].level_of("loc") == "procedure"
+assert TABLE_SPECS["magview"].level_of("loc") == "pathology"
+assert TABLE_SPECS["registry"].keys["registry"] == ("empi_anon", "TUMOR_RECORD_NUMBER")
+
+try:
+    resolve_columns({"patients": {"empi_anon": "patient_id"}})
+except ValueError as error:
+    assert "reversed" in str(error)
+```
+
 `parents="existing"` (default `"create"`) requires `into` and loads a row only
 when every patient and exam it addresses is already in the graph when the call
 starts. A whole table loaded into a partition or popped graph then attaches to
@@ -145,6 +281,89 @@ History snapshots replace each addressed patient's supplied history kind when no
 explicit event ID is bound; merge of unkeyed history collections requires explicit
 record IDs rather than guessing event equality.
 
+### Issue codes
+
+`embed_data_graph.sources.embed.issue_codes.ISSUE_SEVERITY` is the registry of
+every code `load_embed` emits; each code has one severity. `error` means a row
+or fact was set aside or lost, `warning` that a value became unknown or was
+read with a caveat, and `info` expected handling worth counting. Every load
+issue also carries `Issue.subject`, the `(kind, key)` of the entity it
+concerns, or None for table- and row-level issues; the `issues` table's `kind`
+and `entity_key` are read from it. A conflict between rows, or between a merge
+and the stored value, is always `conflicting_value`, with `grain`, `field`,
+`identity` and `values` in its context (and `reason="merge"` for merges).
+
+| Code | Severity | Group |
+|---|---|---|
+| `unsupported_table` | error | rows and tables |
+| `row_not_mapping` | error | rows and tables |
+| `invalid_dataframe_records` | error | rows and tables |
+| `invalid_dataframe_index` | error | rows and tables |
+| `missing_source_key` | warning | rows and tables |
+| `source_key_callback_failed` | warning | rows and tables |
+| `unusable_source_key` | warning | rows and tables |
+| `duplicate_source_key` | warning | rows and tables |
+| `rows_outside_graph` | info | rows and tables |
+| `invalid_accession` | error | rows and tables |
+| `invalid_accession_context` | info | rows and tables |
+| `missing_patient_identity` | error | identity |
+| `missing_exam_identity` | error | identity |
+| `missing_finding_identity` | error | identity |
+| `missing_body_measurement_identity` | error | identity |
+| `missing_medication_history_identity` | error | identity |
+| `missing_reported_procedure_history_identity` | error | identity |
+| `missing_cancer_history_identity` | error | identity |
+| `duplicate_finding_number` | error | identity |
+| `unkeyed_merge_requires_identity` | error | identity |
+| `incomplete_procedure_identity` | error | identity |
+| `incomplete_pathology_identity` | error | identity |
+| `ambiguous_pathology_identity` | error | identity |
+| `ambiguous_finding_reference` | error | identity |
+| `incomplete_registry_identity` | error | identity |
+| `incomplete_registry_assignment` | error | identity |
+| `unkeyed_registry_entries` | info | identity |
+| `registry_merge_requires_registry_id` | warning | identity |
+| `incomplete_medication_history_identity` | error | identity |
+| `incomplete_procedure_history_identity` | error | identity |
+| `history_merge_requires_record_id` | error | identity |
+| `value_parse` | warning | values |
+| `conflicting_value` | warning | values |
+| `conflicting_history_field` | error | values |
+| `body_measurement_numeric_parse` | warning | values |
+| `conflicting_body_measurement` | warning | values |
+| `unrecognized_history_flag` | warning | values |
+| `invalid_history_time_component` | warning | values |
+| `history_known_on_unresolved` | warning | values |
+| `unknown_medication_history_category` | warning | values |
+| `unknown_procedure_history_category` | warning | values |
+| `unknown_medication_history_code` | warning | values |
+| `unknown_procedure_history_code` | warning | values |
+| `unknown_procedure_history_result` | warning | values |
+| `unknown_cancer_history_subject` | warning | values |
+| `invalid_finding_distance` | warning | values |
+| `exceptional_finding_distance` | warning | values |
+| `unsupported_laterality` | warning | MagView location |
+| `unknown_location_code` | warning | MagView location |
+| `unknown_depth_code` | warning | MagView location |
+| `conflicting_depth_code` | warning | MagView location |
+| `conflicting_clock_code` | warning | MagView location |
+| `conflicting_clock_quadrant` | warning | MagView location |
+| `conflicting_location_category` | warning | MagView location |
+| `conflicting_ml` | warning | MagView location |
+| `conflicting_si` | warning | MagView location |
+| `conflicting_depth` | warning | MagView location |
+| `image_registration_failed` | error | images and ROIs |
+| `derivative_requires_image_id` | error | images and ROIs |
+| `unresolved_image_identity` | error | images and ROIs |
+| `source_sop_path_mismatch` | error | images and ROIs |
+| `source_patient_path_mismatch` | error | images and ROIs |
+| `image_flag_parse` | error | images and ROIs |
+| `image_numeric_parse` | error | images and ROIs |
+| `invalid_roi_collection` | error | images and ROIs |
+| `conflicting_roi_collections` | error | images and ROIs |
+| `unresolved_roi_identity` | error | images and ROIs |
+| `roi_image_collision` | error | images and ROIs |
+
 ## Coded values
 
 Coded source fields hold `Code(code, meaning, tokens, unknown)` values. `code` is
@@ -152,7 +371,8 @@ the trimmed source code (alphabetic codes uppercased, exam types kept as
 supplied); `meaning` comes from the EMBED vocabulary tables in
 `sources.embed.vocabulary`, or is None for a code without a documented meaning.
 Codes compare and hash by code (by token set for comma-separated codes) and
-never equal plain strings. Constructors accept text for these fields and store a
+never equal plain strings; `code.matches("S", "M")` tests against source codes
+(case-insensitive, token sets for comma-separated text). Constructors accept text for these fields and store a
 `Code` without meaning.
 
 Patient-history codes are scoped by category: a hormone-history `code` is
@@ -166,7 +386,9 @@ negative result.
 
 A pathology bundle is keyed by a supplied patient-scoped record ID,
 `(patient_id, record_id)`, or, for MagView procedure rows without one, by the
-procedure it was reported for, `("procedure", ProcedureIdentity)`. The
+procedure it was reported for, `("procedure", ProcedureIdentity)`. Read the
+parts with `bundle.patient_id`, `bundle.record_id` and
+`bundle.procedure_identity` instead of unpacking the tuple. The
 provisional report date (`pdate_anon`) is an attribute, never part of the key,
 and is not a diagnosis or event date. Descriptor slots belong to the bundle;
 duplicate values and order are preserved. Pathology without a complete
@@ -175,7 +397,7 @@ attachment the adapter could establish, never keyed by a row position. When rows
 of one procedure disagree on a descriptor slot or on the supplied severity, the
 bundle is unresolved because only a record ID could tell the reports apart; each
 row keeps its own severity. With a record ID, a conflicting value becomes
-unknown and its `conflicting_clinical_values` issue names the record. Within an addressed attachment's
+unknown and its `conflicting_value` issue names the record. Within an addressed attachment's
 refresh, unresolved snapshots replace earlier ones; no replay ledger accumulates.
 A pathology row also addresses its own exam or finding, so a corrected row that
 now resolves clears what an earlier incomplete row left there.
@@ -223,7 +445,7 @@ on each call so exams may load before or after the history.
 `Patient.history_as_of(date, kind=None)` returns the facts known on or before
 the date and leaves out those without a resolvable date: no context accession,
 a context exam that is not loaded, owned or claimed by another patient, or
-without an ISO date. A load reports the first, third and fourth cases once per
+without a date in the clinical grammar (ISO, `YYYYMMDD` or `MM/DD/YYYY`). A load reports the first, third and fourth cases once per
 call as the WARNING `history_known_on_unresolved` with counts by reason; an
 exam not yet loaded is not reported because a later load can resolve it. The
 known-on date is not when the reported event happened.
@@ -233,7 +455,7 @@ CancerRegistryEntry, MammogramImage and RegionOfInterest. Interpretations and
 history observations and unkeyed registry entries are mutable values stored on
 their entity. BreastSide,
 ProcedureIdentity, PatientAttributeObservation, PathologyObservation,
-ImageLandmark, Box, anatomy values, enums, SourceRef and Issue are frozen values.
+Box, anatomy values, enums, SourceRef and Issue are frozen values.
 
 `exam.imaged_laterality` is the `Laterality` of the breasts an exam imaged:
 LEFT, RIGHT, BILATERAL or UNKNOWN, with `.expand()` giving the sides. No EMBED
@@ -370,16 +592,14 @@ alone are valid. Validation is read-only and never called implicitly by loading.
 
 Inputs are materialized in memory,
 loading is synchronous, and arbitrary multi-field updates are not transactions.
-`validate(graph)` does not traverse graph registries; validate individual roots
-or use `partition_by_validation` at the desired level.
 
 For direct `Pathology` construction, use an explicit hashable `identity` or
 `patient_id` plus `record_id`; anything else raises `TypeError`.
 
-ROI `resize`/`realign` return graph-less **shallow**
-copies. They retain shared mutable metadata and other referenced values; use
-graph partitions when independent owning copies are needed. ROI `to_dict()`
-copies metadata without recursively encoding arbitrary consumer objects, so
+ROIs present one box each: coordinates, `height`, `width`, `area` and
+`centroid`. Transforming boxes into another frame and comparing ROIs (overlap,
+containment, distance) are downstream processing; flips and transposes live in
+mammo-aligner. ROI `to_dict()` copies metadata without recursively encoding arbitrary consumer objects, so
 its output is JSON-ready only when those metadata values already are.
 
 MagView normalization recognizes its source codes, such as `W` for upper outer,

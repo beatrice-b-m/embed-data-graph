@@ -34,6 +34,10 @@ For a local consumer that needs an editable install, use:
 python -m pip install -e /path/to/embed-data-graph
 ```
 
+Add the `[pandas]` extra to any of these installs, for example
+`"embed-data-graph[pandas] @ git+..."`, to get DataFrame output from
+`graph.table` and `graph.tables`.
+
 To install the tagged source release into a downstream environment:
 
 ```bash

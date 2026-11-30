@@ -12,8 +12,8 @@ def populated():
     patient = graph.register(Patient("P"))
     a = patient.add_exam(Exam("A"))
     patient.add_exam(Exam("B"))
-    finding = a.add_finding(Finding("A", Laterality.LEFT, "1"))
-    a.add_finding(Finding("A", Laterality.RIGHT, "2"))
+    finding = a.add_finding(Finding("A", "1", laterality=Laterality.LEFT))
+    a.add_finding(Finding("A", "2", laterality=Laterality.RIGHT))
     proc = finding.add_procedure(Procedure(ProcedureIdentity("P", "2020-01-01", "biopsy", Laterality.LEFT)))
     path = proc.add_pathology(Pathology(("P", "report"), diagnosis="reported"))
     patient.metadata["nested"] = {"list": [1]}
@@ -194,3 +194,12 @@ def test_exam_partition_does_not_pull_in_the_patients_unattached_entities():
 
     assert [entry.registry_id for entry in part.registry_entries] == ["1"]
     assert part.procedures == ()
+
+
+def test_partition_by_validation_keeps_source_scope_on_an_empty_side():
+    from embed_data_graph import load_embed
+
+    graph = load_embed(exams=[{"acc_anon": "A", "studydate_anon": "2020-01-01"}], source_scope="site-1").graph
+    valid, invalid = graph.partition_by_validation(level="exam")
+    assert len(valid.exams) == 1 and invalid.exams == ()
+    assert valid.source_scope == invalid.source_scope == "site-1"

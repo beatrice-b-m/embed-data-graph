@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING, Any, Dict, Hashable, Iterable, Mapping, Optional, Set, Tuple, Union
 
 from embed_data_graph.core.codes import Code
-from embed_data_graph.core.entity import MutableEntity, Reference, plain_value
+from embed_data_graph.core.entity import MutableEntity, Reference
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.source import SourceRef, optional_source
 
 if TYPE_CHECKING:
     from embed_data_graph.clinical.exams import Exam
+    from embed_data_graph.clinical.findings import Finding
+    from embed_data_graph.clinical.patients import Patient
+    from embed_data_graph.clinical.procedures import Procedure, ProcedureIdentity
 
 
 
@@ -106,8 +109,13 @@ class Pathology(MutableEntity):
         supplied and form ``(patient_id, record_id)``.
     diagnosis, result_category : str or None, optional
         Reported diagnosis text and result category. No diagnosis is inferred.
+        EMBED has no such columns, so ``load_embed`` leaves them None unless a
+        custom binding names one, for example ``columns={"pathology":
+        {"diagnosis": "my_column"}}``. Use ``severity`` and ``descriptors``
+        for EMBED pathology.
     malignant : bool or None, optional
-        Reported malignancy flag; None means unknown, not False.
+        Reported malignancy flag; None means unknown, not False. Populated only
+        by a custom binding, like ``diagnosis``.
     severity : PathologySeverity or None, optional
         EMBED severity group (inverse scale). None means no severity attached.
     raw_severity : Any, optional
@@ -131,10 +139,17 @@ class Pathology(MutableEntity):
     TypeError
         No usable identity, or the identity is unhashable.
 
+    Notes
+    -----
+    ``patient_id``, ``procedure_identity`` and ``record_id`` are read-only views
+    of the key. Each documented key shape sets exactly one of the last two; any
+    other explicit identity leaves all three None.
+
     Examples
     --------
-    >>> Pathology(patient_id="P1", record_id="report1").identity
-    ('P1', 'report1')
+    >>> bundle = Pathology(patient_id="P1", record_id="report1")
+    >>> bundle.identity, bundle.patient_id, bundle.record_id, bundle.procedure_identity
+    (('P1', 'report1'), 'P1', 'report1', None)
     """
 
     kind = "pathology"
@@ -148,11 +163,13 @@ class Pathology(MutableEntity):
     identity: Hashable
     """Key of the bundle."""
     diagnosis: Optional[str]
-    """Reported diagnosis text; None means absent. No diagnosis is inferred."""
+    """Reported diagnosis text; None means absent. No diagnosis is inferred.
+    Populated only by a custom ``columns=`` binding; EMBED has no such column."""
     result_category: Optional[str]
-    """Reported result category."""
+    """Reported result category. Populated only by a custom ``columns=`` binding."""
     malignant: Optional[bool]
-    """Reported malignancy flag; None means unknown, not False."""
+    """Reported malignancy flag; None means unknown, not False. Populated only by
+    a custom ``columns=`` binding."""
     severity: Optional[PathologySeverity]
     """EMBED severity group; None means no severity attached, not negative."""
     raw_severity: Any
@@ -233,6 +250,73 @@ class Pathology(MutableEntity):
 
         self.descriptors = (*self.descriptors, descriptor)
         return descriptor
+
+    @property
+    def patient_id(self) -> Optional[str]:
+        """Patient the bundle belongs to, decoded from its key.
+
+        The procedure's patient for a procedure-keyed bundle, the explicit
+        ``patient_id`` for a record-keyed one, else None. Read-only: change the
+        key with ``graph.rekey``.
+        """
+
+        return self._scope_patient_id()
+
+    @property
+    def procedure_identity(self) -> Optional["ProcedureIdentity"]:
+        """The procedure a ``("procedure", ProcedureIdentity)`` key names, else None.
+
+        Present for MagView pathology, which belongs to the procedure it was
+        reported for. The procedure entity itself may be missing from the
+        graph; resolve it with ``graph.procedure(bundle.procedure_identity)``.
+        """
+
+        identity = self.identity
+        if isinstance(identity, tuple) and len(identity) == 2 and identity[0] == "procedure":
+            return identity[1]
+        return None
+
+    @property
+    def record_id(self) -> Optional[Hashable]:
+        """The ``record_id`` of a ``(patient_id, record_id)`` key, else None."""
+
+        identity = self.identity
+        if (isinstance(identity, tuple) and len(identity) == 2 and identity[0] != "procedure"
+                and isinstance(identity[0], str)):
+            return identity[1]
+        return None
+
+    @property
+    def procedures(self) -> Tuple["Procedure", ...]:
+        """Registered procedures this bundle is attached to."""
+
+        graph = self.graph
+        return graph.parents(self, "procedure") if graph is not None else ()
+
+    @property
+    def findings(self) -> Tuple["Finding", ...]:
+        """Registered findings this bundle is attached to directly."""
+
+        graph = self.graph
+        return graph.parents(self, "finding") if graph is not None else ()
+
+    @property
+    def exams(self) -> Tuple["Exam", ...]:
+        """Registered exams this bundle is attached to directly.
+
+        Exams reached through a procedure or finding are not included.
+        """
+
+        graph = self.graph
+        return graph.parents(self, "exam") if graph is not None else ()
+
+    @property
+    def patient(self) -> Optional["Patient"]:
+        """The patient ``patient_id`` names if registered, else None."""
+
+        graph = self.graph
+        patient_id = self.patient_id
+        return graph.patient(patient_id) if graph is not None and patient_id else None
 
     def _scope_patient_id(self) -> Optional[str]:
         # Identity is (patient_id, record_id) or ("procedure", ProcedureIdentity).
@@ -513,6 +597,13 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
         graph = self.graph
         return graph.parents(self, "exam") if graph is not None else ()
 
+    @property
+    def patient(self) -> Optional["Patient"]:
+        """The patient with this entry's ``patient_id`` if registered, else None."""
+
+        graph = self.graph
+        return graph.patient(self.patient_id) if graph is not None else None
+
     def _scope_patient_id(self) -> Optional[str]:
         return self.patient_id
 
@@ -525,141 +616,6 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
             "metadata": self.metadata,
             "source": self.source,
         }
-
-
-@dataclass
-class UnkeyedRegistryEntry(RegistryFacts):
-    """A patient's cancer-registry record that has no registry ID.
-
-    Registry rows without a registry ID are real registry records, but no
-    exam can be assigned to them and no key identifies them across loads. The
-    owning ``Patient`` stores them as a snapshot in
-    ``Patient.unkeyed_registry_entries``; they are values, not graph entities,
-    and are never inferred to be the same record as a keyed entry.
-
-    Parameters
-    ----------
-    payload : mapping, optional
-        Explicitly mapped registry fields, copied into a dict. Default empty.
-    source : SourceRef or None, optional
-        Row the record was read from. Default None.
-
-    Examples
-    --------
-    >>> entry = UnkeyedRegistryEntry({"diagnosis_date": "2020-03-01"})
-    >>> entry.to_dict()
-    {'payload': {'diagnosis_date': '2020-03-01'}, 'source': None}
-    """
-
-    payload: Dict[str, Any] = field(default_factory=dict)
-    """Explicitly mapped registry fields."""
-    source: Optional[SourceRef] = None
-    """Row the record was read from."""
-
-    def __post_init__(self) -> None:
-        if self.payload is not None and not isinstance(self.payload, Mapping):
-            raise TypeError("payload must be a mapping")
-        self.payload = dict(self.payload or {})
-        self.source = optional_source(self.source)
-
-    def to_dict(self) -> Dict[str, Any]:
-        """Return the record as JSON-compatible values."""
-
-        return {"payload": plain_value(self.payload), "source": plain_value(self.source)}
-
-
-@dataclass
-class UnresolvedClinicalRecord:
-    """A procedure or pathology row whose clinical identity could not be resolved.
-
-    A procedure needs its patient, date, type and a known side to be a
-    ``Procedure``; pathology needs a record ID or such a procedure. Rows that
-    lack them are kept as these records so the patient can still reach their
-    results. Missing parts stay missing: an absent procedure side is UNKNOWN
-    and is never filled in from a finding's side. Invalid-accession rows also
-    use these records (reason ``"invalid_accession"``), even when procedure
-    identity fields are complete; their reported accession is retained but
-    never creates an exam or clinical entity.
-
-    Parameters
-    ----------
-    kind : {"procedure", "pathology"}
-        Which grain the row could not resolve.
-    reason : str
-        Issue code explaining why, such as ``"incomplete_procedure_identity"``
-        or ``"invalid_accession"``.
-    patient_id : str or None, optional
-        Patient named by the row. Default None.
-    laterality : Laterality, optional
-        Procedure side as reported; default UNKNOWN when missing.
-    performed_date : str or None, optional
-        Reported procedure date. Default None.
-    procedure_type : Code or None, optional
-        Reported procedure type. Default None.
-    severity : PathologySeverity or None, optional
-        Pathology severity group for pathology rows. Default None.
-    raw_severity : Any, optional
-        Severity as supplied, including out-of-scale codes. Default None.
-        Projected as the ``unresolved`` table's ``raw_severity`` column.
-    report_documented_date : str or None, optional
-        Provisional pathology report date. Default None.
-    descriptors : tuple of PathologyObservation, optional
-        Pathology descriptor slots in slot order. Default empty.
-    payload : mapping, optional
-        The source row as supplied, copied into a dict. Default empty.
-
-    accession_number, finding_number : str or None, optional
-        Identifiers reported by the source row, independent of its resolved
-        attachment. Default None; no missing identifier is inferred.
-
-    Notes
-    -----
-    A missing severity is not a benign result. These records are not graph
-    entities and have no identity across loads; each load replaces the records
-    of the attachments it addresses.
-    """
-
-    kind: str
-    """``"procedure"`` or ``"pathology"``."""
-    reason: str
-    """Issue code explaining why the identity is unresolved."""
-    patient_id: Optional[str] = None
-    """Patient named by the row."""
-    laterality: Laterality = Laterality.UNKNOWN
-    """Procedure side as reported; UNKNOWN when missing."""
-    performed_date: Optional[str] = None
-    """Reported procedure date."""
-    procedure_type: Optional[Code] = None
-    """Reported procedure type."""
-    severity: Optional[PathologySeverity] = None
-    """Pathology severity group; None is not a benign result."""
-    raw_severity: Any = None
-    """Severity as supplied."""
-    report_documented_date: Optional[str] = None
-    """Provisional pathology report date."""
-    descriptors: Tuple[PathologyObservation, ...] = ()
-    """Pathology descriptor slots in slot order."""
-    payload: Dict[str, Any] = field(default_factory=dict)
-    """The source row as supplied."""
-
-    accession_number: Optional[str] = None
-    """Exam accession reported by the row, or None."""
-    finding_number: Optional[str] = None
-    """Finding number reported by the row, or None."""
-
-    def __post_init__(self) -> None:
-        if self.kind not in {"procedure", "pathology"}:
-            raise ValueError("kind must be 'procedure' or 'pathology'")
-        self.reason = _required_text(self.reason, "reason")
-        self.laterality = Laterality.coerce(self.laterality)
-        self.procedure_type = Code.coerce(self.procedure_type)
-        self.descriptors = tuple(self.descriptors)
-        self.payload = dict(self.payload or {})
-
-    def to_dict(self) -> Dict[str, Any]:
-        """Return the record as JSON-compatible values."""
-
-        return {item.name: plain_value(getattr(self, item.name)) for item in fields(self)}
 
 
 def _required_text(value: Any, name: str) -> str:

@@ -10,6 +10,8 @@ from typing import Any, Callable, Iterable, Tuple
 from embed_data_graph.core.entity import MutableEntity
 from embed_data_graph.core.primitives import ImageModality
 from embed_data_graph.core.source import Issue, IssueSeverity
+from embed_data_graph.core.dates import parse_clinical_day
+from embed_data_graph.core.parsers import plausibility_checks
 
 
 @dataclass(frozen=True)
@@ -45,15 +47,18 @@ def validate(entity: Any, *, validators: Iterable[Validator] = (),
     Parameters
     ----------
     entity : object
-        Object to inspect. Missing optional facts do not produce issues. Passing
-        a DatasetGraph does not traverse its registries; validate its entities.
+        Object to inspect. Missing optional facts do not produce issues. A
+        DatasetGraph inspects every registered entity of every kind, in kind
+        and registration order, so entities no patient reaches (unowned
+        exams, orphaned findings, registry entries without a patient) are
+        checked too.
     validators : iterable of callable, optional
         Additional callbacks accepting one visited object and returning an
         iterable of Issue values. Default empty; each runs once per object.
     aggregate : bool, optional
         Default True also checks everything the entity contains in its graph
         and its embedded values: observations, interpretation, history timing,
-        anatomy and landmarks. False checks only ``entity``. Each object is
+        and anatomy. False checks only ``entity``. Each object is
         checked once; linked exams are not traversed.
     warnings_invalid : bool, optional
         Default False preserves severity. True copies warning issues as errors
@@ -78,7 +83,13 @@ def validate(entity: Any, *, validators: Iterable[Validator] = (),
     """
     custom = tuple(validators)
     issues: list[Issue] = []
-    pending = [entity]
+    from embed_data_graph.core.graph import KINDS, DatasetGraph
+
+    if isinstance(entity, DatasetGraph):
+        # Every registered entity, popped in kind and registration order.
+        pending = [item for kind in KINDS for item in entity._values(kind)][::-1]
+    else:
+        pending = [entity]
     seen = set()
     while pending:
         obj = pending.pop()
@@ -92,7 +103,7 @@ def validate(entity: Any, *, validators: Iterable[Validator] = (),
             graph = getattr(obj, "graph", None)
             if isinstance(obj, MutableEntity) and graph is not None:
                 pending.extend(graph.children(obj))
-            for collection in ("history_observations", "attribute_observations", "landmarks"):
+            for collection in ("history_observations", "attribute_observations"):
                 pending.extend(getattr(obj, collection, ()))
             for field in ("interpretation", "started", "stopped", "anatomical_position", "quadrant", "clock_position"):
                 nested = getattr(obj, field, None)
@@ -157,27 +168,21 @@ def _quality(obj: Any) -> Iterable[Issue]:
         frames = getattr(obj, "source_frame_indices", ())
         if any(frame < 0 for frame in frames) or len(set(frames)) != len(frames):
             yield issue("roi_frame_indices", "ROI frame indices should be distinct and non-negative")
-    for field in ("age", "patient_age", "birth_year", "year", "month", "hour"):
+    # Ranges live with their parsers and apply only to the class that declares the field.
+    for field, parser in plausibility_checks(obj):
         value = getattr(obj, field, None)
-        # EMBED exam ages are top-coded to 89, and zero is a data-quality error.
-        limits = {"age": (0, 130), "patient_age": (1, 89), "birth_year": (1800, date.today().year),
-                  "year": (1, 9999), "month": (1, 12), "hour": (1, 12)}
-        if value is not None:
-            lower, upper = limits[field]
-            if not isinstance(value, Real) or not isfinite(float(value)) or not lower <= float(value) <= upper:
-                yield issue("plausible_" + field, field + " is outside the documented plausibility range", value=value)
+        if value is not None and not parser.plausible(value):
+            yield issue("plausible_" + field, field + " is outside the documented plausibility range", value=value)
     for field in ("exam_date", "report_documented_date", "performed_date"):
         value = getattr(obj, field, None)
         if value is None and field == "performed_date":
             value = getattr(getattr(obj, "identity", None), field, None)
         if value is not None:
-            try:
-                parsed = date.fromisoformat(str(value)[:10])
-            except (TypeError, ValueError):
+            parsed = parse_clinical_day(value)
+            if parsed is None:
                 yield issue("date_format", "Supplied date is not a calendar date", field=field, value=value)
-            else:
-                if parsed.year < 1800 or parsed > date.today():
-                    yield issue("date_plausibility", "Supplied date is outside the plausibility range", field=field, value=value)
+            elif parsed.year < 1800 or parsed > date.today():
+                yield issue("date_plausibility", "Supplied date is outside the plausibility range", field=field, value=value)
     severity = getattr(obj, "severity", None)
     raw = getattr(obj, "raw_severity", None)
     if raw is not None:

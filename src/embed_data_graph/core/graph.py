@@ -13,17 +13,19 @@ from typing import (
     Iterable,
     List,
     Literal,
+    Mapping,
     Optional,
     Set,
     Tuple,
     TypeVar,
     Union,
+    cast,
     overload,
 )
 
 from embed_data_graph.core.entity import MutableEntity, Reference
 from embed_data_graph.core.source import Issue, UnresolvedReference
-from embed_data_graph.core.tabular import Scalar, TableSchema
+from embed_data_graph.core.tabular import Scalar, TableName, TableSchema
 
 if TYPE_CHECKING:
     from pandas import DataFrame  # type: ignore[import-untyped]
@@ -81,7 +83,7 @@ class DatasetGraph:
     --------
     >>> from embed_data_graph import DatasetGraph, Exam, Finding
     >>> graph = DatasetGraph()
-    >>> finding = graph.register(Finding("A1", "L", "1"))
+    >>> finding = graph.register(Finding("A1", "1", laterality="L"))
     >>> exam = graph.register(Exam("A1"))
     >>> exam.findings == (finding,)
     True
@@ -98,6 +100,34 @@ class DatasetGraph:
         self.load_issues: Tuple[Issue, ...] = ()
         self._claimants: Dict[str, Dict[int, Exam]] = defaultdict(dict)
         self._registry_groups: Dict[Tuple[str, str], Dict[int, MutableEntity]] = defaultdict(dict)
+
+    # -- pickling ------------------------------------------------------------
+
+    def __repr__(self) -> str:
+        counts = ", ".join(f"{kind}={len(self._entities[kind])}" for kind in KINDS)
+        return f"DatasetGraph({counts}, source_scope={self.source_scope!r})"
+
+    def __getstate__(self) -> Dict[str, Any]:
+        # Indexes are keyed by object identity, which does not survive pickling
+        # or deepcopy, so only entities and plain state are kept; the indexes
+        # are rebuilt from them on load.
+        return {
+            "source_scope": self.source_scope,
+            "entities": [list(self._entities[kind].values()) for kind in KINDS],
+            "context": [(entity.kind, entity.key) for kind in KINDS
+                        for entity in self._entities[kind].values() if id(entity) in self._context],
+            "unresolved_records": self.unresolved_records,
+            "load_issues": self.load_issues,
+        }
+
+    def __setstate__(self, state: Dict[str, Any]) -> None:
+        self.__init__(state["source_scope"])  # type: ignore[misc]
+        for entities in state["entities"]:
+            for entity in entities:
+                self._index(entity)
+        self._context = {id(self._entities[kind][key]) for kind, key in state["context"]}
+        self.unresolved_records = state["unresolved_records"]
+        self.load_issues = state["load_issues"]
 
     # -- registries ----------------------------------------------------------
 
@@ -161,18 +191,45 @@ class DatasetGraph:
     @overload
     def get(self, kind: Literal["roi"], key: Any) -> Optional[RegionOfInterest]: ...
     @overload
-    def get(self, kind: str, key: Any) -> Any: ...
+    def get(self, kind: Level, key: Any) -> Optional[MutableEntity]: ...
 
-    def get(self, kind: str, key: Any) -> Any:
+    def get(self, kind: Level, key: Any) -> Optional[MutableEntity]:
         """Return the entity of ``kind`` with exactly ``key``, or None.
+
+        Parameters
+        ----------
+        kind : Level
+            One of the eight entity kinds: ``"patient"``, ``"exam"``,
+            ``"finding"``, ``"procedure"``, ``"pathology"``, ``"registry"``,
+            ``"image"`` or ``"roi"``. A literal kind gives a precisely typed
+            result.
+        key : object
+            The entity's exact key; no coercion is applied. Prefer the typed
+            lookups (``patient``, ``exam``, ``finding``, ...), which normalize.
+
+        Returns
+        -------
+        entity or None
+            The registered entity, or None when no entity has that key.
 
         Raises
         ------
-        KeyError
-            ``kind`` is not one of the eight registry kinds.
+        ValueError
+            ``kind`` is not one of the eight kinds; the message lists them.
+
+        Examples
+        --------
+        >>> from embed_data_graph import DatasetGraph, Patient
+        >>> graph = DatasetGraph()
+        >>> graph.get("patient", "P") is None
+        True
         """
 
-        return self._entities[kind].get(key)
+        try:
+            registry = self._entities[kind]
+        except KeyError:
+            raise ValueError(f"Unknown entity kind {kind!r}; valid kinds: {', '.join(KINDS)}") from None
+        return registry.get(key)
 
     def patient(self, patient_id: str) -> Optional[Patient]:
         """Return the patient with ``patient_id``, or None."""
@@ -187,7 +244,19 @@ class DatasetGraph:
         return self.get("finding", (accession, str(finding_number)))
 
     def procedure(self, identity: ProcedureIdentity) -> Optional[Procedure]:
-        """Return the procedure with this ProcedureIdentity, or None."""
+        """Return the procedure with this ProcedureIdentity, or None.
+
+        A plain ``(patient_id, performed_date, procedure_type, laterality)``
+        tuple is converted to a ``ProcedureIdentity`` first; any other value
+        raises ``TypeError`` instead of silently finding nothing.
+        """
+        from embed_data_graph.clinical.procedures import ProcedureIdentity
+
+        if not isinstance(identity, ProcedureIdentity):
+            if isinstance(identity, tuple) and len(identity) == 4:
+                identity = ProcedureIdentity(*identity)
+            else:
+                raise TypeError("procedure() takes a ProcedureIdentity or a 4-tuple of its fields")
         return self.get("procedure", identity)
 
     def image(self, image_id: str) -> Optional[MammogramImage]:
@@ -398,6 +467,20 @@ class DatasetGraph:
             if not scoped:
                 del self._scoped[patient_id]
 
+    def _patient_scoped(self, patient_id: Hashable) -> List[MutableEntity]:
+        """Entities a patient reaches by identity or claim, from the incremental indexes.
+
+        Registry entries, procedures and pathology that name the patient in
+        their own identity, then exams that claim the patient, each in
+        registration order. ``_index``/``_unindex`` keep both indexes current.
+        """
+
+        scoped = self._scoped.get(patient_id, {}).values()  # type: ignore[call-overload]
+        ordered: List[MutableEntity] = [entity for kind in ("registry", "procedure", "pathology")
+                                        for entity in scoped if entity.kind == kind]
+        ordered.extend(self._claimants.get(patient_id, {}).values())  # type: ignore[call-overload]
+        return ordered
+
     def _scoped_to(self, patient_id: str, kind: str) -> Tuple[Any, ...]:
         """Entities of ``kind`` that name ``patient_id`` in their own identity."""
 
@@ -531,15 +614,12 @@ class DatasetGraph:
             object.__setattr__(member, "_graph", None)
         return moving + clones
 
-    def _members(
-        self,
-        roots: Iterable[MutableEntity],
-        scope: Optional[Dict[Hashable, List[MutableEntity]]] = None,
-    ) -> Dict[int, MutableEntity]:
+    def _members(self, roots: Iterable[MutableEntity]) -> Dict[int, MutableEntity]:
         """Roots, their descendants and, for patients, patient-scoped entities.
 
         Returns a mapping of ``id()`` to entity in first-reached order, roots
-        first. ``scope`` is a precomputed ``_patient_scope`` index.
+        first. Patient scope comes from the incremental indexes, so this costs
+        the size of what it returns, not of the graph.
         """
 
         members: Dict[int, MutableEntity] = {}
@@ -547,27 +627,11 @@ class DatasetGraph:
             for item in (root, *self.descendants(root)):
                 members.setdefault(id(item), item)
         patients = [item for item in members.values() if item.kind == "patient"]
-        if patients:
-            index = self._patient_scope() if scope is None else scope
-            for patient in patients:
-                for entity in index.get(patient.key, ()):
-                    for item in (entity, *self.descendants(entity)):
-                        members.setdefault(id(item), item)
+        for patient in patients:
+            for entity in self._patient_scoped(patient.key):
+                for item in (entity, *self.descendants(entity)):
+                    members.setdefault(id(item), item)
         return members
-
-    def _patient_scope(self) -> Dict[Hashable, List[MutableEntity]]:
-        """Entities that name a patient in their own identity, by patient key."""
-
-        index: Dict[Hashable, List[MutableEntity]] = defaultdict(list)
-        for kind in ("registry", "procedure", "pathology"):
-            for entity in self._entities[kind].values():
-                patient_id = entity._scope_patient_id()
-                if patient_id is not None:
-                    index[patient_id].append(entity)
-        for exam in self.exams:
-            for patient_id in exam.asserted_patient_ids:
-                index[patient_id].append(exam)
-        return index
 
     def remove(self, entity: MutableEntity) -> None:
         """Drop one entity from the graph without touching what it contains.
@@ -617,10 +681,17 @@ class DatasetGraph:
                 raise ValueError(f"{holder.kind} {ref.field} must match {parent.kind if holder is child else child.kind}")
         self.register(parent)
         self.register(child)
+        if parent.kind == "patient" and child.kind == "exam":
+            # A patient contains an exam through a source claim (D1): add the
+            # claim and reconcile, so a contested exam stays unowned rather than
+            # being silently taken over. assign_patient chooses explicitly.
+            exam = cast("Exam", child)
+            self.set_patient_claims(exam, {*exam.asserted_patient_ids, cast(str, parent.key)})
+            return child
         if ref.many:
-            self.update(holder, **{ref.field: {*getattr(holder, ref.field), target}})
+            self._apply_update(holder, {ref.field: {*getattr(holder, ref.field), target}})
         elif getattr(holder, ref.field) is None:
-            self.update(holder, **{ref.field: target})
+            self._apply_update(holder, {ref.field: target})
         return child
 
     def detach(self, parent: MutableEntity, child: _EntityT) -> _EntityT:
@@ -646,6 +717,18 @@ class DatasetGraph:
         self._require_member(child)
         holder, ref = self._link(parent, child)
         target = child.key if holder is parent else parent.key
+        if parent.kind == "patient" and child.kind == "exam":
+            exam = cast("Exam", child)
+            patient_id = cast(str, parent.key)
+            if patient_id not in exam.asserted_patient_ids and exam.patient_id != patient_id:
+                raise ValueError("exam does not belong to this patient")
+            claims = set(exam.asserted_patient_ids) - {patient_id}
+            owner = next(iter(claims)) if len(claims) == 1 else None
+            if exam.owner_explicit and exam.patient_id not in (None, patient_id):
+                owner = exam.patient_id
+            explicit = exam.owner_explicit and owner is not None
+            self.update(exam, asserted_patient_ids=claims, patient_id=owner, _owner_explicit=explicit)
+            return child
         if ref.many:
             targets = set(getattr(holder, ref.field))
             if ref.kind == "registry" and isinstance(target, tuple) and target[:2] in targets:
@@ -655,21 +738,12 @@ class DatasetGraph:
                     raise ValueError("Assign a tumor ID to the legacy entry before detaching one group member")
                 targets.remove(group)
                 targets.update(item.key for item in members)
-            self.update(holder, **{ref.field: targets - {target}})
+            self._apply_update(holder, {ref.field: targets - {target}})
         elif ref.field in holder.__key_fields__:
             raise ValueError(f"{holder.kind}.{ref.field} is part of its key; pop or rekey it instead")
         elif getattr(holder, ref.field) == target:
-            self.update(holder, **{ref.field: None})
+            self._apply_update(holder, {ref.field: None})
         return child
-
-    def claim_patient(self, exam: Exam, patient_ids: Iterable[str]) -> None:
-        """Add source patient claims to an exam and reconcile its owner.
-
-        A single distinct claim makes that patient the owner; conflicting claims
-        leave the exam unowned. An owner chosen with ``assign_patient`` persists.
-        """
-
-        self.set_patient_claims(exam, set(exam.asserted_patient_ids) | set(patient_ids))
 
     def set_patient_claims(self, exam: Exam, patient_ids: Iterable[str]) -> None:
         """Replace an exam's source patient claims and reconcile its owner.
@@ -745,15 +819,19 @@ class DatasetGraph:
 
     # -- mutation ------------------------------------------------------------
 
-    def update(self, entity: _EntityT, **values: Any) -> _EntityT:
+    def update(self, entity: _EntityT, *, allow_new: bool = False, **values: Any) -> _EntityT:
         """Change fields of a registered entity in place, keeping indexes coherent.
 
         Parameters
         ----------
         entity : MutableEntity
             Entity owned by this graph.
+        allow_new : bool, optional
+            Default False rejects names the entity does not have (a typo
+            raises instead of adding an attribute). True adds consumer
+            attributes.
         **values
-            Field names, including consumer attributes, to new values.
+            Field names, including existing consumer attributes, to new values.
 
         Returns
         -------
@@ -763,8 +841,9 @@ class DatasetGraph:
         Raises
         ------
         ValueError
-            ``entity`` belongs elsewhere, or a new key or original-image source
-            SOP UID is held by another entity. Nothing changes in that case.
+            ``entity`` belongs elsewhere, a name is unknown and ``allow_new``
+            is False, or a new key or original-image source SOP UID is held by
+            another entity. Nothing changes in any of these cases.
 
         Notes
         -----
@@ -775,13 +854,24 @@ class DatasetGraph:
         """
 
         self._require_member(entity)
+        entity._check_update_names(values, allow_new)
+        return self._apply_update(entity, values)
+
+    def _apply_update(self, entity: _EntityT, values: Dict[str, Any]) -> _EntityT:
+        """Apply checked or internal field changes; see ``update``."""
+
         prepared = entity._prepare_update({name: entity._coerce(name, value) for name, value in values.items()})
         if not entity._indexed_fields().intersection(prepared):
             for name, value in prepared.items():
                 object.__setattr__(entity, name, value)
             return entity
         plan = self._plan(entity, prepared)
-        self._check_available(plan)
+        try:
+            self._check_available(plan)
+        except ValueError as exc:
+            # The collision may be in a cascaded child; name what the caller changed.
+            raise ValueError(f"Changing {entity.kind} {entity.key!r} ({', '.join(sorted(prepared))}) "
+                             f"would collide: {exc}") from exc
         for member, _ in plan.values():
             self._unindex(member)
         for member, changes in plan.values():
@@ -857,15 +947,16 @@ class DatasetGraph:
         for roi in replacement:
             self.register(roi)
 
-    def records(self, name: str) -> List[Dict[str, Scalar]]:
+    def records(self, name: TableName) -> List[Dict[str, Scalar]]:
         """Return detached flat records for one grain or supplementary table.
 
         Parameters
         ----------
-        name : str
-            patients, exams, findings, procedures, pathology, registry, images,
-            rois, one of the link tables, values, unresolved, unresolved_values,
-            or issues. See ``table_schema`` and docs/tabular.md.
+        name : TableName
+            One of ``TABLE_NAMES``: patients, exams, findings, procedures,
+            pathology, registry, images, rois, one of the link tables, values,
+            unresolved, unresolved_values, or issues. See ``table_schema`` and
+            docs/tabular.md.
 
         Returns
         -------
@@ -879,7 +970,7 @@ class DatasetGraph:
         Raises
         ------
         ValueError
-            Unknown table name.
+            Unknown table name; the message lists ``TABLE_NAMES``.
         TypeError
             A custom semantic identity or value cannot be serialized. Supported
             keys are scalars, dates, enums, Code, dataclasses and nested tuples.
@@ -903,12 +994,12 @@ class DatasetGraph:
         table_schema(name)
         return project(self, (name,))[name]
 
-    def table_schema(self, name: str) -> TableSchema:
+    def table_schema(self, name: TableName) -> TableSchema:
         """Return the ordered columns, logical types and unique key of a table.
 
         Parameters
         ----------
-        name : str
+        name : TableName
             Same table names as ``records``; schemas also describe empty tables.
 
         Returns
@@ -925,12 +1016,12 @@ class DatasetGraph:
         from embed_data_graph.core.tabular import table_schema
         return table_schema(name)
 
-    def table(self, name: str) -> DataFrame:
+    def table(self, name: TableName) -> DataFrame:
         """Return one detached pandas DataFrame with a fresh RangeIndex.
 
         Parameters
         ----------
-        name : str
+        name : TableName
             Table accepted by ``records``.
 
         Returns
@@ -942,33 +1033,54 @@ class DatasetGraph:
         Raises
         ------
         ImportError
-            Optional pandas is not installed. Install it to use DataFrames.
+            Optional pandas is not installed; install ``embed-data-graph[pandas]``
+            or use ``records``. Raised before any projection work.
         ValueError, TypeError
             Same invalid table/key conditions as ``records``.
         """
 
-        from embed_data_graph.core.tabular import dataframe
+        from embed_data_graph.core.tabular import dataframe, require_pandas
+        require_pandas()
         return dataframe(self.records(name), self.table_schema(name))
 
-    def tables(self) -> Dict[str, DataFrame]:
-        """Return every grain, link, value and diagnostic table from one snapshot.
+    def tables(self, names: Optional[Iterable[TableName]] = None) -> Dict[str, DataFrame]:
+        """Return several tables from one snapshot of the graph.
+
+        Parameters
+        ----------
+        names : iterable of TableName, optional
+            Tables to build, in the order the result should have. Default None
+            builds every table in ``TABLE_NAMES`` order. Duplicates are
+            ignored. Requesting several tables here is faster than calling
+            ``table`` once per name, because the graph is traversed once.
 
         Returns
         -------
         dict of str to pandas.DataFrame
-            Fresh frames; same schemas and contracts as ``table``. Traverses
-            the graph once and sorts by each table's key; no aggregation.
+            Fresh frames; same schemas and contracts as ``table``, and equal
+            to what ``table(name)`` returns for the same graph state. Sorted
+            by each table's key; no aggregation.
 
         Raises
         ------
         ImportError
-            Optional pandas is not installed.
+            Optional pandas is not installed; install ``embed-data-graph[pandas]``
+            or use ``records``. Raised before any projection work.
+        ValueError
+            A name is not in ``TABLE_NAMES``; the message lists them.
         TypeError
-            A custom semantic key or value cannot be serialized.
+            A custom semantic key or value cannot be serialized, or ``names``
+            is a single string rather than an iterable of names.
+
+        Examples
+        --------
+        >>> from embed_data_graph import DatasetGraph
+        >>> list(DatasetGraph().tables(["exams", "patients"]))
+        ['exams', 'patients']
         """
 
-        from embed_data_graph.core.tabular import dataframe, project, table_schema
-        return {name: dataframe(rows, table_schema(name)) for name, rows in project(self).items()}
+        from embed_data_graph.core.tabular import frames
+        return frames(self, names)
 
     # -- selection and copies --------------------------------------------------
 
@@ -1010,7 +1122,7 @@ class DatasetGraph:
         from embed_data_graph.core.selection import Selection
 
         if level not in self._entities:
-            raise ValueError("Unknown selection level: " + str(level))
+            raise ValueError(f"Unknown selection level {level!r}; valid levels: {', '.join(KINDS)}")
         return Selection(self, level, tuple(obj for obj in self._values(level) if predicate(obj)))
 
     @overload
@@ -1066,15 +1178,30 @@ class DatasetGraph:
         """
 
         if level not in self._entities:
-            raise ValueError("Unknown partition level: " + str(level))
+            raise ValueError(f"Unknown partition level {level!r}; valid levels: {', '.join(KINDS)}")
         groups: Dict[Any, List[MutableEntity]] = {}
         for obj in self._values(level):
             result = key(obj)
             for group in result if isinstance(result, (list, set, frozenset)) else (result,):
                 groups.setdefault(group, []).append(obj)
-        scope = self._patient_scope() if level == "patient" else None
         records = self._record_index()
-        return {group: self._copy(selected, scope, records) for group, selected in groups.items()}
+        return {group: self._copy(selected, records) for group, selected in groups.items()}
+
+    def _unresolved_for(
+        self, entities: Iterable[MutableEntity], records: Optional[Dict[Any, List[Tuple[int, Any]]]] = None,
+    ) -> Dict[Any, Any]:
+        """Unresolved records addressed to any of ``entities``, in source order (not copied)."""
+
+        index = self._record_index() if records is None else records
+        matched = {entry for item in entities for entry in index.get((item.kind, item.key), ())}
+        return {address: self.unresolved_records[address] for _, address in sorted(matched, key=lambda entry: entry[0])}
+
+    def _issues_for(self, entities: Iterable[MutableEntity], unresolved: Mapping[Any, Any]) -> Tuple[Issue, ...]:
+        """Load issues about any of ``entities`` or about one of the ``unresolved`` addresses."""
+
+        subjects = {(item.kind, item.key) for item in entities}
+        return tuple(issue for issue in self.load_issues
+                     if issue.subject in subjects or issue.context.get("unresolved_address") in unresolved)
 
     def _record_index(self) -> Dict[Any, List[Tuple[int, Any]]]:
         """Unresolved-record addresses by each entity address they name."""
@@ -1094,10 +1221,9 @@ class DatasetGraph:
     def _copy(
         self,
         selected: List[MutableEntity],
-        scope: Optional[Dict[Hashable, List[MutableEntity]]] = None,
         records: Optional[Dict[Any, List[Tuple[int, Any]]]] = None,
     ) -> DatasetGraph:
-        members = self._members(selected, scope)
+        members = self._members(selected)
         context: Dict[int, MutableEntity] = {}
         for obj in selected:
             for item in self.ancestors(obj):
@@ -1122,19 +1248,11 @@ class DatasetGraph:
         output = DatasetGraph(source_scope=self.source_scope)
         output._add(copies.values())
         output._context = {id(copies[marker]) for marker in context}
-        index = self._record_index() if records is None else records
-        matched = {
-            entry
-            for item in (*members.values(), *context.values())
-            for entry in index.get((item.kind, item.key), ())
-        }
-        for _, address in sorted(matched, key=lambda entry: entry[0]):
-            output.unresolved_records[deepcopy(address)] = deepcopy(self.unresolved_records[address])
-        from embed_data_graph.core.tabular import _encode, _issue_row
-        keys = {(obj.kind, _encode(obj.key)) for kind in KINDS for obj in output._values(kind)}
-        output.load_issues = tuple(issue for issue in self.load_issues
-                                  if (_issue_row(issue)["kind"], _issue_row(issue)["entity_key"]) in keys
-                                  or issue.context.get("unresolved_address") in output.unresolved_records)
+        included = [*members.values(), *context.values()]
+        unresolved = self._unresolved_for(included, records)
+        for address, entries in unresolved.items():
+            output.unresolved_records[deepcopy(address)] = deepcopy(entries)
+        output.load_issues = self._issues_for(included, unresolved)
         return output
 
     def is_context(self, entity: MutableEntity) -> bool:
@@ -1157,14 +1275,38 @@ class DatasetGraph:
     ) -> Tuple[DatasetGraph, DatasetGraph]:
         """Partition into ``(valid, invalid)`` graphs using ``validate`` by default.
 
-        Either graph may be empty. Copy rules match ``partition``.
+        Parameters
+        ----------
+        level : {"patient", "exam", "finding", "procedure", "pathology", "registry", "image", "roi"}
+            Kind of entity each graph is split by; its ancestors come along as
+            context, as in ``partition``.
+        validator : callable or None, optional
+            Function returning a ``ValidationResult`` for one entity. Default
+            None uses ``validate``.
+
+        Returns
+        -------
+        tuple of DatasetGraph
+            ``(valid, invalid)``. Either may be empty. Both keep this graph's
+            ``source_scope``, so later loads into them label sources the same
+            way. Copy rules match ``partition``.
+
+        Examples
+        --------
+        >>> from embed_data_graph import load_embed
+        >>> graph = load_embed(exams=[{"acc_anon": "A", "studydate_anon": "2999-01-01"}]).graph
+        >>> valid, invalid = graph.partition_by_validation(level="exam")
+        >>> len(valid.exams), len(invalid.exams), valid.source_scope == graph.source_scope
+        (0, 1, True)
         """
 
         from embed_data_graph.core.validation import validate
 
         check = validator or validate
         parts = self.partition(level=level, key=lambda obj: check(obj).valid)
-        return parts.get(True, DatasetGraph()), parts.get(False, DatasetGraph())
+        valid = parts.get(True) or DatasetGraph(source_scope=self.source_scope)
+        invalid = parts.get(False) or DatasetGraph(source_scope=self.source_scope)
+        return valid, invalid
 
     def to_dict(self) -> Dict[str, Any]:
         """Return ``{kind: [entity.to_dict(), ...]}`` in registration order.
@@ -1186,11 +1328,10 @@ def _unique(items: Iterable[Any]) -> List[Any]:
 
 
 def _aliases(entity: MutableEntity, overrides: Dict[str, Any]) -> Tuple[Tuple[str, Hashable, bool], ...]:
-    aliases = getattr(entity, "_source_aliases", None)
-    return tuple(aliases(overrides)) if aliases is not None else ()
+    return tuple(entity._source_aliases(overrides))
 
 
-def ensure_graph(entity: MutableEntity) -> DatasetGraph:
+def _ensure_graph(entity: MutableEntity) -> DatasetGraph:
     """Return the entity's graph, first registering it in a new one if needed."""
 
     graph = entity.graph

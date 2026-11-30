@@ -11,7 +11,7 @@ def test_conflicting_claims_leave_the_exam_unowned_in_any_order(claims):
     graph.register(Patient("P")), graph.register(Patient("Q"))
     exam = graph.register(Exam("A"))
     for claim in claims:
-        graph.claim_patient(exam, [claim])
+        graph.set_patient_claims(exam, {*exam.asserted_patient_ids, claim})
 
     assert exam.patient_id is None
     assert not graph.patient("P").exams and not graph.patient("Q").exams
@@ -22,7 +22,7 @@ def test_explicit_owner_persists_through_later_claims():
     exam = graph.register(Exam("A", asserted_patient_ids=["P", "Q"]))
 
     graph.assign_patient(exam, "P")
-    graph.claim_patient(exam, ["R"])
+    graph.set_patient_claims(exam, {*exam.asserted_patient_ids, "R"})
 
     assert exam.patient_id == "P" and exam.owner_explicit
     assert exam.asserted_patient_ids == {"P", "Q", "R"}

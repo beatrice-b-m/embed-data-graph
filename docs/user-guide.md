@@ -12,7 +12,8 @@ EMBED files.
 
 ## Public surface
 
-The root facade exports the common working types:
+The root facade exports the common working types. The complete list, with the
+supported specialist modules, is the [public surface table](api.md#public-surface).
 
 ```python
 from embed_data_graph import (
@@ -33,6 +34,7 @@ from embed_data_graph import (
     ProcedureIdentity,
     RegionOfInterest,
     SourceRef,
+    TableCounts,
     ValidationResult,
     ViewPosition,
     load_embed,
@@ -73,7 +75,7 @@ class ResearchExam(Exam):
 patient = Patient("P-001")
 exam = patient.add_exam(ResearchExam("A-001", description="screening"))
 exam.metadata["review"] = {"complete": False}
-finding = exam.add_finding(Finding("A-001", Laterality.LEFT, "1"))
+finding = exam.add_finding(Finding("A-001", "1", laterality=Laterality.LEFT))
 
 graph = DatasetGraph()
 graph.register(patient)
@@ -127,8 +129,12 @@ copied instead.
 generators, and DataFrame-like values. It returns a `LoadReport` with:
 
 - `report.graph`, the target `DatasetGraph`;
-- `report.issues`, issues from this invocation; and
-- `report.source_scope`, the source scope used for optional diagnostics.
+- `report.issues`, issues from this invocation;
+- `report.source_scope`, the source scope used for optional diagnostics; and
+- `report.counts`, a `TableCounts(rows, outside_graph)` per table passed.
+
+Printing a report, graph, selection or entity shows keys and counts only.
+Tally issue codes with `collections.Counter(i.code for i in report.issues)`.
 
 This complete synthetic load creates one patient, one exam, and one finding:
 
@@ -159,7 +165,7 @@ finding = graph.finding("A-001", "1")
 assert exam is not None and finding is not None
 assert graph.patient("P-001") is not None
 assert finding.laterality is Laterality.LEFT
-assert finding.interpretation.assessment.code == "S"
+assert finding.interpretation.assessment.matches("S")
 assert finding.interpretation.assessment.meaning == "Suspicious"
 assert not finding.normalization_warnings
 assert finding.interpretation.recommendation.meaning == "Biopsy"
@@ -201,7 +207,7 @@ assert graph.exam("A-1").density.meaning == "Heterogeneously dense"
 ```
 
 A `Code` compares by its code, never by meaning, and never equals a plain
-string: compare `.code` or `.meaning`. Comma-separated codes list their parts in
+string: use `matches`, or compare `.code` or `.meaning`. Comma-separated codes list their parts in
 `tokens` and compare regardless of order. A code the dictionary does not explain
 keeps its `code` with `meaning` None, and `is_known` is False. The tables live in
 `embed_data_graph.sources.embed.vocabulary` and are generated from the EMBED
@@ -588,7 +594,10 @@ assert graph.roi_at_source(path, 0) is roi
 
 ROI coordinates are stored as half-open `(y_min, x_min, y_stop, x_stop)`
 geometry. EMBED inclusive maxima are converted once; `source_coordinates`
-retains the original values. The collection position is zero-based and is part
+retains the original values. `embed_box(roi.coordinates, height, width)`
+converts back to the inclusive pixel box EMBED and embed-roi-curation use: it
+snaps floating-point noise, covers every touched pixel, clamps to the image,
+and returns `None` for non-finite or off-image boxes. The collection position is zero-based and is part
 of the source lookup address. Equal boxes in different positions are distinct
 ROIs. `ROI_frames` remains a tuple of supplied frame facts, and
 `ROI_depth_derived` records whether depth was source-supplied or derived; the
@@ -699,6 +708,11 @@ table, and typed diagnostic key information. `graph.unresolved_references`
 reports association endpoints that have not arrived; `graph.unresolved_records`
 holds source records whose clinical identity is insufficient or ambiguous.
 
+To reuse a loaded graph without reloading its tables, pickle it: `pickle.dumps(graph)`
+keeps entities, load issues, unresolved records and partition context, and the
+indexes are rebuilt on load. A pickle is valid only for the library version that
+wrote it; after upgrading, rebuild the graph from its source tables.
+
 These diagnostics do not turn physical rows into clinical identities. A caller
 that needs an audit ledger or a stricter rejection policy should build that
 policy around the returned report and unresolved collections.
@@ -715,9 +729,10 @@ uv run --frozen mypy
 uv run --frozen python -m examples.researcher_journeys
 ```
 
-The package has no mandatory runtime dependencies. pandas is used by the
-development and test environment; DataFrame-like support is duck-typed at the
-table boundary. The full suite includes an installed-wheel journey outside the
+The package has no mandatory runtime dependencies. DataFrame output needs
+pandas, available as the `pandas` extra (`embed-data-graph[pandas]`); without
+it `table` and `tables` raise an `ImportError` that says so, and `records`
+still works. DataFrame-like inputs are duck-typed at the table boundary. The full suite includes an installed-wheel journey outside the
 checkout. Synthetic checks establish library behavior, not private EMBED-data,
 real-pixel, or downstream scientific validity.
 

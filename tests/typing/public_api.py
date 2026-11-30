@@ -1,19 +1,22 @@
 """Static consumer journey: checked by mypy, not executed by pytest."""
 from datetime import date
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Dict, List, Literal, Optional, Tuple, Union
 from typing_extensions import assert_type
 
 from embed_data_graph import (
     DbtForm, ViewModification, ViewPosition,
     DatasetGraph, Exam, Finding, Laterality, LoadReport,
     CancerRegistryEntry, MammogramImage, Patient, Pathology, RegionOfInterest,
-    UnkeyedRegistryEntry, UnresolvedClinicalRecord, load_embed,
+    Provenance, Selection, SourceValues, UnkeyedRegistryEntry, UnresolvedClinicalRecord, load_embed,
 )
-from embed_data_graph.core.selection import Selection
-from embed_data_graph.core.tabular import Scalar, TableSchema
+from embed_data_graph.core.tabular import TABLE_NAMES, Scalar, TableName, TableSchema
+from embed_data_graph.sources.embed.columns import ResolvedTable, resolve_columns
+from embed_data_graph.sources.embed.specs import TABLE_SPECS, ColumnLevel, ColumnRule, EmbedTable, TableSpec
 from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding
 from embed_data_graph.clinical.attributes import AttributeResolution
 from embed_data_graph.clinical.histories import CancerHistoryObservation, PatientHistoryObservation
+from embed_data_graph.clinical.procedures import ProcedureIdentity
+from embed_data_graph.core.codes import Code
 
 
 class ResearchPatient(Patient):
@@ -24,7 +27,7 @@ graph = DatasetGraph()
 assert_type(graph.patient("P"), Optional[Patient])
 assert_type(graph.exam("A"), Optional[Exam])
 assert_type(graph.finding("A", "1"), Optional[Finding])
-assert_type(Finding("A", Laterality.LEFT, "1~L", source_finding_number="1").source_finding_number, Optional[str])
+assert_type(Finding("A", "1~L", laterality=Laterality.LEFT, source_finding_number="1").source_finding_number, Optional[str])
 assert_type(graph.source_image("SOP"), Optional[MammogramImage])
 assert_type(graph.roi("I", "0"), Optional[RegionOfInterest])
 assert_type(graph.get("exam", "A"), Optional[Exam])
@@ -57,7 +60,6 @@ class ResearchROI(RegionOfInterest):
 
 research_roi = ResearchROI.from_embed_coordinates((0, 0, 9, 9), image_id="I", roi_key="0")
 assert_type(research_roi, ResearchROI)
-assert_type(research_roi.resize(scale_y=2, scale_x=2), ResearchROI)
 assert_type(research_roi.update(confidence=0.5), ResearchROI)
 assert_type(Exam("C").location_id, Optional[str])
 assert_type(load_embed(body_measurements=[{"empi_anon": "P", "collection_date_anon": "2020-01-01"}]), LoadReport)
@@ -101,3 +103,32 @@ assert_type(registry_tumor.identity, Union[Tuple[str, str], Tuple[str, str, str]
 assert_type(registry_tumor.exams, Tuple[Exam, ...])
 assert_type(graph.registry_entry("P", "R", "1"), Optional[CancerRegistryEntry])
 assert_type(Exam("A", registry_references=[("P", "R", "1")]).registry_entries, Tuple[CancerRegistryEntry, ...])
+
+identity = ProcedureIdentity("P", "2020-01-01", "B", "L")
+assert_type(identity.procedure_type, Code)
+assert_type(identity.laterality, Laterality)
+assert_type(RegionOfInterest((0, 0, 1, 1), "I", "0", frame_provenance="source_supplied").frame_provenance,
+            Optional[Literal["source_supplied", "source_derived"]])
+
+image = MammogramImage("I")
+assert_type(image.exam, Optional[Exam])
+assert_type(image.patient, Optional[Patient])
+assert_type(RegionOfInterest((0, 0, 1, 1), "I", "0").image, Optional[MammogramImage])
+assert_type(Pathology(patient_id="P", record_id="r").exams, Tuple[Exam, ...])
+assert_type(Finding("A", "1", laterality="L").patient, Optional[Patient])
+
+assert_type(TABLE_NAMES, Tuple[TableName, ...])
+
+values = Exam("A").source_values
+assert_type(values, SourceValues)
+assert_type(values["acc_anon"].provenance, Tuple[Provenance, ...])
+
+resolved = resolve_columns({"patients": {"patient_id": "mrn"}}, levels={"magview": {"loc": "procedure"}})
+assert_type(resolved, Dict[str, ResolvedTable])
+assert_type(resolved["patients"]["patient_id"], Optional[str])
+assert_type(resolved["magview"].level_of("loc"), ColumnLevel)
+assert_type(resolved["magview"].spec, TableSpec)
+assert_type(resolved["magview"].table, EmbedTable)
+assert_type(TABLE_SPECS["magview"].keys["pathology"], Tuple[str, ...])
+assert_type(TABLE_SPECS["magview"].rule_for("loc"), Optional[ColumnRule])
+assert_type(TABLE_SPECS["magview"].with_levels({"loc": "procedure"}), TableSpec)

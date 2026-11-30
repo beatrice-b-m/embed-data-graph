@@ -5,7 +5,7 @@ import ast
 from collections import defaultdict
 from numbers import Real
 from pathlib import PurePosixPath
-from typing import Any, Iterable, Mapping, Optional
+from typing import Any, Iterable, Mapping, Optional, Tuple
 
 from embed_data_graph.clinical.exams import Exam
 from embed_data_graph.clinical.patients import Patient
@@ -14,10 +14,12 @@ from embed_data_graph.core.source import Issue
 from embed_data_graph.imaging.images import MammogramImage
 from embed_data_graph.imaging.rois import RegionOfInterest
 from embed_data_graph.sources.embed._values import (
-    Claims, cell, identifier, is_missing, outside_graph_issue, reconcile_merge, record_claims, text, whole_number)
+    Claims, cell, identifier, is_missing, outside_graph_issue, record_claims, text, whole_number)
+from embed_data_graph.sources.embed._reconcile import reconcile_merge
+from embed_data_graph.sources.embed.issue_codes import IssueCode, issue
 
 
-def load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mapping[str, Any]]],
+def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mapping[str, Any]]],
                  graph: Any, columns: Mapping[str, Mapping[str, Optional[str]]],
                  mode: str, issues: list[Issue], claims: Claims,
                  create_images: bool = True) -> None:
@@ -45,7 +47,8 @@ def load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mapping
         for field in sorted(managed):
             values = _distinct(item["fields"].get(field) for item in observations)
             if len(values) > 1:
-                _issue(issues, "conflicting_image_values", "Conflicting populated image values become unknown", identity=key, field=field)
+                _issue(issues, "conflicting_value", "Conflicting populated image values become unknown",
+                       subject=("image", key), grain="image", identity=key, field=field, values=values)
                 fields[field] = _unknown(field)
             elif values:
                 fields[field] = values[0]
@@ -81,8 +84,11 @@ def load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mapping
                     graph.register(Patient(claim))
             record_claims(claims, accession, "images", patient_values)
 
-    automatic: dict[str, list[tuple[Mapping[str, Any], MammogramImage]]] = defaultdict(list)
-    explicit: dict[str, list[tuple[Mapping[str, Any], MammogramImage]]] = defaultdict(list)
+    # Each ROI row keeps the column map it was read with: image rows use the
+    # image's path and ID bindings, explicit ROI rows use the ROI bindings.
+    RoiRow = tuple[Mapping[str, Any], MammogramImage, Mapping[str, Optional[str]]]
+    automatic: dict[str, list[RoiRow]] = defaultdict(list)
+    explicit: dict[str, list[RoiRow]] = defaultdict(list)
     metadata_roi_columns = dict(roi_columns)
     for field in ("image_id", "source_path"):
         if image_columns.get(field) is not None:
@@ -93,7 +99,7 @@ def load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mapping
         for row in rows:
             image = _roi_image(row, cmap, image_columns, graph, issues, None if create_images else outside[table])
             if image is not None:
-                target_groups[image.image_id].append((row, image))
+                target_groups[image.image_id].append((row, image, cmap))
     if outside["rois"]:
         # Image rows were scoped by the loader; only explicit ROI rows are new here.
         issues.append(outside_graph_issue("rois", len(outside["rois"])))
@@ -102,12 +108,12 @@ def load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mapping
         image = roi_rows[0][1]
         collections: list[tuple[RegionOfInterest, ...]] = []
         invalid = False
-        for row, _ in roi_rows:
-            raw = _mapped(row, roi_columns, "coordinates")
+        for row, _, cmap in roi_rows:
+            raw = _mapped(row, cmap, "coordinates")
             if is_missing(raw):
                 continue
             try:
-                collection = _collection(row, roi_columns, image)
+                collection = _collection(row, cmap, image)
             except (ValueError, TypeError, SyntaxError) as exc:
                 _issue(issues, "invalid_roi_collection", str(exc), image_id=image_id)
                 invalid = True
@@ -378,5 +384,6 @@ def _parse_embed_path(path: Optional[str]) -> Optional[dict[str, str]]:
     return dict(patient_id=patient, study_instance_uid=study, series_instance_uid=series, source_sop_instance_uid=uid)
 
 
-def _issue(issues: list[Issue], code: str, message: str, **context: Any) -> None:
-    issues.append(Issue(code, message, context=context))
+def _issue(issues: list[Issue], code: IssueCode, message: str, *, subject: Optional[Tuple[str, Any]] = None,
+           **context: Any) -> None:
+    issues.append(issue(code, message, subject=subject, context=context))

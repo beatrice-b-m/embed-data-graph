@@ -105,8 +105,8 @@ def test_repeated_narrow_wide_rows_share_descendants_and_preserve_parent():
     graph = DatasetGraph()
     graph.register(Patient("P"))
     graph.register(Exam("A", description="preserve"))
-    graph.register(Finding("A", "L", "1"))
-    graph.register(Finding("A", "L", "2"))
+    graph.register(Finding("A", "1", laterality="L"))
+    graph.register(Finding("A", "2", laterality="L"))
     first, second = clinical_row(), clinical_row(numfind="2")
     for rows in ([first, second], [second, first]):
         load(graph, magview=rows, procedures=rows, pathology=rows)
@@ -136,8 +136,7 @@ def test_fallback_descriptor_conflict_unresolved_and_refresh_bounded():
 
 def test_explicit_pathology_id_is_patient_scoped_and_preserves_reference():
     graph = DatasetGraph()
-    columns = resolve_columns(None)
-    columns["pathology"]["record_id"] = "report_id"
+    columns = {"pathology": {"record_id": "report_id"}}
     load(
         graph,
         columns=columns,
@@ -174,8 +173,7 @@ def test_registry_payload_is_explicit_and_refreshes_only_bound_fields():
     )
     obj = graph.registry_entry("P", "7")
     assert dict(obj.payload) == {}
-    columns = resolve_columns(None)
-    columns["registry"]["diagnosis"] = "dx"
+    columns = {"registry": {"diagnosis": "dx"}}
     load(
         graph,
         columns=columns,
@@ -197,12 +195,9 @@ def test_registry_payload_is_explicit_and_refreshes_only_bound_fields():
 
 def test_unbound_collections_preserve_and_mapped_columns_are_used():
     graph = DatasetGraph()
-    columns = resolve_columns(None)
-    columns["magview"]["registry_assignment"] = "assignment"
-    columns["magview"]["linked_accession"] = "link"
+    columns = {"magview": {"registry_assignment": "assignment", "linked_accession": "link"}}
     load(graph, columns=columns, magview=[row(assignment="7", link="B")])
-    columns["magview"]["registry_assignment"] = None
-    columns["magview"]["linked_accession"] = None
+    columns = {"magview": {"registry_assignment": None, "linked_accession": None}}
     load(graph, columns=columns, magview=[row(assignment=None, link=None)])
     assert graph.exam("A").registry_references == {("P", "7")}
     assert graph.exam("A").linked_accessions == {"B"}
@@ -233,7 +228,7 @@ def test_scalar_conflict_is_unknown_and_unbound_pathology_fields_survive():
         ],
     )
     assert obj.diagnosis is None
-    assert "conflicting_clinical_values" in {i.code for i in issues}
+    assert "conflicting_value" in {i.code for i in issues}
 
 
 def test_registry_assignment_resolves_when_the_entry_arrives_later():
@@ -250,7 +245,7 @@ def test_procedure_before_finding_resolves_and_exam_fallback_is_supported():
     graph = DatasetGraph()
     load(graph, procedures=[clinical_row()])
     assert len(graph.procedures) == 1
-    graph.register(Finding("A", "L", "1"))
+    graph.register(Finding("A", "1", laterality="L"))
     assert graph.finding("A", "1").procedures[0] is graph.procedures[0]
     load(graph, procedures=[clinical_row(numfind=None, procdate_anon="2021-01-01")])
     assert len(graph.exam("A").procedures) == 2
@@ -413,7 +408,7 @@ def test_conflicting_registry_rows_make_the_field_unknown():
     entry = graph.registry_entry("P", "7")
     assert entry.laterality.value == "UNKNOWN" and entry.source_laterality is None
     assert entry.histology == "8500"
-    assert "conflicting_clinical_values" in {issue.code for issue in issues}
+    assert "conflicting_value" in {issue.code for issue in issues}
 
 
 def test_procedure_keyed_severity_conflict_keeps_each_report_unresolved():

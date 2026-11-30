@@ -27,7 +27,7 @@ def test_conflicting_exam_values_across_finding_rows_are_reported():
     report = load_embed(magview=[row(tissueden=2), row(numfind=2, tissueden=3)])
 
     assert report.graph.exam("A1").density is None
-    assert "conflicting_exam_density" in {issue.code for issue in report.issues}
+    assert ("conflicting_value", "exam", "density") in {(i.code, i.context.get("grain"), i.context.get("field")) for i in report.issues}
 
 
 def test_zero_age_loads_but_fails_validation():

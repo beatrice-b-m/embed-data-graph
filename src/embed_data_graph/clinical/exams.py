@@ -8,8 +8,9 @@ from typing import TYPE_CHECKING, Any, Dict, FrozenSet, Iterable, Mapping, Optio
 
 from embed_data_graph.clinical.incomplete import UnkeyedFinding
 from embed_data_graph.core.codes import Code
+from embed_data_graph.core.source import SourceRef, optional_source
 from embed_data_graph.core.entity import MutableEntity, Reference, readonly_mapping
-from embed_data_graph.core.graph import ensure_graph
+from embed_data_graph.core.graph import _ensure_graph
 from embed_data_graph.core.primitives import Laterality
 
 if TYPE_CHECKING:
@@ -80,7 +81,8 @@ class Exam(MutableEntity):
         Owning patient. When given, it is also recorded as a source claim.
         Default None.
     exam_date : str or None, optional
-        Exam date as supplied, conventionally ISO ``YYYY-MM-DD``. Default None.
+        Exam date as supplied, conventionally ISO ``YYYY-MM-DD``; any form of the
+        clinical date grammar (see ``core.dates``) is read as a date. Default None.
     description : str or None, optional
         Source exam (procedure) description. Default None.
     density : Code or None, optional
@@ -109,7 +111,7 @@ class Exam(MutableEntity):
     metadata : mapping, optional
         Consumer metadata, copied into a dict.
     source : SourceRef or None, optional
-        Row the exam was read from.
+        Row the exam was read from. Anything else raises TypeError.
     location_id : str or None, optional
         Opaque identifier of the exam location (EMBED ``loc_num_anon``); no
         site, facility or ordering is implied. Default None.
@@ -129,7 +131,7 @@ class Exam(MutableEntity):
     --------
     >>> from embed_data_graph import Exam, Finding
     >>> exam = Exam("A1")
-    >>> finding = exam.add_finding(Finding("A1", "B", "1"))
+    >>> finding = exam.add_finding(Finding("A1", "1", laterality="B"))
     >>> sorted(side.value for side in exam.breast_sides)
     ['L', 'R']
     """
@@ -180,7 +182,7 @@ class Exam(MutableEntity):
     """Registry group pairs or exact patient/registry/tumor triples."""
     metadata: Dict[str, Any]
     """Consumer metadata."""
-    source: Optional[object]
+    source: Optional[SourceRef]
     """Row the exam was read from."""
 
     def __init__(
@@ -199,7 +201,7 @@ class Exam(MutableEntity):
         registry_references: Optional[Iterable[Union[Tuple[str, str], Tuple[str, str, str]]]] = None,
         owner_explicit: bool = False,
         metadata: Optional[Mapping[str, Any]] = None,
-        source: Optional[object] = None,
+        source: Optional[SourceRef] = None,
         location_id: Optional[str] = None,
         accession_type: Optional[str] = None,
         total_left_findings: Optional[float] = None,
@@ -270,6 +272,8 @@ class Exam(MutableEntity):
             return dict(value or {})
         if name in {"density", "exam_type", "visit_type", "modality"}:
             return Code.coerce(value)
+        if name == "source":
+            return optional_source(value)
         return value
 
     def _prepare_update(self, values: Dict[str, Any]) -> Dict[str, Any]:
@@ -404,7 +408,7 @@ class Exam(MutableEntity):
             The finding has another accession, or its key is already taken.
         """
 
-        return ensure_graph(self).attach(self, finding)
+        return _ensure_graph(self).attach(self, finding)
 
     def add_image(self, image: "MammogramImage") -> "MammogramImage":
         """Attach an image to this exam and return it.
@@ -415,22 +419,22 @@ class Exam(MutableEntity):
             The image has another accession, or its key or SOP UID is taken.
         """
 
-        return ensure_graph(self).attach(self, image)
+        return _ensure_graph(self).attach(self, image)
 
     def add_procedure(self, procedure: "Procedure") -> "Procedure":
         """Attach a procedure directly to this exam and return it."""
 
-        return ensure_graph(self).attach(self, procedure)
+        return _ensure_graph(self).attach(self, procedure)
 
     def add_pathology(self, pathology: "Pathology") -> "Pathology":
         """Attach a pathology bundle directly to this exam and return it."""
 
-        return ensure_graph(self).attach(self, pathology)
+        return _ensure_graph(self).attach(self, pathology)
 
     def add_registry_entry(self, entry: "CancerRegistryEntry") -> "CancerRegistryEntry":
         """Assign a cancer-registry entry to this exam and return it."""
 
-        return ensure_graph(self).attach(self, entry)
+        return _ensure_graph(self).attach(self, entry)
 
     def _to_dict_data(self) -> Dict[str, Any]:
         return {

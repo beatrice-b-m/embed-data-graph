@@ -2,13 +2,23 @@
 
 from __future__ import annotations
 
-import copy
 import math
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, Mapping, Optional, Tuple, Type, TypeVar, Union, overload
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Literal, Mapping, Optional, Tuple, Type, TypeVar, Union, overload
 
 from embed_data_graph.core.entity import MutableEntity, Reference
 
+
+
+if TYPE_CHECKING:
+    from embed_data_graph.clinical.exams import Exam
+    from embed_data_graph.clinical.patients import Patient
+    from embed_data_graph.imaging.images import MammogramImage
+
+FrameProvenance = Literal["source_supplied", "source_derived"]
+"""Where an ROI's frame indices came from: ``"source_supplied"`` when EMBED
+listed them (``ROI_frames``), ``"source_derived"`` when EMBED derived them from
+depth (``ROI_depth_derived``). None means no frame facts were supplied."""
 
 CoordinateBox = Tuple[float, float, float, float]
 _RoiT = TypeVar("_RoiT", bound="RegionOfInterest")
@@ -70,10 +80,10 @@ class RegionOfInterest(MutableEntity):
         validate.
     image_id : str
         Explicit non-empty model image identifier, independent of source SOP
-        identity.
+        identity; surrounding whitespace is stripped.
     roi_key : str
         Explicit non-empty ROI identifier scoped to image_id; equal boxes can
-        have distinct keys.
+        have distinct keys. Surrounding whitespace is stripped.
     source_path : Optional[str], optional
         Optional physical source location alias. Does not identify the clinical
         object. Default: None.
@@ -98,8 +108,10 @@ class RegionOfInterest(MutableEntity):
     source_frame_indices : Tuple[int, ...], optional
         Supplied zero-based frame indices in original order. Empty means no
         frame facts, not all frames. Default: ().
-    frame_provenance : Optional[str], optional
-        Optional description of the source of frame assignments. Default: None.
+    frame_provenance : {"source_supplied", "source_derived"} or None, optional
+        Where the frame indices came from: listed by EMBED, or derived by EMBED
+        from depth (see ``FrameProvenance``). The value is not checked at
+        runtime. Default: None.
     frame_derivation_method : Optional[str], optional
         Optional method used to derive frame assignments; no depth is inferred
         here. Default: None.
@@ -158,8 +170,8 @@ class RegionOfInterest(MutableEntity):
     """Supplied zero-based frame indices in original order. Empty means no frame
     facts, not all frames. Default: ().
     """
-    frame_provenance: Optional[str]
-    """Optional description of the source of frame assignments. Default: None."""
+    frame_provenance: Optional[FrameProvenance]
+    """``"source_supplied"``, ``"source_derived"``, or None when no frame facts were supplied."""
     frame_derivation_method: Optional[str]
     """Optional method used to derive frame assignments; no depth is inferred here.
     Default: None.
@@ -188,7 +200,7 @@ class RegionOfInterest(MutableEntity):
         source_coordinates: Optional[CoordinateBox] = None,
         source_coordinate_convention: Optional[str] = None,
         source_frame_indices: Tuple[int, ...] = (),
-        frame_provenance: Optional[str] = None,
+        frame_provenance: Optional[FrameProvenance] = None,
         frame_derivation_method: Optional[str] = None,
         metadata: Optional[Mapping[str, Any]] = None,
     ) -> None:
@@ -211,8 +223,10 @@ class RegionOfInterest(MutableEntity):
     def _coerce(self, name: str, value: Any) -> Any:
         if name == "image_id":
             _require_image_id(value)
+            return value.strip()
         elif name == "roi_key":
             _require_roi_key(value)
+            return value.strip()
         elif name == "coordinates":
             return _numeric_box(value)
         elif name == "source_coordinates" and value is not None:
@@ -234,11 +248,25 @@ class RegionOfInterest(MutableEntity):
             yield "roi_source", (path, position), False
 
     @property
-    def image(self) -> Optional[Any]:
+    def image(self) -> Optional["MammogramImage"]:
         """The image with this ``image_id`` if registered, else None."""
 
         graph = self.graph
         return graph.image(self.image_id) if graph is not None else None
+
+    @property
+    def exam(self) -> Optional["Exam"]:
+        """The exam of this ROI's image if both are registered, else None."""
+
+        image = self.image
+        return image.exam if image is not None else None
+
+    @property
+    def patient(self) -> Optional["Patient"]:
+        """The patient owning this ROI's exam if all are registered, else None."""
+
+        exam = self.exam
+        return exam.patient if exam is not None else None
 
     @classmethod
     @overload
@@ -248,7 +276,7 @@ class RegionOfInterest(MutableEntity):
         annotation_source: Optional[str] = None, confidence: Optional[float] = None,
         coordinate_frame_id: Optional[str] = None,
         source_frame_indices: Tuple[int, ...] = (),
-        frame_provenance: Optional[str] = None,
+        frame_provenance: Optional[FrameProvenance] = None,
         frame_derivation_method: Optional[str] = None,
         metadata: Optional[Mapping[str, Any]] = None,
     ) -> _RoiT: ...
@@ -256,14 +284,14 @@ class RegionOfInterest(MutableEntity):
     @classmethod
     @overload
     def from_embed_coordinates(
-        cls: Type[_RoiT], coordinates: CoordinateBox, **metadata: Any,
+        cls: Type[_RoiT], coordinates: CoordinateBox, **options: Any,
     ) -> _RoiT: ...
 
     @classmethod
     def from_embed_coordinates(
         cls: Type[_RoiT],
         coordinates: CoordinateBox,
-        **metadata: Any,
+        **options: Any,
     ) -> _RoiT:
         """Construct an ROI from EMBED inclusive pixel maxima.
 
@@ -278,7 +306,7 @@ class RegionOfInterest(MutableEntity):
             Optional constructor keywords with the same defaults and meanings.
         source_frame_indices, frame_provenance, frame_derivation_method, metadata
             Optional constructor keywords with the same defaults and meanings.
-        **metadata : Any
+        **options : Any
             Additional keywords forwarded to cls for subclass compatibility. Do not
             pass source_coordinates or source_coordinate_convention: this method
             supplies those values and duplicate keywords raise TypeError.
@@ -312,7 +340,7 @@ class RegionOfInterest(MutableEntity):
             coordinates=(y_min, x_min, y_max + 1.0, x_max + 1.0),
             source_coordinates=(y_min, x_min, y_max, x_max),
             source_coordinate_convention="inclusive_maxima",
-            **metadata,
+            **options,
         )
 
     @property
@@ -340,28 +368,34 @@ class RegionOfInterest(MutableEntity):
         return _numeric_box(self.coordinates)[1]
 
     @property
-    def y_max(self) -> float:
-        """Exclusive vertical stop in pixels, despite the historical max name."""
+    def y_stop(self) -> float:
+        """Exclusive vertical stop in pixels (the box covers rows up to, not including, it)."""
 
         return _numeric_box(self.coordinates)[2]
 
     @property
-    def x_max(self) -> float:
-        """Exclusive horizontal stop in pixels, despite the historical max name."""
+    def x_stop(self) -> float:
+        """Exclusive horizontal stop in pixels (the box covers columns up to, not including, it)."""
 
         return _numeric_box(self.coordinates)[3]
 
     @property
-    def height(self) -> float:
-        """Vertical extent y_max - y_min in pixels; invalid ordering can make it negative."""
+    def box(self) -> Box:
+        """The coordinates as a half-open ``Box``."""
 
-        return self.y_max - self.y_min
+        return Box(*_numeric_box(self.coordinates))
+
+    @property
+    def height(self) -> float:
+        """Vertical extent y_stop - y_min in pixels; invalid ordering can make it negative."""
+
+        return self.y_stop - self.y_min
 
     @property
     def width(self) -> float:
-        """Horizontal extent x_max - x_min in pixels; invalid ordering can make it negative."""
+        """Horizontal extent x_stop - x_min in pixels; invalid ordering can make it negative."""
 
-        return self.x_max - self.x_min
+        return self.x_stop - self.x_min
 
     @property
     def area(self) -> float:
@@ -373,166 +407,7 @@ class RegionOfInterest(MutableEntity):
     def centroid(self) -> Tuple[float, float]:
         """Box center as (y, x) in pixel coordinates."""
 
-        return (self.y_min + self.y_max) / 2.0, (self.x_min + self.x_max) / 2.0
-
-    def resize(
-        self: _RoiT,
-        *,
-        scale_y: float,
-        scale_x: float,
-        image_id: Optional[str] = None,
-        roi_key: Optional[str] = None,
-        coordinate_frame_id: Optional[str] = None,
-    ) -> _RoiT:
-        """Return a standalone shallow copy with transformed pixel geometry.
-
-        Parameters
-        ----------
-        scale_y, scale_x : float
-            Multipliers applied to vertical/horizontal coordinates.
-        image_id, roi_key, coordinate_frame_id : str or None, optional
-            Replacement identity/frame values. None (default) preserves each value.
-
-        Returns
-        -------
-        RegionOfInterest
-            Same concrete type, graph=None, transformed coordinates. Metadata and
-            other mutable attributes remain shared; source coordinates/frame facts
-            are retained unchanged. No clipping or quality validation is performed.
-
-        Raises
-        ------
-        ValueError
-            A replacement identity is blank, or a scale/offset cannot become float.
-        TypeError
-            Non-numeric scale or offset.
-        """
-
-        return self._geometry_copy(
-            coordinates=(
-                self.y_min * float(scale_y),
-                self.x_min * float(scale_x),
-                self.y_max * float(scale_y),
-                self.x_max * float(scale_x),
-            ),
-            image_id=image_id,
-            roi_key=roi_key,
-            coordinate_frame_id=coordinate_frame_id,
-        )
-
-    def realign(
-        self: _RoiT,
-        *,
-        offset_y: float = 0.0,
-        offset_x: float = 0.0,
-        scale_y: float = 1.0,
-        scale_x: float = 1.0,
-        image_id: Optional[str] = None,
-        roi_key: Optional[str] = None,
-        coordinate_frame_id: Optional[str] = None,
-    ) -> _RoiT:
-        """Return a standalone shallow copy with transformed pixel geometry.
-
-        Parameters
-        ----------
-        scale_y, scale_x : float
-            Multipliers applied to vertical/horizontal coordinates. Defaults are 1.0.
-        offset_y, offset_x : float, optional
-            Translation in destination pixels, applied after scaling; defaults 0.0.
-        image_id, roi_key, coordinate_frame_id : str or None, optional
-            Replacement identity/frame values. None (default) preserves each value.
-
-        Returns
-        -------
-        RegionOfInterest
-            Same concrete type, graph=None, transformed coordinates. Metadata and
-            other mutable attributes remain shared; source coordinates/frame facts
-            are retained unchanged. No clipping or quality validation is performed.
-
-        Raises
-        ------
-        ValueError
-            A replacement identity is blank, or a scale/offset cannot become float.
-        TypeError
-            Non-numeric scale or offset.
-        """
-
-        return self._geometry_copy(
-            coordinates=(
-                self.y_min * float(scale_y) + float(offset_y),
-                self.x_min * float(scale_x) + float(offset_x),
-                self.y_max * float(scale_y) + float(offset_y),
-                self.x_max * float(scale_x) + float(offset_x),
-            ),
-            image_id=image_id,
-            roi_key=roi_key,
-            coordinate_frame_id=coordinate_frame_id,
-        )
-
-    def _geometry_copy(
-        self: _RoiT,
-        *,
-        coordinates: CoordinateBox,
-        image_id: Optional[str],
-        roi_key: Optional[str],
-        coordinate_frame_id: Optional[str],
-    ) -> _RoiT:
-        clone = copy.copy(self)
-        object.__setattr__(clone, "_graph", None)
-        object.__setattr__(clone, "coordinates", _numeric_box(coordinates))
-        if image_id is not None:
-            _require_image_id(image_id)
-            object.__setattr__(clone, "image_id", image_id)
-        if roi_key is not None:
-            _require_roi_key(roi_key)
-            object.__setattr__(clone, "roi_key", roi_key)
-        if coordinate_frame_id is not None:
-            object.__setattr__(clone, "coordinate_frame_id", coordinate_frame_id)
-        return clone
-
-    def intersection_area(self, other: "RegionOfInterest") -> float:
-        """Return overlap with other in square pixels, clamping each non-overlapping axis to zero.
-
-        Both ROIs must already use the same coordinate frame. This method neither
-        checks frame IDs nor validates bounds/order; use valid geometry for ratios.
-        """
-
-        y_overlap = max(0.0, min(self.y_max, other.y_max) - max(self.y_min, other.y_min))
-        x_overlap = max(0.0, min(self.x_max, other.x_max) - max(self.x_min, other.x_min))
-        return y_overlap * x_overlap
-
-    def iou(self, other: "RegionOfInterest") -> float:
-        """Return intersection/union with other, or 0.0 when union is zero.
-
-        Both ROIs must already use the same coordinate frame. This method neither
-        checks frame IDs nor validates bounds/order; use valid geometry for ratios.
-        """
-
-        intersection = self.intersection_area(other)
-        union = self.area + other.area - intersection
-        return 0.0 if union == 0.0 else intersection / union
-
-    def containment_ratio(self, container: "RegionOfInterest") -> float:
-        """Return the fraction of this ROI covered by container, or 0.0 when this ROI has zero area.
-
-        Both ROIs must already use the same coordinate frame. This method neither
-        checks frame IDs nor validates bounds/order; use valid geometry for ratios.
-        """
-
-        if self.area == 0.0:
-            return 0.0
-        return self.intersection_area(container) / self.area
-
-    def center_distance(self, other: "RegionOfInterest") -> float:
-        """Return Euclidean distance between this centroid and other's in pixels.
-
-        Both ROIs must already use the same coordinate frame. This method neither
-        checks frame IDs nor validates bounds/order; use valid geometry for ratios.
-        """
-
-        self_y, self_x = self.centroid
-        other_y, other_x = other.centroid
-        return math.hypot(self_y - other_y, self_x - other_x)
+        return (self.y_min + self.y_stop) / 2.0, (self.x_min + self.x_stop) / 2.0
 
     def _to_dict_data(self) -> Dict[str, Any]:
         return {
@@ -556,6 +431,68 @@ class RegionOfInterest(MutableEntity):
             "metadata": dict(self.metadata),
         }
 
+
+
+def embed_box(coordinates: Union[CoordinateBox, Box], height: int, width: int) -> Optional[List[int]]:
+    """Convert a half-open box to EMBED's inclusive ``[y_min, x_min, y_max, x_max]`` pixels.
+
+    This is the one shared conversion for writing ROIs in EMBED's format; the
+    inverse of :meth:`RegionOfInterest.from_embed_coordinates`. It covers every
+    pixel the box touches:
+
+    1. Values within 1e-6 of an integer are snapped to it (round-trip noise).
+    2. Starts are floored; exclusive stops are ceiled and reduced by one.
+    3. A zero-extent axis (a point or an axis-aligned line) covers the pixel
+       containing it, as does an inverted axis (stop before start).
+    4. The result is clipped to the image.
+
+    Parameters
+    ----------
+    coordinates : Box or tuple of four numbers
+        Half-open ``(y_min, x_min, y_stop, x_stop)`` in the image's pixel frame.
+    height, width : int
+        Image size in pixels (``Rows``, ``Columns``).
+
+    Returns
+    -------
+    list of four int or None
+        Inclusive EMBED coordinates. None when a coordinate is not finite or
+        the box lies wholly outside the image; these are expected data
+        outcomes, not errors.
+
+    Raises
+    ------
+    TypeError
+        Coordinates that are not numbers.
+
+    Examples
+    --------
+    >>> embed_box((10, 20, 31, 51), 100, 100)
+    [10, 20, 30, 50]
+    >>> embed_box((10.2, 20.0, 30.5, 50.000_000_1), 100, 100)
+    [10, 20, 30, 49]
+    >>> embed_box((5, 5, 5, 5), 100, 100)
+    [5, 5, 5, 5]
+    >>> embed_box((200, 200, 300, 300), 100, 100) is None
+    True
+    """
+
+    values = coordinates.as_tuple() if isinstance(coordinates, Box) else tuple(coordinates)
+    if len(values) != 4:
+        raise TypeError("embed_box needs four coordinates")
+    if not all(math.isfinite(v) for v in values):
+        return None
+    y0, x0, y1, x1 = (round(v) if abs(v - round(v)) < 1e-6 else v for v in values)
+
+    def axis(lo: float, hi: float, size: int) -> Tuple[int, int]:
+        first = math.floor(lo)
+        last = first if hi <= lo else math.ceil(hi) - 1
+        return max(0, first), min(size - 1, last)
+
+    (top, bottom), (left, right) = axis(y0, y1, height), axis(x0, x1, width)
+    if top > bottom or left > right:
+        return None
+    return [int(top), int(left), int(bottom), int(right)]
 
 
 def _numeric_box(value: Union[CoordinateBox, Box, Any]) -> CoordinateBox:

@@ -5,9 +5,10 @@ Exam, Finding and imaging objects directly. DatasetGraph owns membership;
 lookups return live objects, while partition makes independent graph copies.
 ``validate`` is an explicit read-only quality check, never an ingestion gate.
 
-Common entry points are listed in __all__. Specialist anatomy, source,
-attribute-selection and geometry types live in their defining submodules;
-undocumented adapter internals are not supported extension points. This package
+Common entry points are listed in __all__. Specialist anatomy, history,
+attribute and table types live in the specialist modules listed in
+docs/api.md ("Public surface"); anything else, including underscored
+modules, is internal. This package
 has no mandatory pandas dependency, opens no pixel files and infers no diagnosis.
 
 Examples
@@ -23,28 +24,34 @@ from embed_data_graph.clinical.exams import BreastSide, Exam
 from embed_data_graph.clinical.findings import Finding
 from embed_data_graph.clinical.patients import Patient
 from embed_data_graph.clinical.procedures import Procedure, ProcedureIdentity
-from embed_data_graph.clinical.pathology import Pathology, CancerRegistryEntry, UnkeyedRegistryEntry, UnresolvedClinicalRecord
+from embed_data_graph.clinical.pathology import Pathology, CancerRegistryEntry
+from embed_data_graph.clinical.incomplete import UnkeyedRegistryEntry, UnresolvedClinicalRecord
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.primitives import DbtForm, Laterality, ImageModality, ViewModification, ViewPosition
 from embed_data_graph.core.validation import ValidationResult, validate
 from embed_data_graph.core.graph import DatasetGraph
-from embed_data_graph.core.source import Issue, SourceRef
+from embed_data_graph.core.selection import Selection
+from embed_data_graph.core.source import Issue, IssueSeverity, SourceRef
+from embed_data_graph.core.source_store import Conflict, Provenance, SourceValue, SourceValues
 from embed_data_graph.imaging.images import MammogramImage
-from embed_data_graph.imaging.rois import Box, RegionOfInterest
-from embed_data_graph.sources.embed import LoadReport, load_embed
+from embed_data_graph.imaging.rois import Box, RegionOfInterest, embed_box
+from embed_data_graph.sources.embed import LoadReport, TableCounts, load_embed
 
 __all__ = [
     "BreastSide",
     "Code",
+    "Conflict",
     "Box",
     "DatasetGraph",
     "Exam",
     "Finding",
     "Issue",
+    "IssueSeverity",
     "LoadReport",
     "MammogramImage",
     "Patient",
     "Procedure",
+    "Provenance",
     "ProcedureIdentity",
     "Pathology",
     "CancerRegistryEntry",
@@ -58,7 +65,12 @@ __all__ = [
     "ValidationResult",
     "validate",
     "RegionOfInterest",
+    "Selection",
     "SourceRef",
+    "SourceValue",
+    "SourceValues",
+    "TableCounts",
+    "embed_box",
     "load_embed",
 ]
 

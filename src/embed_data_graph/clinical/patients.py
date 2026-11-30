@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Tuple, Type, Union
 
 from embed_data_graph.clinical.attributes import AttributeResolution, AttributeStatus, PatientAttributeObservation
@@ -12,10 +12,11 @@ from embed_data_graph.clinical.histories import (
     PatientHistoryObservation,
     ProcedureHistoryObservation,
 )
-from embed_data_graph.clinical.incomplete import InvalidAccessionRecord
-from embed_data_graph.clinical.pathology import UnkeyedRegistryEntry, UnresolvedClinicalRecord
+from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedRegistryEntry, UnresolvedClinicalRecord
+from embed_data_graph.core.dates import parse_clinical_day
+from embed_data_graph.core.source import SourceRef, optional_source
 from embed_data_graph.core.entity import MutableEntity
-from embed_data_graph.core.graph import ensure_graph
+from embed_data_graph.core.graph import _ensure_graph
 
 if TYPE_CHECKING:
     from embed_data_graph.clinical.exams import Exam
@@ -30,7 +31,8 @@ class Patient(MutableEntity):
     Parameters
     ----------
     patient_id : str
-        Non-empty patient identifier; the key.
+        Non-empty patient identifier; the key, stripped of surrounding
+        whitespace. Every later parameter is keyword-only.
     sex : str or None, optional
         Reported sex when every attribute observation agrees; None when absent
         or varying over time (see ``attribute_as_of``). Default None.
@@ -46,7 +48,7 @@ class Patient(MutableEntity):
     metadata : mapping, optional
         Consumer metadata, copied into a dict.
     source : SourceRef or None, optional
-        Row the patient was read from.
+        Row the patient was read from. Anything else raises TypeError.
     unkeyed_registry_entries : iterable of UnkeyedRegistryEntry, optional
         Registry records of this patient that have no registry ID.
 
@@ -77,12 +79,13 @@ class Patient(MutableEntity):
     """Reported birth year; validate checks plausibility."""
     metadata: Dict[str, Any]
     """Consumer metadata."""
-    source: Optional[object]
+    source: Optional[SourceRef]
     """Row the patient was read from."""
 
     def __init__(
         self,
         patient_id: str,
+        *,
         sex: Optional[str] = None,
         birth_year: Optional[int] = None,
         race: Optional[str] = None,
@@ -90,7 +93,7 @@ class Patient(MutableEntity):
         attribute_observations: Optional[Iterable[PatientAttributeObservation]] = None,
         history_observations: Optional[Iterable[PatientHistoryObservation]] = None,
         metadata: Optional[Mapping[str, Any]] = None,
-        source: Optional[object] = None,
+        source: Optional[SourceRef] = None,
         unkeyed_registry_entries: Optional[Iterable[UnkeyedRegistryEntry]] = None,
         cohort_number: Optional[str] = None,
     ) -> None:
@@ -121,6 +124,8 @@ class Patient(MutableEntity):
             return value.strip()
         if name == "metadata":
             return dict(value or {})
+        if name == "source":
+            return optional_source(value)
         return value
 
     # -- exams and aggregates ------------------------------------------------
@@ -283,25 +288,20 @@ class Patient(MutableEntity):
         return tuple(replacement)
 
     def add_exam(self, exam: "Exam") -> "Exam":
-        """Make this patient the exam's owner and source claim; return the exam.
+        """Add this patient's source claim to the exam and return the exam.
+
+        Same as ``graph.attach(patient, exam)``: the claim is added and the
+        owner reconciled, so a single claim makes this patient the owner and
+        competing claims leave the exam unowned (contested). Use
+        ``graph.assign_patient`` to choose an owner explicitly.
 
         Raises
         ------
         ValueError
-            The exam already names another owner, or its key is taken.
+            The exam already belongs to another patient, or its key is taken.
         """
 
-        if exam.patient_id is not None and exam.patient_id != self.patient_id:
-            raise ValueError("Exam patient_id must match Patient patient_id")
-        graph = ensure_graph(self)
-        graph.register(exam)
-        graph.update(
-            exam,
-            patient_id=self.patient_id,
-            asserted_patient_ids={*exam.asserted_patient_ids, self.patient_id},
-            _owner_explicit=exam.owner_explicit,
-        )
-        return exam
+        return _ensure_graph(self).attach(self, exam)
 
     # -- attributes over time ------------------------------------------------
 
@@ -377,15 +377,16 @@ class Patient(MutableEntity):
         dated = sorted((item for item in matching if item.context_date is not None), key=_context_date)
         return (*dated, *(item for item in matching if item.context_date is None))
 
-    def attribute_as_of(self, attribute: str, as_of: date) -> Any:
+    def attribute_as_of(self, attribute: str, as_of: Union[date, str]) -> Any:
         """Return the latest reported value of ``attribute`` on or before ``as_of``.
 
         Parameters
         ----------
         attribute : str
             Attribute name, such as ``"sex"``.
-        as_of : datetime.date
-            Inclusive cutoff compared with each observation's ``context_date``.
+        as_of : datetime.date or str
+            Inclusive cutoff compared with each observation's ``context_date``. Date text in the
+            clinical grammar (ISO, YYYYMMDD or MM/DD/YYYY) is also accepted.
 
         Returns
         -------
@@ -408,7 +409,7 @@ class Patient(MutableEntity):
 
         return self.attribute_resolution(attribute, as_of).value
 
-    def attribute_resolution(self, attribute: str, as_of: date) -> AttributeResolution:
+    def attribute_resolution(self, attribute: str, as_of: Union[date, str]) -> AttributeResolution:
         """Return ``attribute`` as of ``as_of`` with the reason for its value.
 
         Applies the same rule as ``attribute_as_of``, and tells absence from
@@ -420,8 +421,9 @@ class Patient(MutableEntity):
         ----------
         attribute : str
             Attribute name, such as ``"menarche_age"``.
-        as_of : datetime.date
-            Inclusive cutoff compared with each observation's ``context_date``.
+        as_of : datetime.date or str
+            Inclusive cutoff compared with each observation's ``context_date``. Date text in the
+            clinical grammar (ISO, YYYYMMDD or MM/DD/YYYY) is also accepted.
 
         Returns
         -------
@@ -440,6 +442,7 @@ class Patient(MutableEntity):
         ('conflict', (12, 13))
         """
 
+        as_of = _as_of_day(as_of)
         eligible = [
             item
             for item in self._attribute_observations
@@ -512,15 +515,16 @@ class Patient(MutableEntity):
 
     def history_as_of(
         self,
-        as_of: date,
+        as_of: Union[date, str],
         kind: Union[Type[PatientHistoryObservation], str, None] = None,
     ) -> Tuple[PatientHistoryObservation, ...]:
         """Return the reported history known on or before ``as_of``, in stored order.
 
         Parameters
         ----------
-        as_of : datetime.date
-            Inclusive cutoff compared with ``history_known_on``.
+        as_of : datetime.date or str
+            Inclusive cutoff compared with ``history_known_on``. Date text in the
+            clinical grammar (ISO, YYYYMMDD or MM/DD/YYYY) is also accepted.
         kind : type, {"medication", "procedure", "cancer"} or None, optional
             Only this kind of history; None (default) returns every kind.
 
@@ -532,6 +536,7 @@ class Patient(MutableEntity):
             leaks into an earlier date.
         """
 
+        as_of = _as_of_day(as_of)
         selected = PatientHistoryObservation if kind is None else _history_type(kind)
         result = []
         for item in self._history_observations:
@@ -555,7 +560,7 @@ class Patient(MutableEntity):
         )
         if not owned:
             return None, "context_exam_ownership_ambiguous"
-        day = _iso_day(exam.exam_date)
+        day = parse_clinical_day(exam.exam_date)
         if day is None:
             return None, "context_exam_without_date"
         return day, None
@@ -688,15 +693,17 @@ class Patient(MutableEntity):
         }
 
 
-def _iso_day(value: Optional[str]) -> Optional[date]:
-    """Return the date of an ISO ``YYYY-MM-DD`` text, ignoring any time part."""
+def _as_of_day(value: Union[date, str]) -> date:
+    """Return an as-of cutoff as a calendar day; ISO and other D2 text is accepted."""
 
-    if not value:
-        return None
-    try:
-        return date.fromisoformat(str(value).strip()[:10])
-    except ValueError:
-        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    day = parse_clinical_day(value)
+    if day is None:
+        raise ValueError(f"as_of must be a date or clinical date text, not {value!r}")
+    return day
 
 
 def _context_date(item: PatientAttributeObservation) -> date:

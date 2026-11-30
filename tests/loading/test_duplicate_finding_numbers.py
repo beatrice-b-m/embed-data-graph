@@ -40,7 +40,7 @@ def test_duplicate_number_separates_assessment_descriptors_recommendation_and_an
         assert duplicate.context["finding_number"] == "1"
         assert duplicate.context["accession"] == "A"
         assert duplicate.context["sides"] == ["L", "R"]
-        assert "conflicting_finding_laterality" not in {issue.code for issue in report.issues}
+        assert ("conflicting_value", "finding", "laterality") not in {(i.code, i.context.get("grain"), i.context.get("field")) for i in report.issues}
         keys.append((left.key, right.key))
     assert keys[0] == keys[1]
 
@@ -53,7 +53,7 @@ def test_one_populated_side_keeps_ordinary_grouping_and_conflicts(second):
     assert finding.source_finding_number is None
     assert finding.laterality is Laterality.LEFT
     assert finding.interpretation is None
-    assert "conflicting_finding_assessment" in {issue.code for issue in report.issues}
+    assert ("conflicting_value", "finding", "assessment") in {(i.code, i.context.get("grain"), i.context.get("field")) for i in report.issues}
     assert "duplicate_finding_number" not in {issue.code for issue in report.issues}
 
 
@@ -70,7 +70,7 @@ def test_split_refresh_and_partial_load_preserve_objects_and_side_local_conflict
     assert left.metadata == {"reviewed": True}
     assert left.interpretation.assessment is None
     assert before[Laterality.RIGHT].interpretation.assessment.code == "S"
-    assert "conflicting_finding_assessment" in {issue.code for issue in report.issues}
+    assert ("conflicting_value", "finding", "assessment") in {(i.code, i.context.get("grain"), i.context.get("field")) for i in report.issues}
     assert len(graph.findings) == 2
 
 
@@ -107,7 +107,7 @@ def test_existing_finding_is_reused_without_retargeting_number_only_links():
 
 def test_unknown_aggregate_is_replaced_without_contaminating_new_sides():
     graph = DatasetGraph()
-    original = graph.register(Finding("A", Laterality.UNKNOWN, "1", descriptors={"mass_shape": "old"}))
+    original = graph.register(Finding("A", "1", laterality=Laterality.UNKNOWN, descriptors={"mass_shape": "old"}))
     load_embed(findings=[row("L", asses="B"), row("R", calcfind="A")], into=graph)
     assert original.graph is None
     assert all("mass_shape" not in finding.descriptors for finding in graph.findings)

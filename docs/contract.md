@@ -43,7 +43,10 @@ with `graph.assign_patient`. Explicit ownership persists across reloads. Claims
 are kept per source table: refresh replaces the claims a table supplied before
 with the claims it supplies now, so reloading a corrected table corrects its
 claim, while claims from other tables and claims added outside the loader
-remain. Merge adds claims. The claims an exam asserts therefore do not depend
+remain. Merge adds claims. `graph.attach(patient, exam)` and `patient.add_exam(exam)`
+add that patient's claim the same way and reconcile, so they never take over a
+contested exam; `graph.detach(patient, exam)` removes the claim and reconciles.
+The claims an exam asserts therefore do not depend
 on the order in which tables are loaded. An image row whose patient column
 disagrees with its EMBED path claims the column's patient and is reported.
 
@@ -94,6 +97,12 @@ Without an explicit SOP UID, the adapter takes source identity from the
 `cohortN/patient/study/series/SOP.dcm` additionally supplies patient, study and
 series context. Explicit SOP UIDs take precedence over conflicting
 path-derived UIDs. Derivatives have explicit IDs and `derived_from`.
+
+Image metadata describes the stored DICOM frame. The library never reorients or
+aligns images or ROIs: `height`/`width` are the stored `Rows`/`Columns`, ROI
+coordinates are in that frame, and `source_view_position` keeps the supplied
+view text that orientation tools need, which `view_position` may collapse to
+UNKNOWN.
 
 An ROI has an image-local collection key. Source annotation positions are zero-based
 addresses within the loaded collection, not durable lesion identities. Equal boxes
@@ -201,9 +210,14 @@ exam/input-table snapshot; merge appends incoming rows and reports that identity
 is required to deduplicate them. Repeated merge loads retain repeated rows.
 
 `load_embed(invalid_accessions=("999",))` excludes the internal V2 sentinel from
-exam identity by default; pass `()` to disable or supply other values. Such rows
-are retained in `Patient.invalid_accession_records` and `graph.unresolved_records`
-with an `invalid_accession` issue. Missing patient IDs leave them graph-scoped.
+exam identity by default; pass `()` to disable or supply other values. In tables
+whose accession is part of row identity (exams, findings, procedures, pathology,
+MagView) such rows are retained in `Patient.invalid_accession_records` and
+`graph.unresolved_records` with an `invalid_accession` issue. In tables where the
+accession is only context (patients, images, histories, body measurements) the
+row loads without an exam link, and one INFO `invalid_accession_context` issue per
+table counts those rows. Under `parents="existing"`, sentinel rows outside the
+subset are counted in that table's INFO `rows_outside_graph` issue. Missing patient IDs leave them graph-scoped.
 Refresh replaces each addressed patient/input-table snapshot; merge appends all
 incoming rows with a diagnostic because no identity can deduplicate them. Invalid rows never become exams or clinical children.
 Mapped values remain available by semantic `grain.field` names. The supported
@@ -231,8 +245,12 @@ retain one row per registered entity and deterministic semantic keys, including
 when source DataFrame indexes are duplicated or reordered. Supplemental snapshot
 records have occurrence keys that are explicitly not clinical identities.
 
-Date parsing is strict ISO (including timestamps) or US `MM/DD/YYYY`, normalized
-to naive UTC, within 1678-01-01 inclusive to 2262-01-01 exclusive. Missing or
+The library uses one clinical date grammar everywhere (loading, validation, as-of lookups
+and projection): ISO dates or timestamps with an optional UTC offset, `YYYYMMDD`
+text or integers, and US `MM/DD/YYYY`. Other text, such as ISO week dates, is
+not a date. Day-level uses (identity, validation, `history_as_of`,
+`attribute_as_of`) take the calendar day as reported, so an offset never moves
+the clinical day. Projection normalizes to naive UTC, within 1678-01-01 inclusive to 2262-01-01 exclusive. Missing or
 invalid dates are null with projection issues. `graph.load_issues` retains
 historical load diagnostics, deduplicated across loads; projection issues are
 computed on demand and do not mutate it. Partitions/selections retain load issues

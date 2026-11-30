@@ -1,0 +1,4371 @@
+{
+ "entities": {
+  "exams": [
+   {
+    "accession_number": "A1",
+    "accession_type": null,
+    "asserted_patient_ids": [
+     "P1"
+    ],
+    "density": null,
+    "description": "MG Diagnostic Left",
+    "exam_date": "2020-01-02",
+    "exam_type": null,
+    "linked_accessions": [
+     "A2"
+    ],
+    "location_id": null,
+    "metadata": {},
+    "modality": null,
+    "owner_explicit": false,
+    "patient_age": 55,
+    "patient_id": "P1",
+    "registry_references": [
+     [
+      "P1",
+      "7"
+     ]
+    ],
+    "source": null,
+    "total_left_findings": null,
+    "total_right_findings": null,
+    "unkeyed_findings": [],
+    "visit_type": null
+   },
+   {
+    "accession_number": "A2",
+    "accession_type": null,
+    "asserted_patient_ids": [
+     "P1"
+    ],
+    "density": null,
+    "description": null,
+    "exam_date": "2020-06-01",
+    "exam_type": null,
+    "linked_accessions": [],
+    "location_id": null,
+    "metadata": {},
+    "modality": null,
+    "owner_explicit": false,
+    "patient_age": null,
+    "patient_id": "P1",
+    "registry_references": [],
+    "source": null,
+    "total_left_findings": null,
+    "total_right_findings": null,
+    "unkeyed_findings": [],
+    "visit_type": null
+   },
+   {
+    "accession_number": "A3",
+    "accession_type": null,
+    "asserted_patient_ids": [
+     "P2"
+    ],
+    "density": null,
+    "description": null,
+    "exam_date": "2021-03-03",
+    "exam_type": null,
+    "linked_accessions": [],
+    "location_id": null,
+    "metadata": {},
+    "modality": null,
+    "owner_explicit": false,
+    "patient_age": null,
+    "patient_id": "P2",
+    "registry_references": [],
+    "source": null,
+    "total_left_findings": null,
+    "total_right_findings": null,
+    "unkeyed_findings": [
+     {
+      "accession_number": "A3",
+      "descriptors": {},
+      "finding_number": null,
+      "interpretation": {
+       "assessment": {
+        "code": "A",
+        "meaning": "Additional evaluation"
+       },
+       "recommendation": null,
+       "sources": []
+      },
+      "laterality": "UNKNOWN",
+      "reason": "missing_finding_identity",
+      "reported_laterality": "L",
+      "source": null
+     }
+    ],
+    "visit_type": null
+   },
+   {
+    "accession_number": "A5",
+    "accession_type": null,
+    "asserted_patient_ids": [
+     "P4",
+     "P5"
+    ],
+    "density": null,
+    "description": null,
+    "exam_date": null,
+    "exam_type": null,
+    "linked_accessions": [],
+    "location_id": null,
+    "metadata": {},
+    "modality": null,
+    "owner_explicit": false,
+    "patient_age": null,
+    "patient_id": null,
+    "registry_references": [],
+    "source": null,
+    "total_left_findings": null,
+    "total_right_findings": null,
+    "unkeyed_findings": [],
+    "visit_type": null
+   },
+   {
+    "accession_number": "A4",
+    "accession_type": null,
+    "asserted_patient_ids": [
+     "P3"
+    ],
+    "density": null,
+    "description": null,
+    "exam_date": null,
+    "exam_type": null,
+    "linked_accessions": [],
+    "location_id": null,
+    "metadata": {},
+    "modality": null,
+    "owner_explicit": false,
+    "patient_age": null,
+    "patient_id": "P3",
+    "registry_references": [],
+    "source": null,
+    "total_left_findings": null,
+    "total_right_findings": null,
+    "unkeyed_findings": [],
+    "visit_type": null
+   }
+  ],
+  "findings": [
+   {
+    "accession_number": "A1",
+    "anatomical_position": {
+     "clock_position": null,
+     "distance_from_nipple_cm": null,
+     "laterality": "L",
+     "location_category": null,
+     "quadrant": {
+      "depth": "middle",
+      "laterality": "L",
+      "ml": "unknown",
+      "si": "unknown"
+     }
+    },
+    "descriptors": {},
+    "finding_number": "1",
+    "finding_type": null,
+    "interpretation": {
+     "assessment": {
+      "code": "S",
+      "meaning": "Suspicious"
+     },
+     "recommendation": null,
+     "sources": []
+    },
+    "laterality": "L",
+    "metadata": {},
+    "normalization_evidence": [
+     {
+      "normalized_kind": "depth",
+      "normalized_value": "middle",
+      "raw_value": "M",
+      "source": null,
+      "source_field": "depth"
+     }
+    ],
+    "normalization_warnings": [
+     {
+      "code": "unknown_location_code",
+      "message": "Unknown MagView location code: 'UO'.",
+      "raw_value": "UO",
+      "source": null,
+      "source_field": "location"
+     }
+    ],
+    "record_type": "finding",
+    "source": null,
+    "source_depth_codes": {
+     "depth": "M"
+    },
+    "source_distance_codes": {},
+    "source_finding_number": null,
+    "source_location_codes": {
+     "location": "UO"
+    }
+   },
+   {
+    "accession_number": "A2",
+    "anatomical_position": {
+     "clock_position": null,
+     "distance_from_nipple_cm": null,
+     "laterality": "L",
+     "location_category": null,
+     "quadrant": {
+      "depth": "unknown",
+      "laterality": "L",
+      "ml": "unknown",
+      "si": "unknown"
+     }
+    },
+    "descriptors": {
+     "mass_shape": {
+      "code": "O",
+      "meaning": "Oval"
+     }
+    },
+    "finding_number": "1~L",
+    "finding_type": null,
+    "interpretation": {
+     "assessment": {
+      "code": "B",
+      "meaning": "Benign"
+     },
+     "recommendation": null,
+     "sources": []
+    },
+    "laterality": "L",
+    "metadata": {},
+    "normalization_evidence": [],
+    "normalization_warnings": [
+     {
+      "code": "unknown_location_code",
+      "message": "Unknown MagView location code: 'UOQ'.",
+      "raw_value": "UOQ",
+      "source": null,
+      "source_field": "location"
+     }
+    ],
+    "record_type": "finding",
+    "source": null,
+    "source_depth_codes": {},
+    "source_distance_codes": {},
+    "source_finding_number": "1",
+    "source_location_codes": {
+     "location": "UOQ"
+    }
+   },
+   {
+    "accession_number": "A2",
+    "anatomical_position": {
+     "clock_position": null,
+     "distance_from_nipple_cm": null,
+     "laterality": "R",
+     "location_category": null,
+     "quadrant": {
+      "depth": "unknown",
+      "laterality": "R",
+      "ml": "unknown",
+      "si": "unknown"
+     }
+    },
+    "descriptors": {
+     "calcification_morphology": {
+      "code": "A",
+      "meaning": "Amorphous"
+     }
+    },
+    "finding_number": "1~R",
+    "finding_type": null,
+    "interpretation": {
+     "assessment": {
+      "code": "N",
+      "meaning": "Negative"
+     },
+     "recommendation": null,
+     "sources": []
+    },
+    "laterality": "R",
+    "metadata": {},
+    "normalization_evidence": [],
+    "normalization_warnings": [
+     {
+      "code": "unknown_location_code",
+      "message": "Unknown MagView location code: 'LIQ'.",
+      "raw_value": "LIQ",
+      "source": null,
+      "source_field": "location"
+     }
+    ],
+    "record_type": "finding",
+    "source": null,
+    "source_depth_codes": {},
+    "source_distance_codes": {},
+    "source_finding_number": "1",
+    "source_location_codes": {
+     "location": "LIQ"
+    }
+   },
+   {
+    "accession_number": "A5",
+    "anatomical_position": null,
+    "descriptors": {},
+    "finding_number": "1",
+    "finding_type": null,
+    "interpretation": {
+     "assessment": {
+      "code": "N",
+      "meaning": "Negative"
+     },
+     "recommendation": null,
+     "sources": []
+    },
+    "laterality": "R",
+    "metadata": {},
+    "normalization_evidence": [],
+    "normalization_warnings": [],
+    "record_type": "finding",
+    "source": null,
+    "source_depth_codes": {},
+    "source_distance_codes": {},
+    "source_finding_number": null,
+    "source_location_codes": {}
+   }
+  ],
+  "images": [
+   {
+    "accession_number": "A1",
+    "coordinate_frame_id": null,
+    "derived_from": null,
+    "derived_image_type": "2D",
+    "dicom_image_type": null,
+    "frame_count": null,
+    "height": 4096,
+    "image_id": "1.2.3",
+    "laterality": "L",
+    "manufacturer": "HOLOGIC, Inc.",
+    "metadata": {},
+    "modality": "2D",
+    "patient_id": "P1",
+    "patient_orientation": null,
+    "series_description": null,
+    "series_instance_uid": "SE1",
+    "source_modality": "MG",
+    "source_paths": [
+     "/d/cohort1/P1/S1/SE1/1.2.3.dcm"
+    ],
+    "source_sop_instance_uid": "1.2.3",
+    "source_view_position": "CC",
+    "spot_magnification": null,
+    "study_instance_uid": "S1",
+    "view_modifier": null,
+    "view_position": "CC",
+    "width": 3328
+   },
+   {
+    "accession_number": "A1",
+    "coordinate_frame_id": null,
+    "derived_from": null,
+    "derived_image_type": "3D",
+    "dicom_image_type": null,
+    "frame_count": 60,
+    "height": 2457,
+    "image_id": "1.2.4",
+    "laterality": "L",
+    "manufacturer": null,
+    "metadata": {},
+    "modality": "3D",
+    "patient_id": "P1",
+    "patient_orientation": null,
+    "series_description": null,
+    "series_instance_uid": "SE2",
+    "source_modality": "MG",
+    "source_paths": [
+     "/d/cohort1/P1/S1/SE2/1.2.4.dcm"
+    ],
+    "source_sop_instance_uid": "1.2.4",
+    "source_view_position": "MLO",
+    "spot_magnification": null,
+    "study_instance_uid": "S1",
+    "view_modifier": null,
+    "view_position": "MLO",
+    "width": 1996
+   }
+  ],
+  "pathology": [
+   {
+    "descriptors": [
+     {
+      "descriptor": {
+       "code": "IDC",
+       "meaning": "Invasive ductal adenocarcinoma"
+      },
+      "source": null,
+      "source_ordinal": 1,
+      "source_slot": "path1"
+     }
+    ],
+    "diagnosis": null,
+    "exam_references": [],
+    "finding_references": [],
+    "identity": [
+     "procedure",
+     {
+      "laterality": "L",
+      "patient_id": "P1",
+      "performed_date": "2020-01-10",
+      "procedure_type": {
+       "code": "BIOPSY",
+       "meaning": null,
+       "unknown": [
+        "BIOPSY"
+       ]
+      }
+     }
+    ],
+    "malignant": null,
+    "metadata": {},
+    "payload": {},
+    "procedure_references": [
+     {
+      "laterality": "L",
+      "patient_id": "P1",
+      "performed_date": "2020-01-10",
+      "procedure_type": {
+       "code": "BIOPSY",
+       "meaning": null,
+       "unknown": [
+        "BIOPSY"
+       ]
+      }
+     }
+    ],
+    "raw_severity": "0",
+    "report_documented_date": "2020-01-12",
+    "result_category": null,
+    "severity": 0,
+    "source": null
+   }
+  ],
+  "patients": [
+   {
+    "attribute_observations": [],
+    "birth_year": null,
+    "cohort_number": null,
+    "ethnicity": null,
+    "history_observations": [],
+    "invalid_accession_records": [
+     {
+      "accession_number": "999",
+      "patient_id": "P2",
+      "reason": "invalid_accession",
+      "source": null,
+      "table": "magview",
+      "values": {
+       "exams.accession": "999",
+       "exams.patient_id": "P2",
+       "findings.accession": "999",
+       "findings.assessment": "A",
+       "findings.finding_number": "1",
+       "findings.patient_id": "P2",
+       "magview.accession": "999",
+       "magview.finding_number": "1",
+       "magview.patient_id": "P2",
+       "pathology.accession": "999",
+       "pathology.finding_number": "1",
+       "pathology.patient_id": "P2",
+       "patients.accession": "999",
+       "patients.patient_id": "P2",
+       "procedures.accession": "999",
+       "procedures.finding_number": "1",
+       "procedures.patient_id": "P2"
+      }
+     }
+    ],
+    "metadata": {},
+    "patient_id": "P2",
+    "race": null,
+    "sex": null,
+    "source": null,
+    "unkeyed_registry_entries": [],
+    "unresolved_clinical_records": []
+   },
+   {
+    "attribute_observations": [
+     {
+      "accession_number": "A1",
+      "attribute": "sex",
+      "context_date": "2020-01-02",
+      "value": "F"
+     }
+    ],
+    "birth_year": null,
+    "cohort_number": null,
+    "ethnicity": null,
+    "history_observations": [
+     {
+      "category": {
+       "code": "HRT",
+       "meaning": null,
+       "unknown": [
+        "HRT"
+       ]
+      },
+      "comment": null,
+      "context_accession": "A1",
+      "continuous": null,
+      "current": null,
+      "medication": {
+       "code": "1",
+       "meaning": null,
+       "unknown": [
+        "1"
+       ]
+      },
+      "record_id": null,
+      "reported_duration": null,
+      "source": null,
+      "started": {
+       "age": 50.0,
+       "month": null,
+       "year": null
+      },
+      "stopped": null
+     }
+    ],
+    "invalid_accession_records": [],
+    "metadata": {},
+    "patient_id": "P1",
+    "race": null,
+    "sex": "F",
+    "source": null,
+    "unkeyed_registry_entries": [],
+    "unresolved_clinical_records": []
+   },
+   {
+    "attribute_observations": [],
+    "birth_year": null,
+    "cohort_number": null,
+    "ethnicity": null,
+    "history_observations": [],
+    "invalid_accession_records": [],
+    "metadata": {},
+    "patient_id": "P4",
+    "race": null,
+    "sex": null,
+    "source": null,
+    "unkeyed_registry_entries": [],
+    "unresolved_clinical_records": []
+   },
+   {
+    "attribute_observations": [],
+    "birth_year": null,
+    "cohort_number": null,
+    "ethnicity": null,
+    "history_observations": [],
+    "invalid_accession_records": [],
+    "metadata": {},
+    "patient_id": "P5",
+    "race": null,
+    "sex": null,
+    "source": null,
+    "unkeyed_registry_entries": [],
+    "unresolved_clinical_records": []
+   },
+   {
+    "attribute_observations": [],
+    "birth_year": null,
+    "cohort_number": null,
+    "ethnicity": null,
+    "history_observations": [],
+    "invalid_accession_records": [],
+    "metadata": {},
+    "patient_id": "P3",
+    "race": null,
+    "sex": null,
+    "source": null,
+    "unkeyed_registry_entries": [],
+    "unresolved_clinical_records": [
+     {
+      "accession_number": "A4",
+      "descriptors": [],
+      "finding_number": "1",
+      "kind": "procedure",
+      "laterality": "UNKNOWN",
+      "patient_id": "P3",
+      "payload": {
+       "acc_anon": "A4",
+       "empi_anon": "P3",
+       "numfind": "1",
+       "type": "biopsy"
+      },
+      "performed_date": null,
+      "procedure_type": {
+       "code": "BIOPSY",
+       "meaning": null,
+       "unknown": [
+        "BIOPSY"
+       ]
+      },
+      "raw_severity": null,
+      "reason": "incomplete_procedure_identity",
+      "report_documented_date": null,
+      "severity": null
+     },
+     {
+      "accession_number": "A4",
+      "descriptors": [
+       {
+        "descriptor": {
+         "code": "ADH",
+         "meaning": "Atypical ductal hyperplasia"
+        },
+        "source": null,
+        "source_ordinal": 1,
+        "source_slot": "path1"
+       }
+      ],
+      "finding_number": "1",
+      "kind": "pathology",
+      "laterality": "UNKNOWN",
+      "patient_id": "P3",
+      "payload": {
+       "acc_anon": "A4",
+       "empi_anon": "P3",
+       "numfind": "1",
+       "path1": "ADH"
+      },
+      "performed_date": null,
+      "procedure_type": null,
+      "raw_severity": null,
+      "reason": "incomplete_pathology_identity",
+      "report_documented_date": null,
+      "severity": null
+     }
+    ]
+   }
+  ],
+  "procedures": [
+   {
+    "exam_references": [],
+    "finding_references": [
+     [
+      "A1",
+      "1"
+     ]
+    ],
+    "identity": {
+     "laterality": "L",
+     "patient_id": "P1",
+     "performed_date": "2020-01-10",
+     "procedure_type": {
+      "code": "BIOPSY",
+      "meaning": null,
+      "unknown": [
+       "BIOPSY"
+      ]
+     }
+    },
+    "metadata": {},
+    "sources": []
+   }
+  ],
+  "registry_entries": [
+   {
+    "metadata": {},
+    "patient_id": "P1",
+    "payload": {
+     "behavior": "3",
+     "diagnosis_date": "2020-02-01",
+     "histology": "8500",
+     "laterality": "2"
+    },
+    "record_id": null,
+    "registry_id": "7",
+    "source": null
+   }
+  ],
+  "rois": [
+   {
+    "annotation_source": null,
+    "collection_position": 0,
+    "confidence": null,
+    "coordinate_frame_id": null,
+    "coordinates": [
+     10.0,
+     20.0,
+     31.0,
+     51.0
+    ],
+    "frame_derivation_method": null,
+    "frame_indices": [],
+    "frame_provenance": null,
+    "image_id": "1.2.3",
+    "metadata": {},
+    "roi_key": "0",
+    "source_coordinate_convention": "inclusive_maxima",
+    "source_coordinates": [
+     10.0,
+     20.0,
+     30.0,
+     50.0
+    ],
+    "source_path": "/d/cohort1/P1/S1/SE1/1.2.3.dcm"
+   },
+   {
+    "annotation_source": null,
+    "collection_position": 1,
+    "confidence": null,
+    "coordinate_frame_id": null,
+    "coordinates": [
+     100.0,
+     200.0,
+     141.0,
+     261.0
+    ],
+    "frame_derivation_method": null,
+    "frame_indices": [],
+    "frame_provenance": null,
+    "image_id": "1.2.3",
+    "metadata": {},
+    "roi_key": "1",
+    "source_coordinate_convention": "inclusive_maxima",
+    "source_coordinates": [
+     100.0,
+     200.0,
+     140.0,
+     260.0
+    ],
+    "source_path": "/d/cohort1/P1/S1/SE1/1.2.3.dcm"
+   },
+   {
+    "annotation_source": null,
+    "collection_position": 0,
+    "confidence": null,
+    "coordinate_frame_id": null,
+    "coordinates": [
+     5.0,
+     6.0,
+     16.0,
+     17.0
+    ],
+    "frame_derivation_method": null,
+    "frame_indices": [
+     12,
+     13
+    ],
+    "frame_provenance": "source_supplied",
+    "image_id": "1.2.4",
+    "metadata": {},
+    "roi_key": "0",
+    "source_coordinate_convention": "inclusive_maxima",
+    "source_coordinates": [
+     5.0,
+     6.0,
+     15.0,
+     16.0
+    ],
+    "source_path": "/d/cohort1/P1/S1/SE2/1.2.4.dcm"
+   }
+  ]
+ },
+ "issues": [
+  {
+   "code": "invalid_accession",
+   "context": {
+    "accession_number": "999",
+    "patient_id": "P2",
+    "table": "magview"
+   },
+   "severity": "error"
+  },
+  {
+   "code": "missing_finding_identity",
+   "context": {
+    "accession_number": "A3",
+    "columns": {
+     "finding_number": "numfind"
+    },
+    "missing_fields": [
+     "finding_number"
+    ]
+   },
+   "severity": "error"
+  },
+  {
+   "code": "duplicate_finding_number",
+   "context": {
+    "accession": "A2",
+    "finding_number": "1",
+    "grain": "finding",
+    "key": [
+     "A2",
+     "1"
+    ],
+    "sides": [
+     "L",
+     "R"
+    ]
+   },
+   "severity": "error"
+  },
+  {
+   "code": "unknown_location_code",
+   "context": {
+    "identity": [
+     "A1",
+     "1"
+    ]
+   },
+   "severity": "warning"
+  },
+  {
+   "code": "unknown_location_code",
+   "context": {
+    "identity": [
+     "A2",
+     "1~L"
+    ]
+   },
+   "severity": "warning"
+  },
+  {
+   "code": "unknown_location_code",
+   "context": {
+    "identity": [
+     "A2",
+     "1~R"
+    ]
+   },
+   "severity": "warning"
+  },
+  {
+   "code": "unknown_medication_history_category",
+   "context": {
+    "category": "HRT"
+   },
+   "severity": "warning"
+  },
+  {
+   "code": "unknown_medication_history_code",
+   "context": {
+    "category": "HRT",
+    "code": "1"
+   },
+   "severity": "warning"
+  },
+  {
+   "code": "unrecognized_history_flag",
+   "context": {
+    "field": "current",
+    "value": "1"
+   },
+   "severity": "warning"
+  },
+  {
+   "code": "incomplete_procedure_identity",
+   "context": {
+    "attachment": [
+     "finding",
+     [
+      "A4",
+      "1"
+     ]
+    ],
+    "columns": {
+     "laterality": "bside",
+     "performed_date": "procdate_anon"
+    },
+    "missing_fields": [
+     "performed_date",
+     "laterality"
+    ],
+    "patient_id": "P3"
+   },
+   "severity": "error"
+  },
+  {
+   "code": "incomplete_pathology_identity",
+   "context": {
+    "attachment": [
+     "finding",
+     [
+      "A4",
+      "1"
+     ]
+    ],
+    "columns": {
+     "laterality": "bside",
+     "performed_date": "procdate_anon",
+     "procedure_type": "type",
+     "record_id": null
+    },
+    "missing_fields": [
+     "record_id",
+     "performed_date",
+     "procedure_type",
+     "laterality"
+    ],
+    "patient_id": "P3"
+   },
+   "severity": "error"
+  }
+ ],
+ "tables": {
+  "exam_links": [
+   {
+    "source_key": "[\"str\",\"A1\"]",
+    "target_key": "[\"str\",\"A2\"]"
+   }
+  ],
+  "exam_patients": [
+   {
+    "source_key": "[\"str\",\"A1\"]",
+    "target_key": "[\"str\",\"P1\"]"
+   },
+   {
+    "source_key": "[\"str\",\"A2\"]",
+    "target_key": "[\"str\",\"P1\"]"
+   },
+   {
+    "source_key": "[\"str\",\"A3\"]",
+    "target_key": "[\"str\",\"P2\"]"
+   },
+   {
+    "source_key": "[\"str\",\"A4\"]",
+    "target_key": "[\"str\",\"P3\"]"
+   },
+   {
+    "source_key": "[\"str\",\"A5\"]",
+    "target_key": "[\"str\",\"P4\"]"
+   },
+   {
+    "source_key": "[\"str\",\"A5\"]",
+    "target_key": "[\"str\",\"P5\"]"
+   }
+  ],
+  "exam_registry": [
+   {
+    "source_key": "[\"str\",\"A1\"]",
+    "target_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]"
+   }
+  ],
+  "exams": [
+   {
+    "accession_number": "A1",
+    "accession_type": null,
+    "contested": false,
+    "density": null,
+    "density_meaning": null,
+    "description": "MG Diagnostic Left",
+    "entity_key": "[\"str\",\"A1\"]",
+    "exam_date": "2020-01-02T00:00:00",
+    "exam_type": null,
+    "exam_type_meaning": null,
+    "imaged_laterality": "L",
+    "incomplete": false,
+    "location_id": null,
+    "modality": null,
+    "modality_meaning": null,
+    "owner_explicit": false,
+    "patient_age": 55,
+    "patient_id": "P1",
+    "total_left_findings": null,
+    "total_right_findings": null,
+    "visit_type": null,
+    "visit_type_meaning": null
+   },
+   {
+    "accession_number": "A2",
+    "accession_type": null,
+    "contested": false,
+    "density": null,
+    "density_meaning": null,
+    "description": null,
+    "entity_key": "[\"str\",\"A2\"]",
+    "exam_date": "2020-06-01T00:00:00",
+    "exam_type": null,
+    "exam_type_meaning": null,
+    "imaged_laterality": "UNKNOWN",
+    "incomplete": false,
+    "location_id": null,
+    "modality": null,
+    "modality_meaning": null,
+    "owner_explicit": false,
+    "patient_age": null,
+    "patient_id": "P1",
+    "total_left_findings": null,
+    "total_right_findings": null,
+    "visit_type": null,
+    "visit_type_meaning": null
+   },
+   {
+    "accession_number": "A3",
+    "accession_type": null,
+    "contested": false,
+    "density": null,
+    "density_meaning": null,
+    "description": null,
+    "entity_key": "[\"str\",\"A3\"]",
+    "exam_date": "2021-03-03T00:00:00",
+    "exam_type": null,
+    "exam_type_meaning": null,
+    "imaged_laterality": "UNKNOWN",
+    "incomplete": false,
+    "location_id": null,
+    "modality": null,
+    "modality_meaning": null,
+    "owner_explicit": false,
+    "patient_age": null,
+    "patient_id": "P2",
+    "total_left_findings": null,
+    "total_right_findings": null,
+    "visit_type": null,
+    "visit_type_meaning": null
+   },
+   {
+    "accession_number": "A4",
+    "accession_type": null,
+    "contested": false,
+    "density": null,
+    "density_meaning": null,
+    "description": null,
+    "entity_key": "[\"str\",\"A4\"]",
+    "exam_date": null,
+    "exam_type": null,
+    "exam_type_meaning": null,
+    "imaged_laterality": "UNKNOWN",
+    "incomplete": false,
+    "location_id": null,
+    "modality": null,
+    "modality_meaning": null,
+    "owner_explicit": false,
+    "patient_age": null,
+    "patient_id": "P3",
+    "total_left_findings": null,
+    "total_right_findings": null,
+    "visit_type": null,
+    "visit_type_meaning": null
+   },
+   {
+    "accession_number": "A5",
+    "accession_type": null,
+    "contested": true,
+    "density": null,
+    "density_meaning": null,
+    "description": null,
+    "entity_key": "[\"str\",\"A5\"]",
+    "exam_date": null,
+    "exam_type": null,
+    "exam_type_meaning": null,
+    "imaged_laterality": "UNKNOWN",
+    "incomplete": true,
+    "location_id": null,
+    "modality": null,
+    "modality_meaning": null,
+    "owner_explicit": false,
+    "patient_age": null,
+    "patient_id": null,
+    "total_left_findings": null,
+    "total_right_findings": null,
+    "visit_type": null,
+    "visit_type_meaning": null
+   }
+  ],
+  "findings": [
+   {
+    "accession_number": "A1",
+    "architectural_distortion": null,
+    "architectural_distortion_meaning": null,
+    "assessment": "S",
+    "assessment_meaning": "Suspicious",
+    "asymmetry": null,
+    "asymmetry_meaning": null,
+    "calcification": null,
+    "calcification_distribution": null,
+    "calcification_distribution_meaning": null,
+    "calcification_meaning": null,
+    "calcification_morphology": null,
+    "calcification_morphology_meaning": null,
+    "calcification_number": null,
+    "calcification_number_meaning": null,
+    "clock_hour": null,
+    "depth": "middle",
+    "distance_from_nipple_cm": null,
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "finding_number": "1",
+    "finding_type": null,
+    "implant_finding": null,
+    "implant_finding_meaning": null,
+    "incomplete": false,
+    "laterality": "L",
+    "location_category": null,
+    "mass": null,
+    "mass_density": null,
+    "mass_density_meaning": null,
+    "mass_margin": null,
+    "mass_margin_meaning": null,
+    "mass_meaning": null,
+    "mass_shape": null,
+    "mass_shape_meaning": null,
+    "other_finding": null,
+    "other_finding_meaning": null,
+    "patient_id": "P1",
+    "quadrant_ml": "unknown",
+    "quadrant_si": "unknown",
+    "recommendation": null,
+    "recommendation_meaning": null,
+    "record_type": "finding",
+    "source_finding_number": null
+   },
+   {
+    "accession_number": "A2",
+    "architectural_distortion": null,
+    "architectural_distortion_meaning": null,
+    "assessment": "B",
+    "assessment_meaning": "Benign",
+    "asymmetry": null,
+    "asymmetry_meaning": null,
+    "calcification": null,
+    "calcification_distribution": null,
+    "calcification_distribution_meaning": null,
+    "calcification_meaning": null,
+    "calcification_morphology": null,
+    "calcification_morphology_meaning": null,
+    "calcification_number": null,
+    "calcification_number_meaning": null,
+    "clock_hour": null,
+    "depth": "unknown",
+    "distance_from_nipple_cm": null,
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "finding_number": "1~L",
+    "finding_type": null,
+    "implant_finding": null,
+    "implant_finding_meaning": null,
+    "incomplete": false,
+    "laterality": "L",
+    "location_category": null,
+    "mass": null,
+    "mass_density": null,
+    "mass_density_meaning": null,
+    "mass_margin": null,
+    "mass_margin_meaning": null,
+    "mass_meaning": null,
+    "mass_shape": "O",
+    "mass_shape_meaning": "Oval",
+    "other_finding": null,
+    "other_finding_meaning": null,
+    "patient_id": "P1",
+    "quadrant_ml": "unknown",
+    "quadrant_si": "unknown",
+    "recommendation": null,
+    "recommendation_meaning": null,
+    "record_type": "finding",
+    "source_finding_number": "1"
+   },
+   {
+    "accession_number": "A2",
+    "architectural_distortion": null,
+    "architectural_distortion_meaning": null,
+    "assessment": "N",
+    "assessment_meaning": "Negative",
+    "asymmetry": null,
+    "asymmetry_meaning": null,
+    "calcification": null,
+    "calcification_distribution": null,
+    "calcification_distribution_meaning": null,
+    "calcification_meaning": null,
+    "calcification_morphology": "A",
+    "calcification_morphology_meaning": "Amorphous",
+    "calcification_number": null,
+    "calcification_number_meaning": null,
+    "clock_hour": null,
+    "depth": "unknown",
+    "distance_from_nipple_cm": null,
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "finding_number": "1~R",
+    "finding_type": null,
+    "implant_finding": null,
+    "implant_finding_meaning": null,
+    "incomplete": false,
+    "laterality": "R",
+    "location_category": null,
+    "mass": null,
+    "mass_density": null,
+    "mass_density_meaning": null,
+    "mass_margin": null,
+    "mass_margin_meaning": null,
+    "mass_meaning": null,
+    "mass_shape": null,
+    "mass_shape_meaning": null,
+    "other_finding": null,
+    "other_finding_meaning": null,
+    "patient_id": "P1",
+    "quadrant_ml": "unknown",
+    "quadrant_si": "unknown",
+    "recommendation": null,
+    "recommendation_meaning": null,
+    "record_type": "finding",
+    "source_finding_number": "1"
+   },
+   {
+    "accession_number": "A5",
+    "architectural_distortion": null,
+    "architectural_distortion_meaning": null,
+    "assessment": "N",
+    "assessment_meaning": "Negative",
+    "asymmetry": null,
+    "asymmetry_meaning": null,
+    "calcification": null,
+    "calcification_distribution": null,
+    "calcification_distribution_meaning": null,
+    "calcification_meaning": null,
+    "calcification_morphology": null,
+    "calcification_morphology_meaning": null,
+    "calcification_number": null,
+    "calcification_number_meaning": null,
+    "clock_hour": null,
+    "depth": null,
+    "distance_from_nipple_cm": null,
+    "entity_key": "[\"tuple\",[[\"str\",\"A5\"],[\"str\",\"1\"]]]",
+    "finding_number": "1",
+    "finding_type": null,
+    "implant_finding": null,
+    "implant_finding_meaning": null,
+    "incomplete": true,
+    "laterality": "R",
+    "location_category": null,
+    "mass": null,
+    "mass_density": null,
+    "mass_density_meaning": null,
+    "mass_margin": null,
+    "mass_margin_meaning": null,
+    "mass_meaning": null,
+    "mass_shape": null,
+    "mass_shape_meaning": null,
+    "other_finding": null,
+    "other_finding_meaning": null,
+    "patient_id": null,
+    "quadrant_ml": null,
+    "quadrant_si": null,
+    "recommendation": null,
+    "recommendation_meaning": null,
+    "record_type": "finding",
+    "source_finding_number": null
+   }
+  ],
+  "images": [
+   {
+    "accession_number": "A1",
+    "coordinate_frame_id": null,
+    "derived_from": null,
+    "derived_image_type": "2D",
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "frame_count": null,
+    "height": 4096,
+    "image_id": "1.2.3",
+    "incomplete": false,
+    "laterality": "L",
+    "manufacturer": "HOLOGIC, Inc.",
+    "modality": "2D",
+    "patient_id": "P1",
+    "series_description": null,
+    "series_instance_uid": "SE1",
+    "source_modality": "MG",
+    "source_sop_instance_uid": "1.2.3",
+    "source_view_position": "CC",
+    "spot_magnification": null,
+    "study_instance_uid": "S1",
+    "view_modifier": null,
+    "view_position": "CC",
+    "width": 3328
+   },
+   {
+    "accession_number": "A1",
+    "coordinate_frame_id": null,
+    "derived_from": null,
+    "derived_image_type": "3D",
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "frame_count": 60,
+    "height": 2457,
+    "image_id": "1.2.4",
+    "incomplete": false,
+    "laterality": "L",
+    "manufacturer": null,
+    "modality": "3D",
+    "patient_id": "P1",
+    "series_description": null,
+    "series_instance_uid": "SE2",
+    "source_modality": "MG",
+    "source_sop_instance_uid": "1.2.4",
+    "source_view_position": "MLO",
+    "spot_magnification": null,
+    "study_instance_uid": "S1",
+    "view_modifier": null,
+    "view_position": "MLO",
+    "width": 1996
+   }
+  ],
+  "issues": [
+   {
+    "code": "duplicate_finding_number",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"accession\\\"]\",[\"str\",\"A2\"]],[\"[\\\"str\\\",\\\"finding_number\\\"]\",[\"str\",\"1\"]],[\"[\\\"str\\\",\\\"grain\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"key\\\"]\",[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1\"]]]],[\"[\\\"str\\\",\\\"sides\\\"]\",[\"list\",[[\"str\",\"L\"],[\"str\",\"R\"]]]]]]",
+    "entity_key": null,
+    "field": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"duplicate_finding_number\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"accession\\\\\\\"]\\\",[\\\"str\\\",\\\"A2\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"finding_number\\\\\\\"]\\\",[\\\"str\\\",\\\"1\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"grain\\\\\\\"]\\\",[\\\"str\\\",\\\"finding\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"key\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1\\\"]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"sides\\\\\\\"]\\\",[\\\"list\\\",[[\\\"str\\\",\\\"L\\\"],[\\\"str\\\",\\\"R\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Finding number is shared by different sides\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
+    "kind": null,
+    "message": "Finding number is shared by different sides",
+    "severity": "error"
+   },
+   {
+    "code": "incomplete_pathology_identity",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"attachment\\\"]\",[\"tuple\",[[\"str\",\"finding\"],[\"tuple\",[[\"str\",\"A4\"],[\"str\",\"1\"]]]]]],[\"[\\\"str\\\",\\\"columns\\\"]\",[\"map\",[[\"[\\\"str\\\",\\\"laterality\\\"]\",[\"str\",\"bside\"]],[\"[\\\"str\\\",\\\"performed_date\\\"]\",[\"str\",\"procdate_anon\"]],[\"[\\\"str\\\",\\\"procedure_type\\\"]\",[\"str\",\"type\"]],[\"[\\\"str\\\",\\\"record_id\\\"]\",[\"NoneType\",null]]]]],[\"[\\\"str\\\",\\\"missing_fields\\\"]\",[\"tuple\",[[\"str\",\"record_id\"],[\"str\",\"performed_date\"],[\"str\",\"procedure_type\"],[\"str\",\"laterality\"]]]],[\"[\\\"str\\\",\\\"patient_id\\\"]\",[\"str\",\"P3\"]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"A4\"],[\"str\",\"1\"]]]",
+    "field": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"incomplete_pathology_identity\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"attachment\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"finding\\\"],[\\\"tuple\\\",[[\\\"str\\\",\\\"A4\\\"],[\\\"str\\\",\\\"1\\\"]]]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"columns\\\\\\\"]\\\",[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"laterality\\\\\\\"]\\\",[\\\"str\\\",\\\"bside\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"performed_date\\\\\\\"]\\\",[\\\"str\\\",\\\"procdate_anon\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"procedure_type\\\\\\\"]\\\",[\\\"str\\\",\\\"type\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"record_id\\\\\\\"]\\\",[\\\"NoneType\\\",null]]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"missing_fields\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"record_id\\\"],[\\\"str\\\",\\\"performed_date\\\"],[\\\"str\\\",\\\"procedure_type\\\"],[\\\"str\\\",\\\"laterality\\\"]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"patient_id\\\\\\\"]\\\",[\\\"str\\\",\\\"P3\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A4\\\"],[\\\"str\\\",\\\"1\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Clinical record needs explicit identity; missing record_id (unbound), performed_date (procdate_anon), procedure_type (type), laterality (bside)\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
+    "kind": "finding",
+    "message": "Clinical record needs explicit identity; missing record_id (unbound), performed_date (procdate_anon), procedure_type (type), laterality (bside)",
+    "severity": "error"
+   },
+   {
+    "code": "incomplete_procedure_identity",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"attachment\\\"]\",[\"tuple\",[[\"str\",\"finding\"],[\"tuple\",[[\"str\",\"A4\"],[\"str\",\"1\"]]]]]],[\"[\\\"str\\\",\\\"columns\\\"]\",[\"map\",[[\"[\\\"str\\\",\\\"laterality\\\"]\",[\"str\",\"bside\"]],[\"[\\\"str\\\",\\\"performed_date\\\"]\",[\"str\",\"procdate_anon\"]]]]],[\"[\\\"str\\\",\\\"missing_fields\\\"]\",[\"tuple\",[[\"str\",\"performed_date\"],[\"str\",\"laterality\"]]]],[\"[\\\"str\\\",\\\"patient_id\\\"]\",[\"str\",\"P3\"]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"A4\"],[\"str\",\"1\"]]]",
+    "field": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"incomplete_procedure_identity\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"attachment\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"finding\\\"],[\\\"tuple\\\",[[\\\"str\\\",\\\"A4\\\"],[\\\"str\\\",\\\"1\\\"]]]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"columns\\\\\\\"]\\\",[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"laterality\\\\\\\"]\\\",[\\\"str\\\",\\\"bside\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"performed_date\\\\\\\"]\\\",[\\\"str\\\",\\\"procdate_anon\\\"]]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"missing_fields\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"performed_date\\\"],[\\\"str\\\",\\\"laterality\\\"]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"patient_id\\\\\\\"]\\\",[\\\"str\\\",\\\"P3\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A4\\\"],[\\\"str\\\",\\\"1\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Clinical record needs explicit identity; missing performed_date (procdate_anon), laterality (bside)\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
+    "kind": "finding",
+    "message": "Clinical record needs explicit identity; missing performed_date (procdate_anon), laterality (bside)",
+    "severity": "error"
+   },
+   {
+    "code": "invalid_accession",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"accession_number\\\"]\",[\"str\",\"999\"]],[\"[\\\"str\\\",\\\"patient_id\\\"]\",[\"str\",\"P2\"]],[\"[\\\"str\\\",\\\"table\\\"]\",[\"str\",\"magview\"]]]]",
+    "entity_key": "[\"str\",\"P2\"]",
+    "field": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"invalid_accession\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"accession_number\\\\\\\"]\\\",[\\\"str\\\",\\\"999\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"patient_id\\\\\\\"]\\\",[\\\"str\\\",\\\"P2\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"table\\\\\\\"]\\\",[\\\"str\\\",\\\"magview\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"str\\\",\\\"P2\\\"]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"patient\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Invalid accession retained without an exam identity\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
+    "kind": "patient",
+    "message": "Invalid accession retained without an exam identity",
+    "severity": "error"
+   },
+   {
+    "code": "missing_date",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"exam_date\"]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"NoneType\",null]]]]",
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "exam_date",
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"missing_date\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"exam_date\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"NoneType\\\",null]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"str\\\",\\\"A4\\\"]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"exam_date\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"exam\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Date is missing or cannot be represented as a datetime\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
+    "kind": "exam",
+    "message": "Date is missing or cannot be represented as a datetime",
+    "severity": "error"
+   },
+   {
+    "code": "missing_date",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"exam_date\"]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"NoneType\",null]]]]",
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "exam_date",
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"missing_date\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"exam_date\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"NoneType\\\",null]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"str\\\",\\\"A5\\\"]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"exam_date\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"exam\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Date is missing or cannot be represented as a datetime\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
+    "kind": "exam",
+    "message": "Date is missing or cannot be represented as a datetime",
+    "severity": "error"
+   },
+   {
+    "code": "missing_date",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"performed_date\"]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"NoneType\",null]]]]",
+    "entity_key": "5a440942f7a8548003b5423e855bac00:0",
+    "field": "performed_date",
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"missing_date\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"performed_date\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"NoneType\\\",null]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"5a440942f7a8548003b5423e855bac00:0\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"performed_date\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"pathology\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Date is missing or cannot be represented as a datetime\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
+    "kind": "pathology",
+    "message": "Date is missing or cannot be represented as a datetime",
+    "severity": "error"
+   },
+   {
+    "code": "missing_date",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"performed_date\"]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"NoneType\",null]]]]",
+    "entity_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
+    "field": "performed_date",
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"missing_date\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"performed_date\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"NoneType\\\",null]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"f2ecf3df0ddb6d0b480085f7e8921f56:0\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"performed_date\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"procedure\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Date is missing or cannot be represented as a datetime\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
+    "kind": "procedure",
+    "message": "Date is missing or cannot be represented as a datetime",
+    "severity": "error"
+   },
+   {
+    "code": "missing_date",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"report_documented_date\"]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"NoneType\",null]]]]",
+    "entity_key": "5a440942f7a8548003b5423e855bac00:0",
+    "field": "report_documented_date",
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"missing_date\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"report_documented_date\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"NoneType\\\",null]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"5a440942f7a8548003b5423e855bac00:0\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"report_documented_date\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"pathology\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Date is missing or cannot be represented as a datetime\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
+    "kind": "pathology",
+    "message": "Date is missing or cannot be represented as a datetime",
+    "severity": "error"
+   },
+   {
+    "code": "missing_finding_identity",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"accession_number\\\"]\",[\"str\",\"A3\"]],[\"[\\\"str\\\",\\\"columns\\\"]\",[\"map\",[[\"[\\\"str\\\",\\\"finding_number\\\"]\",[\"str\",\"numfind\"]]]]],[\"[\\\"str\\\",\\\"missing_fields\\\"]\",[\"tuple\",[[\"str\",\"finding_number\"]]]]]]",
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"missing_finding_identity\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"accession_number\\\\\\\"]\\\",[\\\"str\\\",\\\"A3\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"columns\\\\\\\"]\\\",[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"finding_number\\\\\\\"]\\\",[\\\"str\\\",\\\"numfind\\\"]]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"missing_fields\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"finding_number\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"str\\\",\\\"A3\\\"]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"exam\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Assessment retained on exam without finding number (numfind)\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
+    "kind": "exam",
+    "message": "Assessment retained on exam without finding number (numfind)",
+    "severity": "error"
+   },
+   {
+    "code": "unknown_location_code",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"identity\\\"]\",[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]]",
+    "entity_key": null,
+    "field": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A1\\\"],[\\\"str\\\",\\\"1\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'UO'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
+    "kind": null,
+    "message": "Unknown MagView location code: 'UO'.",
+    "severity": "warning"
+   },
+   {
+    "code": "unknown_location_code",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"identity\\\"]\",[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]]]]",
+    "entity_key": null,
+    "field": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~L\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'UOQ'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
+    "kind": null,
+    "message": "Unknown MagView location code: 'UOQ'.",
+    "severity": "warning"
+   },
+   {
+    "code": "unknown_location_code",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"identity\\\"]\",[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]]]]",
+    "entity_key": null,
+    "field": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~R\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'LIQ'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
+    "kind": null,
+    "message": "Unknown MagView location code: 'LIQ'.",
+    "severity": "warning"
+   },
+   {
+    "code": "unknown_medication_history_category",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"category\\\"]\",[\"str\",\"HRT\"]]]]",
+    "entity_key": null,
+    "field": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_medication_history_category\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"category\\\\\\\"]\\\",[\\\"str\\\",\\\"HRT\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"medication history category is not in the EMBED vocabulary\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
+    "kind": null,
+    "message": "medication history category is not in the EMBED vocabulary",
+    "severity": "warning"
+   },
+   {
+    "code": "unknown_medication_history_code",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"category\\\"]\",[\"str\",\"HRT\"]],[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"1\"]]]]",
+    "entity_key": null,
+    "field": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_medication_history_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"category\\\\\\\"]\\\",[\\\"str\\\",\\\"HRT\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"code\\\\\\\"]\\\",[\\\"str\\\",\\\"1\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"medication history code is not in the EMBED vocabulary\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
+    "kind": null,
+    "message": "medication history code is not in the EMBED vocabulary",
+    "severity": "warning"
+   },
+   {
+    "code": "unrecognized_history_flag",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"current\"]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"str\",\"1\"]]]]",
+    "entity_key": null,
+    "field": "current",
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unrecognized_history_flag\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"current\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"str\\\",\\\"1\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"current\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"patient-history boolean flag was not recognized\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
+    "kind": null,
+    "message": "patient-history boolean flag was not recognized",
+    "severity": "warning"
+   }
+  ],
+  "pathology": [
+   {
+    "descriptor_1": "IDC",
+    "descriptor_10": null,
+    "descriptor_10_meaning": null,
+    "descriptor_1_meaning": "Invasive ductal adenocarcinoma",
+    "descriptor_2": null,
+    "descriptor_2_meaning": null,
+    "descriptor_3": null,
+    "descriptor_3_meaning": null,
+    "descriptor_4": null,
+    "descriptor_4_meaning": null,
+    "descriptor_5": null,
+    "descriptor_5_meaning": null,
+    "descriptor_6": null,
+    "descriptor_6_meaning": null,
+    "descriptor_7": null,
+    "descriptor_7_meaning": null,
+    "descriptor_8": null,
+    "descriptor_8_meaning": null,
+    "descriptor_9": null,
+    "descriptor_9_meaning": null,
+    "diagnosis": null,
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "incomplete": false,
+    "laterality": "L",
+    "malignant": null,
+    "patient_id": "P1",
+    "performed_date": "2020-01-10T00:00:00",
+    "procedure_type": "BIOPSY",
+    "procedure_type_meaning": null,
+    "raw_severity": "0",
+    "record_id": null,
+    "report_documented_date": "2020-01-12T00:00:00",
+    "result_category": null,
+    "severity": 0
+   }
+  ],
+  "pathology_exams": [],
+  "pathology_findings": [],
+  "pathology_procedures": [
+   {
+    "source_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "target_key": "[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]"
+   }
+  ],
+  "patients": [
+   {
+    "birth_year": null,
+    "cohort_number": null,
+    "entity_key": "[\"str\",\"P1\"]",
+    "ethnicity": null,
+    "incomplete": false,
+    "patient_id": "P1",
+    "race": null,
+    "sex": "F"
+   },
+   {
+    "birth_year": null,
+    "cohort_number": null,
+    "entity_key": "[\"str\",\"P2\"]",
+    "ethnicity": null,
+    "incomplete": false,
+    "patient_id": "P2",
+    "race": null,
+    "sex": null
+   },
+   {
+    "birth_year": null,
+    "cohort_number": null,
+    "entity_key": "[\"str\",\"P3\"]",
+    "ethnicity": null,
+    "incomplete": false,
+    "patient_id": "P3",
+    "race": null,
+    "sex": null
+   },
+   {
+    "birth_year": null,
+    "cohort_number": null,
+    "entity_key": "[\"str\",\"P4\"]",
+    "ethnicity": null,
+    "incomplete": false,
+    "patient_id": "P4",
+    "race": null,
+    "sex": null
+   },
+   {
+    "birth_year": null,
+    "cohort_number": null,
+    "entity_key": "[\"str\",\"P5\"]",
+    "ethnicity": null,
+    "incomplete": false,
+    "patient_id": "P5",
+    "race": null,
+    "sex": null
+   }
+  ],
+  "procedure_exams": [],
+  "procedure_findings": [
+   {
+    "source_key": "[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]",
+    "target_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]"
+   }
+  ],
+  "procedures": [
+   {
+    "entity_key": "[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]",
+    "incomplete": false,
+    "laterality": "L",
+    "patient_id": "P1",
+    "performed_date": "2020-01-10T00:00:00",
+    "procedure_type": "BIOPSY",
+    "procedure_type_meaning": null
+   }
+  ],
+  "registry": [
+   {
+    "behavior": "3",
+    "diagnosis_date": "2020-02-01T00:00:00",
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "estrogen_receptor": null,
+    "estrogen_receptor_meaning": null,
+    "her2": null,
+    "her2_meaning": null,
+    "histology": "8500",
+    "icdo3": "8500/3",
+    "incomplete": false,
+    "laterality": "L",
+    "m_stage": null,
+    "n_stage": null,
+    "patient_id": "P1",
+    "primary_site": null,
+    "progesterone_receptor": null,
+    "progesterone_receptor_meaning": null,
+    "record_id": null,
+    "registry_id": "7",
+    "source_laterality": "2",
+    "stage_group": null,
+    "t_stage": null,
+    "vital_status": null
+   }
+  ],
+  "rois": [
+   {
+    "accession_number": "A1",
+    "annotation_source": null,
+    "collection_position": 0,
+    "confidence": null,
+    "coordinate_frame_id": null,
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "frame_derivation_method": null,
+    "frame_provenance": null,
+    "image_id": "1.2.3",
+    "incomplete": false,
+    "patient_id": "P1",
+    "roi_key": "0",
+    "source_coordinate_convention": "inclusive_maxima",
+    "source_path": "/d/cohort1/P1/S1/SE1/1.2.3.dcm",
+    "source_x_max": 50.0,
+    "source_x_min": 20.0,
+    "source_y_max": 30.0,
+    "source_y_min": 10.0,
+    "x_min": 20.0,
+    "x_stop": 51.0,
+    "y_min": 10.0,
+    "y_stop": 31.0
+   },
+   {
+    "accession_number": "A1",
+    "annotation_source": null,
+    "collection_position": 1,
+    "confidence": null,
+    "coordinate_frame_id": null,
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "frame_derivation_method": null,
+    "frame_provenance": null,
+    "image_id": "1.2.3",
+    "incomplete": false,
+    "patient_id": "P1",
+    "roi_key": "1",
+    "source_coordinate_convention": "inclusive_maxima",
+    "source_path": "/d/cohort1/P1/S1/SE1/1.2.3.dcm",
+    "source_x_max": 260.0,
+    "source_x_min": 200.0,
+    "source_y_max": 140.0,
+    "source_y_min": 100.0,
+    "x_min": 200.0,
+    "x_stop": 261.0,
+    "y_min": 100.0,
+    "y_stop": 141.0
+   },
+   {
+    "accession_number": "A1",
+    "annotation_source": null,
+    "collection_position": 0,
+    "confidence": null,
+    "coordinate_frame_id": null,
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "frame_derivation_method": null,
+    "frame_provenance": "source_supplied",
+    "image_id": "1.2.4",
+    "incomplete": false,
+    "patient_id": "P1",
+    "roi_key": "0",
+    "source_coordinate_convention": "inclusive_maxima",
+    "source_path": "/d/cohort1/P1/S1/SE2/1.2.4.dcm",
+    "source_x_max": 16.0,
+    "source_x_min": 6.0,
+    "source_y_max": 15.0,
+    "source_y_min": 5.0,
+    "x_min": 6.0,
+    "x_stop": 17.0,
+    "y_min": 5.0,
+    "y_stop": 16.0
+   }
+  ],
+  "unresolved": [
+   {
+    "accession_number": "999",
+    "address": "[\"tuple\",[[\"str\",\"invalid_accession\"],[\"str\",\"magview\"],[\"tuple\",[[\"str\",\"patient\"],[\"str\",\"P2\"]]]]]",
+    "architectural_distortion": null,
+    "architectural_distortion_meaning": null,
+    "assessment": null,
+    "assessment_meaning": null,
+    "asymmetry": null,
+    "asymmetry_meaning": null,
+    "behavior": null,
+    "calcification": null,
+    "calcification_distribution": null,
+    "calcification_distribution_meaning": null,
+    "calcification_meaning": null,
+    "calcification_morphology": null,
+    "calcification_morphology_meaning": null,
+    "calcification_number": null,
+    "calcification_number_meaning": null,
+    "descriptor_1": null,
+    "descriptor_10": null,
+    "descriptor_10_meaning": null,
+    "descriptor_1_meaning": null,
+    "descriptor_2": null,
+    "descriptor_2_meaning": null,
+    "descriptor_3": null,
+    "descriptor_3_meaning": null,
+    "descriptor_4": null,
+    "descriptor_4_meaning": null,
+    "descriptor_5": null,
+    "descriptor_5_meaning": null,
+    "descriptor_6": null,
+    "descriptor_6_meaning": null,
+    "descriptor_7": null,
+    "descriptor_7_meaning": null,
+    "descriptor_8": null,
+    "descriptor_8_meaning": null,
+    "descriptor_9": null,
+    "descriptor_9_meaning": null,
+    "diagnosis_date": null,
+    "estrogen_receptor": null,
+    "estrogen_receptor_meaning": null,
+    "finding_number": null,
+    "her2": null,
+    "her2_meaning": null,
+    "histology": null,
+    "icdo3": null,
+    "implant_finding": null,
+    "implant_finding_meaning": null,
+    "incomplete": true,
+    "kind": "magview",
+    "laterality": null,
+    "m_stage": null,
+    "mass": null,
+    "mass_density": null,
+    "mass_density_meaning": null,
+    "mass_margin": null,
+    "mass_margin_meaning": null,
+    "mass_meaning": null,
+    "mass_shape": null,
+    "mass_shape_meaning": null,
+    "n_stage": null,
+    "other_finding": null,
+    "other_finding_meaning": null,
+    "patient_id": "P2",
+    "performed_date": null,
+    "primary_site": null,
+    "procedure_type": null,
+    "procedure_type_meaning": null,
+    "progesterone_receptor": null,
+    "progesterone_receptor_meaning": null,
+    "raw_severity": null,
+    "reason": "invalid_accession",
+    "recommendation": null,
+    "recommendation_meaning": null,
+    "record_id": null,
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "registry_id": null,
+    "report_documented_date": null,
+    "reported_laterality": null,
+    "severity": null,
+    "source_laterality": null,
+    "stage_group": null,
+    "t_stage": null,
+    "vital_status": null
+   },
+   {
+    "accession_number": "A3",
+    "address": "[\"tuple\",[[\"str\",\"unkeyed_finding\"],[\"str\",\"magview\"],[\"tuple\",[[\"str\",\"exam\"],[\"str\",\"A3\"]]]]]",
+    "architectural_distortion": null,
+    "architectural_distortion_meaning": null,
+    "assessment": "A",
+    "assessment_meaning": "Additional evaluation",
+    "asymmetry": null,
+    "asymmetry_meaning": null,
+    "behavior": null,
+    "calcification": null,
+    "calcification_distribution": null,
+    "calcification_distribution_meaning": null,
+    "calcification_meaning": null,
+    "calcification_morphology": null,
+    "calcification_morphology_meaning": null,
+    "calcification_number": null,
+    "calcification_number_meaning": null,
+    "descriptor_1": null,
+    "descriptor_10": null,
+    "descriptor_10_meaning": null,
+    "descriptor_1_meaning": null,
+    "descriptor_2": null,
+    "descriptor_2_meaning": null,
+    "descriptor_3": null,
+    "descriptor_3_meaning": null,
+    "descriptor_4": null,
+    "descriptor_4_meaning": null,
+    "descriptor_5": null,
+    "descriptor_5_meaning": null,
+    "descriptor_6": null,
+    "descriptor_6_meaning": null,
+    "descriptor_7": null,
+    "descriptor_7_meaning": null,
+    "descriptor_8": null,
+    "descriptor_8_meaning": null,
+    "descriptor_9": null,
+    "descriptor_9_meaning": null,
+    "diagnosis_date": null,
+    "estrogen_receptor": null,
+    "estrogen_receptor_meaning": null,
+    "finding_number": null,
+    "her2": null,
+    "her2_meaning": null,
+    "histology": null,
+    "icdo3": null,
+    "implant_finding": null,
+    "implant_finding_meaning": null,
+    "incomplete": true,
+    "kind": "finding",
+    "laterality": "UNKNOWN",
+    "m_stage": null,
+    "mass": null,
+    "mass_density": null,
+    "mass_density_meaning": null,
+    "mass_margin": null,
+    "mass_margin_meaning": null,
+    "mass_meaning": null,
+    "mass_shape": null,
+    "mass_shape_meaning": null,
+    "n_stage": null,
+    "other_finding": null,
+    "other_finding_meaning": null,
+    "patient_id": "P2",
+    "performed_date": null,
+    "primary_site": null,
+    "procedure_type": null,
+    "procedure_type_meaning": null,
+    "progesterone_receptor": null,
+    "progesterone_receptor_meaning": null,
+    "raw_severity": null,
+    "reason": "missing_finding_identity",
+    "recommendation": null,
+    "recommendation_meaning": null,
+    "record_id": null,
+    "record_key": "2e2df9bf437f2a3402a3d5ab17b1dfe8:0",
+    "registry_id": null,
+    "report_documented_date": null,
+    "reported_laterality": "L",
+    "severity": null,
+    "source_laterality": null,
+    "stage_group": null,
+    "t_stage": null,
+    "vital_status": null
+   },
+   {
+    "accession_number": "A4",
+    "address": "[\"tuple\",[[\"str\",\"clinical\"],[\"str\",\"pathology\"],[\"tuple\",[[\"str\",\"finding\"],[\"tuple\",[[\"str\",\"A4\"],[\"str\",\"1\"]]]]]]]",
+    "architectural_distortion": null,
+    "architectural_distortion_meaning": null,
+    "assessment": null,
+    "assessment_meaning": null,
+    "asymmetry": null,
+    "asymmetry_meaning": null,
+    "behavior": null,
+    "calcification": null,
+    "calcification_distribution": null,
+    "calcification_distribution_meaning": null,
+    "calcification_meaning": null,
+    "calcification_morphology": null,
+    "calcification_morphology_meaning": null,
+    "calcification_number": null,
+    "calcification_number_meaning": null,
+    "descriptor_1": "ADH",
+    "descriptor_10": null,
+    "descriptor_10_meaning": null,
+    "descriptor_1_meaning": "Atypical ductal hyperplasia",
+    "descriptor_2": null,
+    "descriptor_2_meaning": null,
+    "descriptor_3": null,
+    "descriptor_3_meaning": null,
+    "descriptor_4": null,
+    "descriptor_4_meaning": null,
+    "descriptor_5": null,
+    "descriptor_5_meaning": null,
+    "descriptor_6": null,
+    "descriptor_6_meaning": null,
+    "descriptor_7": null,
+    "descriptor_7_meaning": null,
+    "descriptor_8": null,
+    "descriptor_8_meaning": null,
+    "descriptor_9": null,
+    "descriptor_9_meaning": null,
+    "diagnosis_date": null,
+    "estrogen_receptor": null,
+    "estrogen_receptor_meaning": null,
+    "finding_number": "1",
+    "her2": null,
+    "her2_meaning": null,
+    "histology": null,
+    "icdo3": null,
+    "implant_finding": null,
+    "implant_finding_meaning": null,
+    "incomplete": true,
+    "kind": "pathology",
+    "laterality": "UNKNOWN",
+    "m_stage": null,
+    "mass": null,
+    "mass_density": null,
+    "mass_density_meaning": null,
+    "mass_margin": null,
+    "mass_margin_meaning": null,
+    "mass_meaning": null,
+    "mass_shape": null,
+    "mass_shape_meaning": null,
+    "n_stage": null,
+    "other_finding": null,
+    "other_finding_meaning": null,
+    "patient_id": "P3",
+    "performed_date": null,
+    "primary_site": null,
+    "procedure_type": null,
+    "procedure_type_meaning": null,
+    "progesterone_receptor": null,
+    "progesterone_receptor_meaning": null,
+    "raw_severity": null,
+    "reason": "incomplete_pathology_identity",
+    "recommendation": null,
+    "recommendation_meaning": null,
+    "record_id": null,
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "registry_id": null,
+    "report_documented_date": null,
+    "reported_laterality": null,
+    "severity": null,
+    "source_laterality": null,
+    "stage_group": null,
+    "t_stage": null,
+    "vital_status": null
+   },
+   {
+    "accession_number": "A4",
+    "address": "[\"tuple\",[[\"str\",\"clinical\"],[\"str\",\"procedure\"],[\"tuple\",[[\"str\",\"finding\"],[\"tuple\",[[\"str\",\"A4\"],[\"str\",\"1\"]]]]]]]",
+    "architectural_distortion": null,
+    "architectural_distortion_meaning": null,
+    "assessment": null,
+    "assessment_meaning": null,
+    "asymmetry": null,
+    "asymmetry_meaning": null,
+    "behavior": null,
+    "calcification": null,
+    "calcification_distribution": null,
+    "calcification_distribution_meaning": null,
+    "calcification_meaning": null,
+    "calcification_morphology": null,
+    "calcification_morphology_meaning": null,
+    "calcification_number": null,
+    "calcification_number_meaning": null,
+    "descriptor_1": null,
+    "descriptor_10": null,
+    "descriptor_10_meaning": null,
+    "descriptor_1_meaning": null,
+    "descriptor_2": null,
+    "descriptor_2_meaning": null,
+    "descriptor_3": null,
+    "descriptor_3_meaning": null,
+    "descriptor_4": null,
+    "descriptor_4_meaning": null,
+    "descriptor_5": null,
+    "descriptor_5_meaning": null,
+    "descriptor_6": null,
+    "descriptor_6_meaning": null,
+    "descriptor_7": null,
+    "descriptor_7_meaning": null,
+    "descriptor_8": null,
+    "descriptor_8_meaning": null,
+    "descriptor_9": null,
+    "descriptor_9_meaning": null,
+    "diagnosis_date": null,
+    "estrogen_receptor": null,
+    "estrogen_receptor_meaning": null,
+    "finding_number": "1",
+    "her2": null,
+    "her2_meaning": null,
+    "histology": null,
+    "icdo3": null,
+    "implant_finding": null,
+    "implant_finding_meaning": null,
+    "incomplete": true,
+    "kind": "procedure",
+    "laterality": "UNKNOWN",
+    "m_stage": null,
+    "mass": null,
+    "mass_density": null,
+    "mass_density_meaning": null,
+    "mass_margin": null,
+    "mass_margin_meaning": null,
+    "mass_meaning": null,
+    "mass_shape": null,
+    "mass_shape_meaning": null,
+    "n_stage": null,
+    "other_finding": null,
+    "other_finding_meaning": null,
+    "patient_id": "P3",
+    "performed_date": null,
+    "primary_site": null,
+    "procedure_type": "BIOPSY",
+    "procedure_type_meaning": null,
+    "progesterone_receptor": null,
+    "progesterone_receptor_meaning": null,
+    "raw_severity": null,
+    "reason": "incomplete_procedure_identity",
+    "recommendation": null,
+    "recommendation_meaning": null,
+    "record_id": null,
+    "record_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
+    "registry_id": null,
+    "report_documented_date": null,
+    "reported_laterality": null,
+    "severity": null,
+    "source_laterality": null,
+    "stage_group": null,
+    "t_stage": null,
+    "vital_status": null
+   }
+  ],
+  "unresolved_values": [
+   {
+    "field": "/accession_number",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "999"
+   },
+   {
+    "field": "/patient_id",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "P2"
+   },
+   {
+    "field": "/reason",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "invalid_accession"
+   },
+   {
+    "field": "/table",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "magview"
+   },
+   {
+    "field": "/values/exams.accession",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "999"
+   },
+   {
+    "field": "/values/exams.patient_id",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "P2"
+   },
+   {
+    "field": "/values/findings.accession",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "999"
+   },
+   {
+    "field": "/values/findings.assessment",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "A"
+   },
+   {
+    "field": "/values/findings.finding_number",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "1"
+   },
+   {
+    "field": "/values/findings.patient_id",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "P2"
+   },
+   {
+    "field": "/values/magview.accession",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "999"
+   },
+   {
+    "field": "/values/magview.finding_number",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "1"
+   },
+   {
+    "field": "/values/magview.patient_id",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "P2"
+   },
+   {
+    "field": "/values/pathology.accession",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "999"
+   },
+   {
+    "field": "/values/pathology.finding_number",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "1"
+   },
+   {
+    "field": "/values/pathology.patient_id",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "P2"
+   },
+   {
+    "field": "/values/patients.accession",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "999"
+   },
+   {
+    "field": "/values/patients.patient_id",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "P2"
+   },
+   {
+    "field": "/values/procedures.accession",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "999"
+   },
+   {
+    "field": "/values/procedures.finding_number",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "1"
+   },
+   {
+    "field": "/values/procedures.patient_id",
+    "record_key": "21a89f95bf12718b3166e5a0ef857708:0",
+    "value": "P2"
+   },
+   {
+    "field": "/accession_number",
+    "record_key": "2e2df9bf437f2a3402a3d5ab17b1dfe8:0",
+    "value": "A3"
+   },
+   {
+    "field": "/finding_number",
+    "record_key": "2e2df9bf437f2a3402a3d5ab17b1dfe8:0",
+    "value": null
+   },
+   {
+    "field": "/interpretation/assessment",
+    "record_key": "2e2df9bf437f2a3402a3d5ab17b1dfe8:0",
+    "value": "A"
+   },
+   {
+    "field": "/interpretation/assessment_meaning",
+    "record_key": "2e2df9bf437f2a3402a3d5ab17b1dfe8:0",
+    "value": "Additional evaluation"
+   },
+   {
+    "field": "/interpretation/recommendation",
+    "record_key": "2e2df9bf437f2a3402a3d5ab17b1dfe8:0",
+    "value": null
+   },
+   {
+    "field": "/laterality",
+    "record_key": "2e2df9bf437f2a3402a3d5ab17b1dfe8:0",
+    "value": "UNKNOWN"
+   },
+   {
+    "field": "/reason",
+    "record_key": "2e2df9bf437f2a3402a3d5ab17b1dfe8:0",
+    "value": "missing_finding_identity"
+   },
+   {
+    "field": "/reported_laterality",
+    "record_key": "2e2df9bf437f2a3402a3d5ab17b1dfe8:0",
+    "value": "L"
+   },
+   {
+    "field": "/accession_number",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": "A4"
+   },
+   {
+    "field": "/descriptors/0/descriptor",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": "ADH"
+   },
+   {
+    "field": "/descriptors/0/descriptor_meaning",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": "Atypical ductal hyperplasia"
+   },
+   {
+    "field": "/descriptors/0/source_ordinal",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": 1
+   },
+   {
+    "field": "/descriptors/0/source_slot",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": "path1"
+   },
+   {
+    "field": "/finding_number",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": "1"
+   },
+   {
+    "field": "/kind",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": "pathology"
+   },
+   {
+    "field": "/laterality",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": "UNKNOWN"
+   },
+   {
+    "field": "/patient_id",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": "P3"
+   },
+   {
+    "field": "/performed_date",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": null
+   },
+   {
+    "field": "/procedure_type",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": null
+   },
+   {
+    "field": "/raw_severity",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": null
+   },
+   {
+    "field": "/reason",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": "incomplete_pathology_identity"
+   },
+   {
+    "field": "/report_documented_date",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": null
+   },
+   {
+    "field": "/severity",
+    "record_key": "5a440942f7a8548003b5423e855bac00:0",
+    "value": null
+   },
+   {
+    "field": "/accession_number",
+    "record_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
+    "value": "A4"
+   },
+   {
+    "field": "/finding_number",
+    "record_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
+    "value": "1"
+   },
+   {
+    "field": "/kind",
+    "record_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
+    "value": "procedure"
+   },
+   {
+    "field": "/laterality",
+    "record_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
+    "value": "UNKNOWN"
+   },
+   {
+    "field": "/patient_id",
+    "record_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
+    "value": "P3"
+   },
+   {
+    "field": "/performed_date",
+    "record_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
+    "value": null
+   },
+   {
+    "field": "/procedure_type",
+    "record_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
+    "value": "BIOPSY"
+   },
+   {
+    "field": "/procedure_type_meaning",
+    "record_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
+    "value": null
+   },
+   {
+    "field": "/raw_severity",
+    "record_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
+    "value": null
+   },
+   {
+    "field": "/reason",
+    "record_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
+    "value": "incomplete_procedure_identity"
+   },
+   {
+    "field": "/report_documented_date",
+    "record_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
+    "value": null
+   },
+   {
+    "field": "/severity",
+    "record_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
+    "value": null
+   }
+  ],
+  "values": [
+   {
+    "entity_key": "[\"str\",\"A1\"]",
+    "field": "/accession_number",
+    "kind": "exam",
+    "value": "A1"
+   },
+   {
+    "entity_key": "[\"str\",\"A1\"]",
+    "field": "/accession_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A1\"]",
+    "field": "/density",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A1\"]",
+    "field": "/description",
+    "kind": "exam",
+    "value": "MG Diagnostic Left"
+   },
+   {
+    "entity_key": "[\"str\",\"A1\"]",
+    "field": "/exam_date",
+    "kind": "exam",
+    "value": "2020-01-02"
+   },
+   {
+    "entity_key": "[\"str\",\"A1\"]",
+    "field": "/exam_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A1\"]",
+    "field": "/location_id",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A1\"]",
+    "field": "/modality",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A1\"]",
+    "field": "/owner_explicit",
+    "kind": "exam",
+    "value": false
+   },
+   {
+    "entity_key": "[\"str\",\"A1\"]",
+    "field": "/patient_age",
+    "kind": "exam",
+    "value": 55
+   },
+   {
+    "entity_key": "[\"str\",\"A1\"]",
+    "field": "/patient_id",
+    "kind": "exam",
+    "value": "P1"
+   },
+   {
+    "entity_key": "[\"str\",\"A1\"]",
+    "field": "/total_left_findings",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A1\"]",
+    "field": "/total_right_findings",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A1\"]",
+    "field": "/visit_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A2\"]",
+    "field": "/accession_number",
+    "kind": "exam",
+    "value": "A2"
+   },
+   {
+    "entity_key": "[\"str\",\"A2\"]",
+    "field": "/accession_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A2\"]",
+    "field": "/density",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A2\"]",
+    "field": "/description",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A2\"]",
+    "field": "/exam_date",
+    "kind": "exam",
+    "value": "2020-06-01"
+   },
+   {
+    "entity_key": "[\"str\",\"A2\"]",
+    "field": "/exam_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A2\"]",
+    "field": "/location_id",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A2\"]",
+    "field": "/modality",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A2\"]",
+    "field": "/owner_explicit",
+    "kind": "exam",
+    "value": false
+   },
+   {
+    "entity_key": "[\"str\",\"A2\"]",
+    "field": "/patient_age",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A2\"]",
+    "field": "/patient_id",
+    "kind": "exam",
+    "value": "P1"
+   },
+   {
+    "entity_key": "[\"str\",\"A2\"]",
+    "field": "/total_left_findings",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A2\"]",
+    "field": "/total_right_findings",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A2\"]",
+    "field": "/visit_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": "/accession_number",
+    "kind": "exam",
+    "value": "A3"
+   },
+   {
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": "/accession_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": "/density",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": "/description",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": "/exam_date",
+    "kind": "exam",
+    "value": "2021-03-03"
+   },
+   {
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": "/exam_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": "/location_id",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": "/modality",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": "/owner_explicit",
+    "kind": "exam",
+    "value": false
+   },
+   {
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": "/patient_age",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": "/patient_id",
+    "kind": "exam",
+    "value": "P2"
+   },
+   {
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": "/total_left_findings",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": "/total_right_findings",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A3\"]",
+    "field": "/visit_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "/accession_number",
+    "kind": "exam",
+    "value": "A4"
+   },
+   {
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "/accession_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "/density",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "/description",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "/exam_date",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "/exam_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "/location_id",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "/modality",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "/owner_explicit",
+    "kind": "exam",
+    "value": false
+   },
+   {
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "/patient_age",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "/patient_id",
+    "kind": "exam",
+    "value": "P3"
+   },
+   {
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "/total_left_findings",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "/total_right_findings",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A4\"]",
+    "field": "/visit_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "/accession_number",
+    "kind": "exam",
+    "value": "A5"
+   },
+   {
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "/accession_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "/density",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "/description",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "/exam_date",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "/exam_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "/location_id",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "/modality",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "/owner_explicit",
+    "kind": "exam",
+    "value": false
+   },
+   {
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "/patient_age",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "/patient_id",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "/total_left_findings",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "/total_right_findings",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": "/visit_type",
+    "kind": "exam",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/accession_number",
+    "kind": "finding",
+    "value": "A1"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/anatomical_position/clock_position",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/anatomical_position/distance_from_nipple_cm",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/anatomical_position/laterality",
+    "kind": "finding",
+    "value": "L"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/anatomical_position/location_category",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/anatomical_position/quadrant/depth",
+    "kind": "finding",
+    "value": "middle"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/anatomical_position/quadrant/laterality",
+    "kind": "finding",
+    "value": "L"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/anatomical_position/quadrant/ml",
+    "kind": "finding",
+    "value": "unknown"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/anatomical_position/quadrant/si",
+    "kind": "finding",
+    "value": "unknown"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/finding_number",
+    "kind": "finding",
+    "value": "1"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/finding_type",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/interpretation/assessment",
+    "kind": "finding",
+    "value": "S"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/interpretation/assessment_meaning",
+    "kind": "finding",
+    "value": "Suspicious"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/interpretation/recommendation",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/laterality",
+    "kind": "finding",
+    "value": "L"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/normalization_evidence/0/normalized_kind",
+    "kind": "finding",
+    "value": "depth"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/normalization_evidence/0/normalized_value",
+    "kind": "finding",
+    "value": "middle"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/normalization_evidence/0/raw_value",
+    "kind": "finding",
+    "value": "M"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/normalization_evidence/0/source_field",
+    "kind": "finding",
+    "value": "depth"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/normalization_warnings/0/code",
+    "kind": "finding",
+    "value": "unknown_location_code"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/normalization_warnings/0/message",
+    "kind": "finding",
+    "value": "Unknown MagView location code: 'UO'."
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/normalization_warnings/0/raw_value",
+    "kind": "finding",
+    "value": "UO"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/normalization_warnings/0/source_field",
+    "kind": "finding",
+    "value": "location"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/record_type",
+    "kind": "finding",
+    "value": "finding"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/source_depth_codes/depth",
+    "kind": "finding",
+    "value": "M"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/source_finding_number",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
+    "field": "/source_location_codes/location",
+    "kind": "finding",
+    "value": "UO"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/accession_number",
+    "kind": "finding",
+    "value": "A2"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/anatomical_position/clock_position",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/anatomical_position/distance_from_nipple_cm",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/anatomical_position/laterality",
+    "kind": "finding",
+    "value": "L"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/anatomical_position/location_category",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/anatomical_position/quadrant/depth",
+    "kind": "finding",
+    "value": "unknown"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/anatomical_position/quadrant/laterality",
+    "kind": "finding",
+    "value": "L"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/anatomical_position/quadrant/ml",
+    "kind": "finding",
+    "value": "unknown"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/anatomical_position/quadrant/si",
+    "kind": "finding",
+    "value": "unknown"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/descriptors/mass_shape",
+    "kind": "finding",
+    "value": "O"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/descriptors/mass_shape_meaning",
+    "kind": "finding",
+    "value": "Oval"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/finding_number",
+    "kind": "finding",
+    "value": "1~L"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/finding_type",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/interpretation/assessment",
+    "kind": "finding",
+    "value": "B"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/interpretation/assessment_meaning",
+    "kind": "finding",
+    "value": "Benign"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/interpretation/recommendation",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/laterality",
+    "kind": "finding",
+    "value": "L"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/normalization_warnings/0/code",
+    "kind": "finding",
+    "value": "unknown_location_code"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/normalization_warnings/0/message",
+    "kind": "finding",
+    "value": "Unknown MagView location code: 'UOQ'."
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/normalization_warnings/0/raw_value",
+    "kind": "finding",
+    "value": "UOQ"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/normalization_warnings/0/source_field",
+    "kind": "finding",
+    "value": "location"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/record_type",
+    "kind": "finding",
+    "value": "finding"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/source_finding_number",
+    "kind": "finding",
+    "value": "1"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
+    "field": "/source_location_codes/location",
+    "kind": "finding",
+    "value": "UOQ"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/accession_number",
+    "kind": "finding",
+    "value": "A2"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/anatomical_position/clock_position",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/anatomical_position/distance_from_nipple_cm",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/anatomical_position/laterality",
+    "kind": "finding",
+    "value": "R"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/anatomical_position/location_category",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/anatomical_position/quadrant/depth",
+    "kind": "finding",
+    "value": "unknown"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/anatomical_position/quadrant/laterality",
+    "kind": "finding",
+    "value": "R"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/anatomical_position/quadrant/ml",
+    "kind": "finding",
+    "value": "unknown"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/anatomical_position/quadrant/si",
+    "kind": "finding",
+    "value": "unknown"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/descriptors/calcification_morphology",
+    "kind": "finding",
+    "value": "A"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/descriptors/calcification_morphology_meaning",
+    "kind": "finding",
+    "value": "Amorphous"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/finding_number",
+    "kind": "finding",
+    "value": "1~R"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/finding_type",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/interpretation/assessment",
+    "kind": "finding",
+    "value": "N"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/interpretation/assessment_meaning",
+    "kind": "finding",
+    "value": "Negative"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/interpretation/recommendation",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/laterality",
+    "kind": "finding",
+    "value": "R"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/normalization_warnings/0/code",
+    "kind": "finding",
+    "value": "unknown_location_code"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/normalization_warnings/0/message",
+    "kind": "finding",
+    "value": "Unknown MagView location code: 'LIQ'."
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/normalization_warnings/0/raw_value",
+    "kind": "finding",
+    "value": "LIQ"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/normalization_warnings/0/source_field",
+    "kind": "finding",
+    "value": "location"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/record_type",
+    "kind": "finding",
+    "value": "finding"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/source_finding_number",
+    "kind": "finding",
+    "value": "1"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
+    "field": "/source_location_codes/location",
+    "kind": "finding",
+    "value": "LIQ"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A5\"],[\"str\",\"1\"]]]",
+    "field": "/accession_number",
+    "kind": "finding",
+    "value": "A5"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A5\"],[\"str\",\"1\"]]]",
+    "field": "/anatomical_position",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A5\"],[\"str\",\"1\"]]]",
+    "field": "/finding_number",
+    "kind": "finding",
+    "value": "1"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A5\"],[\"str\",\"1\"]]]",
+    "field": "/finding_type",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A5\"],[\"str\",\"1\"]]]",
+    "field": "/interpretation/assessment",
+    "kind": "finding",
+    "value": "N"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A5\"],[\"str\",\"1\"]]]",
+    "field": "/interpretation/assessment_meaning",
+    "kind": "finding",
+    "value": "Negative"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A5\"],[\"str\",\"1\"]]]",
+    "field": "/interpretation/recommendation",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A5\"],[\"str\",\"1\"]]]",
+    "field": "/laterality",
+    "kind": "finding",
+    "value": "R"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A5\"],[\"str\",\"1\"]]]",
+    "field": "/record_type",
+    "kind": "finding",
+    "value": "finding"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"A5\"],[\"str\",\"1\"]]]",
+    "field": "/source_finding_number",
+    "kind": "finding",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/accession_number",
+    "kind": "image",
+    "value": "A1"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/coordinate_frame_id",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/derived_from",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/derived_image_type",
+    "kind": "image",
+    "value": "2D"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/dicom_image_type",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/frame_count",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/height",
+    "kind": "image",
+    "value": 4096
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/image_id",
+    "kind": "image",
+    "value": "1.2.3"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/laterality",
+    "kind": "image",
+    "value": "L"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/manufacturer",
+    "kind": "image",
+    "value": "HOLOGIC, Inc."
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/modality",
+    "kind": "image",
+    "value": "2D"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/patient_id",
+    "kind": "image",
+    "value": "P1"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/patient_orientation",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/series_description",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/series_instance_uid",
+    "kind": "image",
+    "value": "SE1"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/source_modality",
+    "kind": "image",
+    "value": "MG"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/source_paths/0",
+    "kind": "image",
+    "value": "/d/cohort1/P1/S1/SE1/1.2.3.dcm"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/source_sop_instance_uid",
+    "kind": "image",
+    "value": "1.2.3"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/source_view_position",
+    "kind": "image",
+    "value": "CC"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/spot_magnification",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/study_instance_uid",
+    "kind": "image",
+    "value": "S1"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/view_modifier",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/view_position",
+    "kind": "image",
+    "value": "CC"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/width",
+    "kind": "image",
+    "value": 3328
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/accession_number",
+    "kind": "image",
+    "value": "A1"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/coordinate_frame_id",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/derived_from",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/derived_image_type",
+    "kind": "image",
+    "value": "3D"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/dicom_image_type",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/frame_count",
+    "kind": "image",
+    "value": 60
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/height",
+    "kind": "image",
+    "value": 2457
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/image_id",
+    "kind": "image",
+    "value": "1.2.4"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/laterality",
+    "kind": "image",
+    "value": "L"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/manufacturer",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/modality",
+    "kind": "image",
+    "value": "3D"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/patient_id",
+    "kind": "image",
+    "value": "P1"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/patient_orientation",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/series_description",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/series_instance_uid",
+    "kind": "image",
+    "value": "SE2"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/source_modality",
+    "kind": "image",
+    "value": "MG"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/source_paths/0",
+    "kind": "image",
+    "value": "/d/cohort1/P1/S1/SE2/1.2.4.dcm"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/source_sop_instance_uid",
+    "kind": "image",
+    "value": "1.2.4"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/source_view_position",
+    "kind": "image",
+    "value": "MLO"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/spot_magnification",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/study_instance_uid",
+    "kind": "image",
+    "value": "S1"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/view_modifier",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/view_position",
+    "kind": "image",
+    "value": "MLO"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/width",
+    "kind": "image",
+    "value": 1996
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/descriptors/0/descriptor",
+    "kind": "pathology",
+    "value": "IDC"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/descriptors/0/descriptor_meaning",
+    "kind": "pathology",
+    "value": "Invasive ductal adenocarcinoma"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/descriptors/0/source_ordinal",
+    "kind": "pathology",
+    "value": 1
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/descriptors/0/source_slot",
+    "kind": "pathology",
+    "value": "path1"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/diagnosis",
+    "kind": "pathology",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/identity/0",
+    "kind": "pathology",
+    "value": "procedure"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/identity/1/laterality",
+    "kind": "pathology",
+    "value": "L"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/identity/1/patient_id",
+    "kind": "pathology",
+    "value": "P1"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/identity/1/performed_date",
+    "kind": "pathology",
+    "value": "2020-01-10"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/identity/1/procedure_type",
+    "kind": "pathology",
+    "value": "BIOPSY"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/identity/1/procedure_type_meaning",
+    "kind": "pathology",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/malignant",
+    "kind": "pathology",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/raw_severity",
+    "kind": "pathology",
+    "value": "0"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/report_documented_date",
+    "kind": "pathology",
+    "value": "2020-01-12"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/result_category",
+    "kind": "pathology",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "field": "/severity",
+    "kind": "pathology",
+    "value": 0
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/attribute_observations/0/accession_number",
+    "kind": "patient",
+    "value": "A1"
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/attribute_observations/0/attribute",
+    "kind": "patient",
+    "value": "sex"
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/attribute_observations/0/context_date",
+    "kind": "patient",
+    "value": "2020-01-02T00:00:00"
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/attribute_observations/0/value",
+    "kind": "patient",
+    "value": "F"
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/birth_year",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/cohort_number",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/ethnicity",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/history_observations/0/category",
+    "kind": "patient",
+    "value": "HRT"
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/history_observations/0/category_meaning",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/history_observations/0/comment",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/history_observations/0/context_accession",
+    "kind": "patient",
+    "value": "A1"
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/history_observations/0/continuous",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/history_observations/0/current",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/history_observations/0/medication",
+    "kind": "patient",
+    "value": "1"
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/history_observations/0/medication_meaning",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/history_observations/0/record_id",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/history_observations/0/reported_duration",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/history_observations/0/started/age",
+    "kind": "patient",
+    "value": 50.0
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/history_observations/0/started/month",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/history_observations/0/started/year",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/history_observations/0/stopped",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/patient_id",
+    "kind": "patient",
+    "value": "P1"
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/race",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P1\"]",
+    "field": "/sex",
+    "kind": "patient",
+    "value": "F"
+   },
+   {
+    "entity_key": "[\"str\",\"P2\"]",
+    "field": "/birth_year",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P2\"]",
+    "field": "/cohort_number",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P2\"]",
+    "field": "/ethnicity",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P2\"]",
+    "field": "/patient_id",
+    "kind": "patient",
+    "value": "P2"
+   },
+   {
+    "entity_key": "[\"str\",\"P2\"]",
+    "field": "/race",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P2\"]",
+    "field": "/sex",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P3\"]",
+    "field": "/birth_year",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P3\"]",
+    "field": "/cohort_number",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P3\"]",
+    "field": "/ethnicity",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P3\"]",
+    "field": "/patient_id",
+    "kind": "patient",
+    "value": "P3"
+   },
+   {
+    "entity_key": "[\"str\",\"P3\"]",
+    "field": "/race",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P3\"]",
+    "field": "/sex",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P4\"]",
+    "field": "/birth_year",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P4\"]",
+    "field": "/cohort_number",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P4\"]",
+    "field": "/ethnicity",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P4\"]",
+    "field": "/patient_id",
+    "kind": "patient",
+    "value": "P4"
+   },
+   {
+    "entity_key": "[\"str\",\"P4\"]",
+    "field": "/race",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P4\"]",
+    "field": "/sex",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P5\"]",
+    "field": "/birth_year",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P5\"]",
+    "field": "/cohort_number",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P5\"]",
+    "field": "/ethnicity",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P5\"]",
+    "field": "/patient_id",
+    "kind": "patient",
+    "value": "P5"
+   },
+   {
+    "entity_key": "[\"str\",\"P5\"]",
+    "field": "/race",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"P5\"]",
+    "field": "/sex",
+    "kind": "patient",
+    "value": null
+   },
+   {
+    "entity_key": "[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]",
+    "field": "/identity/laterality",
+    "kind": "procedure",
+    "value": "L"
+   },
+   {
+    "entity_key": "[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]",
+    "field": "/identity/patient_id",
+    "kind": "procedure",
+    "value": "P1"
+   },
+   {
+    "entity_key": "[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]",
+    "field": "/identity/performed_date",
+    "kind": "procedure",
+    "value": "2020-01-10"
+   },
+   {
+    "entity_key": "[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]",
+    "field": "/identity/procedure_type",
+    "kind": "procedure",
+    "value": "BIOPSY"
+   },
+   {
+    "entity_key": "[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]",
+    "field": "/identity/procedure_type_meaning",
+    "kind": "procedure",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "field": "/patient_id",
+    "kind": "registry",
+    "value": "P1"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "field": "/payload/behavior",
+    "kind": "registry",
+    "value": "3"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "field": "/payload/diagnosis_date",
+    "kind": "registry",
+    "value": "2020-02-01"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "field": "/payload/histology",
+    "kind": "registry",
+    "value": "8500"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "field": "/payload/laterality",
+    "kind": "registry",
+    "value": "2"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "field": "/record_id",
+    "kind": "registry",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "field": "/registry_id",
+    "kind": "registry",
+    "value": "7"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/annotation_source",
+    "kind": "roi",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/collection_position",
+    "kind": "roi",
+    "value": 0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/confidence",
+    "kind": "roi",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/coordinate_frame_id",
+    "kind": "roi",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/coordinates/0",
+    "kind": "roi",
+    "value": 10.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/coordinates/1",
+    "kind": "roi",
+    "value": 20.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/coordinates/2",
+    "kind": "roi",
+    "value": 31.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/coordinates/3",
+    "kind": "roi",
+    "value": 51.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/frame_derivation_method",
+    "kind": "roi",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/frame_provenance",
+    "kind": "roi",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/image_id",
+    "kind": "roi",
+    "value": "1.2.3"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/roi_key",
+    "kind": "roi",
+    "value": "0"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/source_coordinate_convention",
+    "kind": "roi",
+    "value": "inclusive_maxima"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/source_coordinates/0",
+    "kind": "roi",
+    "value": 10.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/source_coordinates/1",
+    "kind": "roi",
+    "value": 20.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/source_coordinates/2",
+    "kind": "roi",
+    "value": 30.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/source_coordinates/3",
+    "kind": "roi",
+    "value": 50.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
+    "field": "/source_path",
+    "kind": "roi",
+    "value": "/d/cohort1/P1/S1/SE1/1.2.3.dcm"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/annotation_source",
+    "kind": "roi",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/collection_position",
+    "kind": "roi",
+    "value": 1
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/confidence",
+    "kind": "roi",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/coordinate_frame_id",
+    "kind": "roi",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/coordinates/0",
+    "kind": "roi",
+    "value": 100.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/coordinates/1",
+    "kind": "roi",
+    "value": 200.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/coordinates/2",
+    "kind": "roi",
+    "value": 141.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/coordinates/3",
+    "kind": "roi",
+    "value": 261.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/frame_derivation_method",
+    "kind": "roi",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/frame_provenance",
+    "kind": "roi",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/image_id",
+    "kind": "roi",
+    "value": "1.2.3"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/roi_key",
+    "kind": "roi",
+    "value": "1"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/source_coordinate_convention",
+    "kind": "roi",
+    "value": "inclusive_maxima"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/source_coordinates/0",
+    "kind": "roi",
+    "value": 100.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/source_coordinates/1",
+    "kind": "roi",
+    "value": 200.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/source_coordinates/2",
+    "kind": "roi",
+    "value": 140.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/source_coordinates/3",
+    "kind": "roi",
+    "value": 260.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
+    "field": "/source_path",
+    "kind": "roi",
+    "value": "/d/cohort1/P1/S1/SE1/1.2.3.dcm"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/annotation_source",
+    "kind": "roi",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/collection_position",
+    "kind": "roi",
+    "value": 0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/confidence",
+    "kind": "roi",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/coordinate_frame_id",
+    "kind": "roi",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/coordinates/0",
+    "kind": "roi",
+    "value": 5.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/coordinates/1",
+    "kind": "roi",
+    "value": 6.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/coordinates/2",
+    "kind": "roi",
+    "value": 16.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/coordinates/3",
+    "kind": "roi",
+    "value": 17.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/frame_derivation_method",
+    "kind": "roi",
+    "value": null
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/frame_indices/0",
+    "kind": "roi",
+    "value": 12
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/frame_indices/1",
+    "kind": "roi",
+    "value": 13
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/frame_provenance",
+    "kind": "roi",
+    "value": "source_supplied"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/image_id",
+    "kind": "roi",
+    "value": "1.2.4"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/roi_key",
+    "kind": "roi",
+    "value": "0"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/source_coordinate_convention",
+    "kind": "roi",
+    "value": "inclusive_maxima"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/source_coordinates/0",
+    "kind": "roi",
+    "value": 5.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/source_coordinates/1",
+    "kind": "roi",
+    "value": 6.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/source_coordinates/2",
+    "kind": "roi",
+    "value": 15.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/source_coordinates/3",
+    "kind": "roi",
+    "value": 16.0
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
+    "field": "/source_path",
+    "kind": "roi",
+    "value": "/d/cohort1/P1/S1/SE2/1.2.4.dcm"
+   }
+  ]
+ },
+ "validate": {
+  "exams": [
+   [],
+   [],
+   [],
+   [
+    "patient_identity_conflict"
+   ],
+   []
+  ],
+  "findings": [
+   [],
+   [],
+   [],
+   []
+  ],
+  "graph": [
+   "patient_identity_conflict"
+  ],
+  "images": [
+   [],
+   []
+  ],
+  "pathology": [
+   []
+  ],
+  "patients": [
+   [],
+   [],
+   [],
+   [],
+   []
+  ],
+  "procedures": [
+   []
+  ],
+  "registry_entries": [
+   []
+  ],
+  "rois": [
+   [],
+   [],
+   []
+  ]
+ }
+}

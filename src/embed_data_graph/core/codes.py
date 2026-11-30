@@ -20,7 +20,7 @@ class Code:
     Codes compare and hash by the code alone, never by meaning; a
     comma-separated code compares by its set of tokens, because their order
     and repetition carry no meaning. A Code never equals a plain string:
-    compare ``.code`` or ``.meaning`` explicitly.
+    use ``matches`` to test against source codes.
 
     Attributes
     ----------
@@ -77,6 +77,57 @@ class Code:
 
     def __str__(self) -> str:
         return self.meaning if self.meaning is not None else self.code
+
+    def __repr__(self) -> str:
+        return f"Code({self.code!r})" if self.meaning is None else f"Code({self.code!r}, {self.meaning!r})"
+
+    def matches(self, *codes: Union[str, "Code"]) -> bool:
+        """Return True when this code is any of ``codes``.
+
+        A Code never equals a plain string, so ``finding.interpretation.assessment
+        == "S"`` is always False. Use ``assessment.matches("S")`` instead.
+
+        Parameters
+        ----------
+        *codes : str or Code
+            Candidate codes. Text is trimmed and compared without regard to
+            case, because EMBED alphabetic codes are uppercased on load. Text
+            with commas is compared as a set of parts, as Code equality does,
+            so ``Code("B,U", tokens=("B", "U")).matches("U, B")`` is True. A
+            single part never matches a multi-part code: test ``"B" in
+            code.tokens`` for membership. A Code argument compares with ``==``.
+
+        Returns
+        -------
+        bool
+            True if at least one candidate matches; False for no candidates.
+
+        Raises
+        ------
+        TypeError
+            If a candidate is neither text nor a Code.
+
+        Examples
+        --------
+        >>> Code("S", "Suspicious").matches("s", "M")
+        True
+        >>> Code("S") == "S"
+        False
+        """
+
+        own = frozenset(part.upper() for part in self.tokens) if self.tokens else self.code.upper()
+        for candidate in codes:
+            if isinstance(candidate, Code):
+                if candidate == self:
+                    return True
+                continue
+            if not isinstance(candidate, str):
+                raise TypeError(f"Code.matches takes text or Code values, not {type(candidate).__name__}")
+            parts = [part.strip().upper() for part in candidate.split(",") if part.strip()]
+            other: Union[str, FrozenSet[str]] = frozenset(parts) if len(parts) > 1 else candidate.strip().upper()
+            if other == own:
+                return True
+        return False
 
     @classmethod
     def coerce(cls, value: Any) -> Optional["Code"]:

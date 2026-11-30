@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Dict, Generic, Iterator, List, Tuple, TypeVar
+from typing import TYPE_CHECKING, Any, Dict, Generic, Iterable, Iterator, List, Optional, Tuple, TypeVar
 
-from embed_data_graph.core.tabular import Scalar, TableSchema
+from embed_data_graph.core.tabular import Scalar, TableName, TableSchema
 
 if TYPE_CHECKING:
     from pandas import DataFrame  # type: ignore[import-untyped]
@@ -39,36 +39,21 @@ class Selection(Generic[_SelectedT]):
     objects: Tuple[_SelectedT, ...]
     """Selected live entities in registration order."""
 
-    def _projection(self) -> DatasetGraph:
-        # A non-owning temporary registry: no graph pointers or entities mutate.
-        from embed_data_graph.core.graph import DatasetGraph, KINDS
-        from embed_data_graph.core.tabular import _encode, _issue_row
+    def _projected_members(self) -> List[Any]:
+        # Selected roots, their descendants and patient scope, plus ancestor context.
         members = self.graph._members(self.objects)  # type: ignore[arg-type]
         for obj in self.objects:
             for ancestor in self.graph.ancestors(obj):  # type: ignore[arg-type]
                 members.setdefault(id(ancestor), ancestor)
-        result = DatasetGraph(source_scope=self.graph.source_scope)
-        result._entities = {kind: {obj.key: obj for obj in members.values() if obj.kind == kind} for kind in KINDS}
-        for entry in result.registry_entries:
-            result._registry_groups[(entry.patient_id, entry.registry_id)][id(entry)] = entry
-        addresses = {(obj.kind, obj.key) for obj in members.values()}
-        record_index = self.graph._record_index()
-        matched = {entry for address in addresses for entry in record_index.get(address, ())}
-        result.unresolved_records = {address: self.graph.unresolved_records[address]
-                                     for _, address in sorted(matched, key=lambda entry: entry[0])}
-        keys = {(kind, _encode(key)) for kind, key in addresses}
-        result.load_issues = tuple(issue for issue in self.graph.load_issues
-                                  if (_issue_row(issue)["kind"], _issue_row(issue)["entity_key"]) in keys
-                                  or issue.context.get("unresolved_address") in result.unresolved_records)
-        return result
+        return list(members.values())
 
-    def records(self, name: str) -> List[Dict[str, Scalar]]:
+    def records(self, name: TableName) -> List[Dict[str, Scalar]]:
         """Project selected roots, descendants and ancestor context as flat rows.
 
         Parameters
         ----------
-        name : str
-            Table name accepted by DatasetGraph.records.
+        name : TableName
+            Table name accepted by DatasetGraph.records (see ``TABLE_NAMES``).
 
         Returns
         -------
@@ -84,15 +69,17 @@ class Selection(Generic[_SelectedT]):
             Same table/key errors as DatasetGraph.records.
         """
 
-        return self._projection().records(name)
+        from embed_data_graph.core.tabular import project, table_schema
+        table_schema(name)
+        return project(self.graph, (name,), self._projected_members())[name]
 
-    def table_schema(self, name: str) -> TableSchema:
+    def table_schema(self, name: TableName) -> TableSchema:
         """Return a graph-compatible schema, including for an empty selection.
 
         Parameters
         ----------
-        name : str
-            Projection table name.
+        name : TableName
+            Projection table name (see ``TABLE_NAMES``).
 
         Returns
         -------
@@ -102,13 +89,13 @@ class Selection(Generic[_SelectedT]):
 
         return self.graph.table_schema(name)
 
-    def table(self, name: str) -> DataFrame:
+    def table(self, name: TableName) -> DataFrame:
         """Return selected records as a detached pandas DataFrame.
 
         Parameters
         ----------
-        name : str
-            Projection table name.
+        name : TableName
+            Projection table name (see ``TABLE_NAMES``).
 
         Returns
         -------
@@ -117,25 +104,36 @@ class Selection(Generic[_SelectedT]):
             without optional pandas; invalid names raise ValueError.
         """
 
-        return self._projection().table(name)
+        from embed_data_graph.core.tabular import frames
+        return frames(self.graph, (name,), self._projected_members())[name]
 
-    def tables(self) -> Dict[str, DataFrame]:
-        """Return all selection tables with DatasetGraph.tables semantics.
+    def tables(self, names: Optional[Iterable[TableName]] = None) -> Dict[str, DataFrame]:
+        """Return selection tables with DatasetGraph.tables semantics.
+
+        Parameters
+        ----------
+        names : iterable of TableName, optional
+            Tables to build, in order. Default None builds every table.
 
         Returns
         -------
         dict of str to pandas.DataFrame
             One snapshot of selected roots, descendants and ancestor context.
             Optional pandas is required; otherwise ImportError is raised.
+            Unknown names raise ValueError.
         """
 
-        return self._projection().tables()
+        from embed_data_graph.core.tabular import frames
+        return frames(self.graph, names, self._projected_members())
 
     def __iter__(self) -> Iterator[_SelectedT]:
         return iter(self.objects)
 
     def __len__(self) -> int:
         return len(self.objects)
+
+    def __repr__(self) -> str:
+        return f"Selection(level={self.level!r}, selected={len(self.objects)})"
 
 
 __all__ = ["Selection"]

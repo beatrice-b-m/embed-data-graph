@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Optional, Tuple
+from typing import Any, Optional
 
 from embed_data_graph.core.primitives import Laterality
 
@@ -249,107 +249,3 @@ class AnatomicalPosition:
         if side is not self.quadrant.laterality:
             raise ValueError("AnatomicalPosition laterality must match its quadrant")
         object.__setattr__(self, "laterality", side)
-
-
-@dataclass(frozen=True)
-class ContinuousAnatomicalPosition:
-    """Continuous anatomical coordinates in a declared breast coordinate frame.
-
-    Attributes
-    ----------
-    laterality : Laterality
-        Breast side. Coercible values are normalized; unknown values become
-        UNKNOWN where coercion is supported.
-    ml_value : Optional[float]
-        Dimensionless medial/lateral coordinate. <= -0.5 maps medial; >= 0.5
-        maps lateral; intermediate values map central. None means unobserved.
-        Default: None.
-    si_value : Optional[float]
-        Dimensionless superior/inferior coordinate. <= -0.5 maps inferior; >=
-        0.5 maps superior; intermediate values map central. None means
-        unobserved. Default: None.
-    depth_value : Optional[float]
-        Dimensionless nipple-to-posterior coordinate on a nominal 0–2 scale;
-        values are not clipped. None means unobserved. Default: None.
-    coordinate_frame_id : Optional[str]
-        Caller-defined coordinate frame label; None means unspecified. Default:
-        None.
-    """
-
-    laterality: Laterality
-    """Breast side. Coercible values are normalized; unknown values become UNKNOWN
-    where coercion is supported.
-    """
-    ml_value: Optional[float] = None
-    """Dimensionless medial/lateral coordinate. <= -0.5 maps medial; >= 0.5 maps
-    lateral; intermediate values map central. None means unobserved. Default:
-    None.
-    """
-    si_value: Optional[float] = None
-    """Dimensionless superior/inferior coordinate. <= -0.5 maps inferior; >= 0.5
-    maps superior; intermediate values map central. None means unobserved.
-    Default: None.
-    """
-    depth_value: Optional[float] = None
-    """Dimensionless nipple-to-posterior coordinate on a nominal 0–2 scale; values
-    are not clipped. None means unobserved. Default: None.
-    """
-    coordinate_frame_id: Optional[str] = None
-    """Caller-defined coordinate frame label; None means unspecified. Default: None."""
-
-    @property
-    def observable_axes(self) -> Tuple[str, ...]:
-        """Return non-None axis names in fixed order: ml, si, depth."""
-
-        axes = []
-        if self.ml_value is not None:
-            axes.append("ml")
-        if self.si_value is not None:
-            axes.append("si")
-        if self.depth_value is not None:
-            axes.append("depth")
-        return tuple(axes)
-
-    def to_quadrant(self) -> Quadrant:
-        """Return a new discrete quadrant. ml/si thresholds are -0.5 and +0.5
-        inclusive; depth < 2/3 is anterior, < 4/3 middle, otherwise posterior. None
-        maps to UNKNOWN. Values are not clipped or checked for finiteness.
-        """
-
-        return Quadrant(
-            laterality=Laterality.coerce(self.laterality),
-            ml=_quantize_ml(self.ml_value),
-            si=_quantize_si(self.si_value),
-            depth=_quantize_depth(self.depth_value),
-        )
-
-
-def _quantize_ml(value: Optional[float]) -> MedialLateralAxis:
-    if value is None:
-        return MedialLateralAxis.UNKNOWN
-    if value <= -0.5:
-        return MedialLateralAxis.MEDIAL
-    if value >= 0.5:
-        return MedialLateralAxis.LATERAL
-    return MedialLateralAxis.CENTRAL
-
-
-def _quantize_si(value: Optional[float]) -> SuperiorInferiorAxis:
-    if value is None:
-        return SuperiorInferiorAxis.UNKNOWN
-    if value <= -0.5:
-        return SuperiorInferiorAxis.INFERIOR
-    if value >= 0.5:
-        return SuperiorInferiorAxis.SUPERIOR
-    return SuperiorInferiorAxis.CENTRAL
-
-
-def _quantize_depth(value: Optional[float]) -> DepthThird:
-    if value is None:
-        return DepthThird.UNKNOWN
-    if value < 2 / 3:
-        return DepthThird.ANTERIOR
-    if value < 4 / 3:
-        return DepthThird.MIDDLE
-    return DepthThird.POSTERIOR
-

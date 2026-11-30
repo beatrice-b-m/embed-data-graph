@@ -2,9 +2,13 @@
 
 `graph.records(name)` returns flat scalar dictionaries without pandas.
 `graph.table(name)` returns one pandas DataFrame; `graph.tables()` returns all
-20 tables from one snapshot. Selections expose the same methods. Install pandas
+20 tables from one snapshot, and `graph.tables(names)` only the named ones,
+faster than one `table` call per name. Selections expose the same methods. Install pandas
 separately for DataFrames. `graph.table_schema(name)` returns an immutable
 `TableSchema(name, columns, key)`; schemas do not depend on present data.
+`embed_data_graph.core.tabular.TABLE_NAMES` lists every name in `tables()` order,
+and `TableName` is the matching `Literal` for annotations; an unknown name
+raises `ValueError` listing them.
 
 Each entity grain has exactly one row per registered entity, including ancestor
 context in partitions. All rows are sorted by schema key; input indexes and
@@ -50,7 +54,7 @@ Nested records and collections also appear in `values`, one scalar leaf per
 `(kind, entity_key, field)`. `field` is a JSON Pointer path: `/` and `~` inside
 names are escaped; sequence positions are zero-based, and sets are sorted by
 canonical value first. This includes anatomy evidence, pathology descriptors,
-patient history/attribute observations, registry payload, image paths/landmarks,
+patient history/attribute observations, registry payload, image paths,
 and ROI frame indices. Codes have companion `_meaning` paths. Empty collections
 contribute no leaves. The main grain columns expose common scalar facts;
 `values` retains the remaining built-in data without inventing dynamic columns.
@@ -79,8 +83,10 @@ source and normalized laterality, stages, receptors and vital status. Their
 `registry_id` is null; the `registry` entity table still contains keyed entities
 only. Raw registry payload remains in `unresolved_values` for audit.
 
-`record_key` encodes the address and semantic record
-contents plus an occurrence number for identical rows. It identifies a snapshot
+`record_key` is a fixed-length digest of the address and semantic record
+contents, followed by `:` and an occurrence number for identical rows
+(for example `3f2a…c9:0`). The same value appears in `unresolved`,
+`unresolved_values` and, for issues about that record, `issues.entity_key`. It identifies a snapshot
 occurrence only, never a clinical identity or cross-load match. Duplicates stay
 visible. `unresolved_values` exposes their remaining semantic leaves; raw physical
 clinical-row payloads are excluded. Invalid-accession mapped values retain their
@@ -97,8 +103,9 @@ completeness. A source claim is never promoted to ownership by projection.
 
 ## Dates, codes and diagnostics
 
-Date columns accept ISO dates/timestamps (including UTC offsets) and US
-`MM/DD/YYYY`, normalized to naive UTC. Supported range is 1678-01-01 inclusive
+Date columns use the library's clinical date grammar: ISO dates/timestamps
+(including UTC offsets), `YYYYMMDD` text or integers, and US `MM/DD/YYYY`,
+normalized to naive UTC. Other text, such as ISO week dates, is not a date. Supported range is 1678-01-01 inclusive
 through 2262-01-01 exclusive, so records and nanosecond DataFrames agree.
 Unparseable, out-of-range and missing dates become null and produce `invalid_date`
 or `missing_date` rows in `issues`. For the shared `unresolved` schema, only
@@ -116,7 +123,7 @@ Enums become their values, including numeric pathology severity.
 
 `issues` combines deduplicated historical `graph.load_issues` and current date
 projection diagnostics. Entity-addressed issues carry `kind` and `entity_key`,
-including `conflicting_clinical_values` on the procedure, pathology or registry
+including `conflicting_value` on the procedure, pathology or registry
 record whose value the conflict nulled;
 unresolved-date issues use the snapshot record_key. Unaddressed batch issues
 have null keys. `context` is canonical JSON text. Corrections do not erase load

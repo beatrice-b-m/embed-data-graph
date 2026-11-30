@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date, datetime
+import os
+from collections import Counter
+from dataclasses import dataclass, replace
+from dataclasses import field as dataclass_field
+from types import MappingProxyType
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from math import isfinite
 from numbers import Integral, Real
@@ -11,7 +15,7 @@ from typing import Any, Callable, Iterable, Literal, Mapping, Optional, Sequence
 
 from embed_data_graph.clinical.attributes import PatientAttributeObservation
 from embed_data_graph.clinical.exams import Exam
-from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding
+from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding, UnresolvedClinicalRecord
 from embed_data_graph.clinical.findings import (
     Finding,
     FindingNormalizationEvidence,
@@ -25,13 +29,15 @@ from embed_data_graph.clinical.histories import (
 )
 from embed_data_graph.clinical.interpretations import ImagingInterpretation
 from embed_data_graph.clinical.patients import Patient
-from embed_data_graph.clinical.pathology import Pathology, UnresolvedClinicalRecord
+from embed_data_graph.clinical.pathology import Pathology
 from embed_data_graph.clinical.procedures import Procedure
 from embed_data_graph.core.anatomy import AnatomicalPosition, Quadrant
 from embed_data_graph.core.codes import Code, Vocabulary
+from embed_data_graph.core.dates import parse_clinical_day
 from embed_data_graph.core.graph import DatasetGraph
 from embed_data_graph.core.primitives import Laterality
-from embed_data_graph.core.source import Issue, IssueSeverity, SourceRef
+from embed_data_graph.core.source import Issue, SourceRef
+from embed_data_graph.sources.embed.issue_codes import issue, registered
 from embed_data_graph.core.tables import TableNormalizationError, TableRecord, _TableInput, iter_records
 from embed_data_graph.sources.embed._values import (
     cell,
@@ -41,23 +47,50 @@ from embed_data_graph.sources.embed._values import (
     is_missing,
     outside_graph_issue,
     record_claims,
-    reconcile_merge,
-    same as _same,
     scalar,
     text,
 )
+from embed_data_graph.core.parsers import number
+from embed_data_graph.sources.embed._reconcile import combine, for_mode, reconcile_merge, same as _same
 from embed_data_graph.sources.embed import vocabulary
 from embed_data_graph.sources.embed.columns import resolve_columns
-from embed_data_graph.sources.embed.histories import (
+from embed_data_graph.sources.embed._histories import (
     normalize_cancer_history,
     normalize_medication_history,
     normalize_procedure_history,
 )
-from embed_data_graph.sources.embed.magview import normalize_magview_location
+from embed_data_graph.sources.embed._magview import normalize_magview_location
 
 
 SourceKeySelector = Union[str, Callable[[Mapping[str, Any]], Any]]
 _MISSING = object()
+
+
+@dataclass(frozen=True)
+class TableCounts:
+    """Row counts for one input table of one ``load_embed`` call.
+
+    Attributes
+    ----------
+    rows : int
+        Rows read from the table, including rows later skipped or kept as
+        incomplete or invalid-accession records.
+    outside_graph : int
+        Rows not loaded because ``parents="existing"`` and a patient or exam
+        they address was not in the graph; 0 under ``parents="create"``. The
+        matching ``rows_outside_graph`` issue carries the same number.
+
+    Examples
+    --------
+    >>> from embed_data_graph import load_embed
+    >>> load_embed(exams=[{"acc_anon": "A1"}]).counts["exams"]
+    TableCounts(rows=1, outside_graph=0)
+    """
+
+    rows: int
+    """Rows read from the table."""
+    outside_graph: int = 0
+    """Rows skipped because they address a patient or exam not in the graph."""
 
 
 @dataclass(frozen=True)
@@ -73,11 +106,17 @@ class LoadReport:
         empty tuple is not a guarantee of clinical completeness or validity.
     source_scope : str
         Effective physical-source label used for this invocation.
+    counts : mapping of str to TableCounts
+        Read-only row counts for each table passed to this invocation, keyed by
+        the ``load_embed`` argument name, in argument order. Tables not passed
+        are absent. Default empty.
 
     Notes
     -----
     The report is frozen; its graph remains mutable. Run validate explicitly
-    for quality checks.
+    for quality checks. ``repr`` summarizes the graph, issue severities and
+    tables without printing issues; use ``collections.Counter(issue.code for
+    issue in report.issues)`` to tally issue codes.
     """
 
     graph: DatasetGraph
@@ -88,6 +127,15 @@ class LoadReport:
     """
     source_scope: str
     """Effective physical-source label used for this invocation."""
+    counts: Mapping[str, TableCounts] = dataclass_field(default_factory=lambda: MappingProxyType({}))
+    """Row counts for each table passed to this invocation."""
+
+    def __repr__(self) -> str:
+        severities = Counter(issue.severity.value for issue in self.issues)
+        issues = ", ".join(f"{name}={severities[name]}" for name in sorted(severities)) or "none"
+        tables = ", ".join(f"{name}={count.rows}" for name, count in self.counts.items()) or "none"
+        return (f"LoadReport(graph={self.graph!r}, issues=({issues}), rows=({tables}), "
+                f"source_scope={self.source_scope!r})")
 
 
 @dataclass(frozen=True)
@@ -175,6 +223,13 @@ def load_embed(
     magview : iterable of mappings or DataFrame-like, optional
         Wide rows projected into clinical grains and supplied associations.
         Default None. Wide and narrow projections are reconciled together.
+        A MagView row is read with the narrow tables' column maps: its
+        patient, exam and finding fields with ``columns["patients"]``,
+        ``["exams"]`` and ``["findings"]``, its procedure and pathology fields
+        with ``["procedures"]`` and ``["pathology"]``. ``columns["magview"]``
+        binds only the identity and association columns. So a custom MagView
+        extract with renamed columns is bound by overriding those narrow
+        tables, which then applies to their own inputs in the same call too.
     registry : iterable of mappings or DataFrame-like, optional
         Patient-scoped registry entries keyed by patient and registry ID,
         plus tumor record ID when present. Defaults bind ``empi_anon``,
@@ -199,10 +254,12 @@ def load_embed(
         keys. These diagnose rows; neither keys, indexes nor ordinals supply
         missing clinical identity. Callback/key failures become issues.
     columns : mapping or None, optional
-        Table name to semantic-field-to-column overrides. None uses
-        ``sources.embed.columns.DEFAULT_COLUMNS``. Partial maps retain defaults;
-        a None binding disables an optional field. Required fields cannot be
-        unbound. Supported table names are the input table names.
+        Table name to ``{semantic field: physical column}`` overrides. None
+        uses ``sources.embed.columns.DEFAULT_COLUMNS``. Partial maps retain
+        defaults; a None binding disables an optional field. Required fields
+        cannot be unbound. Supported table names are the input table names.
+        Validated by ``sources.embed.columns.resolve_columns``, which returns
+        the effective bindings; a reversed ``{column: field}`` map raises.
     mode : {"refresh", "merge"}, optional
         Default "refresh" replaces bound adapter-managed scalars at addressed
         grains whose columns the rows supply, including explicit nulls; a
@@ -226,9 +283,13 @@ def load_embed(
 
     invalid_accessions : iterable of scalar identifiers, optional
         Values excluded from exam identity; default ("999",), the internal V2
-        sentinel. Pass () to disable. Matching rows remain patient-scoped in
-        ``invalid_accession_records`` and graph unresolved records with an
-        issue. Reported procedure/pathology facts also become typed patient-scoped
+        sentinel. Pass () to disable. In tables whose accession is part of a
+        row's identity (exams, findings, procedures, pathology, magview),
+        matching rows remain patient-scoped in ``invalid_accession_records``
+        and graph unresolved records with an issue. In tables where the
+        accession is only context (patients, images, histories, body
+        measurements), the row loads with no exam link and one INFO
+        ``invalid_accession_context`` issue per table counts them. Reported procedure/pathology facts also become typed patient-scoped
         unresolved clinical records; they never create exams or clinical entities.
         Refresh replaces addressed patient/table snapshots; merge
         appends incoming unkeyed rows and reports that no identity can deduplicate
@@ -237,8 +298,9 @@ def load_embed(
     Returns
     -------
     LoadReport
-        The live graph, invocation-local issues, and effective source scope.
-        Loading does not automatically run quality validation.
+        The live graph, invocation-local issues, effective source scope and
+        per-table row counts. Loading does not automatically run quality
+        validation.
 
     Raises
     ------
@@ -307,6 +369,14 @@ def load_embed(
     ):
         raise ValueError("source_scope must be a non-empty string or None")
 
+    inputs = (
+        ("patients", patients), ("exams", exams), ("findings", findings), ("images", images), ("rois", rois),
+        ("hormone_history", hormone_history), ("procedure_history", procedure_history),
+        ("body_measurements", body_measurements), ("cancer_history", cancer_history),
+        ("procedures", procedures), ("pathology", pathology), ("magview", magview), ("registry", registry),
+    )
+    for table, value in inputs:
+        _check_table_input(table, value)
     column_maps = resolve_columns(columns)
     selectors = _resolve_source_keys(source_keys)
     graph = into or DatasetGraph(source_scope=source_scope)
@@ -314,33 +384,17 @@ def load_embed(
     issues: list[Issue] = []
 
     materialized = {
-        table: _materialize(
-            value,
-            table,
-            selectors[table],
-            resolved_scope,
-            issues,
-        )
-        for table, value in (
-            ("patients", patients),
-            ("exams", exams),
-            ("findings", findings),
-            ("images", images),
-            ("rois", rois),
-            ("hormone_history", hormone_history),
-            ("procedure_history", procedure_history),
-            ("body_measurements", body_measurements),
-            ("cancer_history", cancer_history),
-            ("procedures", procedures),
-            ("pathology", pathology),
-            ("magview", magview),
-            ("registry", registry),
-        )
+        table: _materialize(value, table, selectors[table], resolved_scope, issues)
+        for table, value in inputs
     }
     invalid = {identifier(value) for value in invalid_accessions}
     materialized = _retain_invalid_accessions(materialized, graph, column_maps, invalid, mode, parents, issues)
+    supplied = [table for table, value in inputs if value is not None]
+    read = {table: len(materialized[table]) for table in supplied}
     if parents == "existing":
         materialized = _keep_existing_parents(materialized, graph, column_maps, issues)
+    counts = MappingProxyType({table: TableCounts(read[table], read[table] - len(materialized[table]))
+                               for table in supplied})
 
     magview_rows = materialized["magview"]
     projected = _project_core_rows(magview_rows, column_maps)
@@ -389,10 +443,10 @@ def load_embed(
     )
 
     # Source adapters share the one normalized invocation snapshot.
-    from embed_data_graph.sources.embed.clinical import load_clinical
-    from embed_data_graph.sources.embed.imaging import load_imaging
+    from embed_data_graph.sources.embed.clinical import _load_clinical
+    from embed_data_graph.sources.embed.imaging import _load_imaging
 
-    load_clinical(
+    _load_clinical(
         procedures=[item.mapping for item in materialized["procedures"]],
         pathology=[item.mapping for item in materialized["pathology"]],
         magview=[item.mapping for item in materialized["magview"]],
@@ -403,7 +457,7 @@ def load_embed(
         issues=issues,
         claims=claims,
     )
-    load_imaging(
+    _load_imaging(
         images=[item.mapping for item in materialized["images"]],
         rois=None if rois is None else [item.mapping for item in materialized["rois"]],
         graph=graph,
@@ -418,7 +472,14 @@ def load_embed(
 
     if issues:
         graph.load_issues = tuple(dict.fromkeys((*graph.load_issues, *issues)))
-    return LoadReport(graph=graph, issues=tuple(issues), source_scope=resolved_scope)
+    return LoadReport(graph=graph, issues=tuple(issues), source_scope=resolved_scope, counts=counts)
+
+
+# Tables whose accession is context rather than part of a row's identity: a
+# sentinel accession there drops only the exam link, never the row (D5).
+_ACCESSION_CONTEXT_TABLES = frozenset({
+    "patients", "images", "hormone_history", "procedure_history", "cancer_history", "body_measurements",
+})
 
 
 def _retain_invalid_accessions(
@@ -433,6 +494,7 @@ def _retain_invalid_accessions(
         result[table] = []
         snapshots: dict[Optional[str], list[InvalidAccessionRecord]] = {}
         clinical_snapshots: dict[Optional[str], list[UnresolvedClinicalRecord]] = {}
+        context_rows = 0
         for row in rows:
             cmap = columns[table]
             accession = _id_at(row.mapping, cmap.get("accession"))
@@ -442,9 +504,17 @@ def _retain_invalid_accessions(
                 if patient_id is not None:
                     snapshots.setdefault(patient_id, [])
                 continue
+            if table in _ACCESSION_CONTEXT_TABLES:
+                # The accession is only context here, so the row still loads,
+                # with the sentinel treated as a missing accession (D5).
+                physical = cmap["accession"]
+                assert physical is not None
+                result[table].append(replace(row, mapping={**row.mapping, physical: None}))
+                context_rows += 1
+                continue
             if parents == "existing" and (patient_id is None or graph.patient(patient_id) is None):
-                issues.append(Issue("rows_outside_graph", "Invalid-accession row is outside the patient subset",
-                                    context={"table": table, "rows": 1}))
+                # Left for the parents filter, which counts it once per table.
+                result[table].append(row)
                 continue
             grains = ("patients", "exams", "findings", "procedures", "pathology", "magview") if table == "magview" else (table,)
             values = {f"{grain}.{name}": scalar(row.mapping[physical])
@@ -455,16 +525,16 @@ def _retain_invalid_accessions(
             clinical_snapshots.setdefault(patient_id, []).extend(
                 _invalid_accession_clinical_records(row.mapping, table, columns)
             )
-            issues.append(Issue("invalid_accession", "Invalid accession retained without an exam identity",
-                                source=row.source, context={"patient_id": patient_id, "accession_number": accession, "table": table}))
+            issues.append(issue("invalid_accession", "Invalid accession retained without an exam identity", source=row.source, subject=("patient", patient_id) if patient_id is not None else None, context={"patient_id": patient_id, "accession_number": accession, "table": table}))
+        if context_rows:
+            issues.append(issue("invalid_accession_context", "Rows with an invalid accession loaded without an exam link", context={"table": table, "rows": context_rows}))
         for patient_id, records in snapshots.items():
             patient = (graph.patient(patient_id) or (_ensure_patient(graph, patient_id) if records else None)) if patient_id is not None else None
             address = ("invalid_accession", table, ("patient", patient_id))
             if mode == "merge":
                 if not records:
                     continue
-                issues.append(Issue("unkeyed_merge_requires_identity", "Incoming invalid-accession rows appended without identity matching",
-                                    context={"patient_id": patient_id, "table": table}))
+                issues.append(issue("unkeyed_merge_requires_identity", "Incoming invalid-accession rows appended without identity matching", subject=("patient", patient_id), context={"patient_id": patient_id, "table": table}))
                 previous = graph.unresolved_records.get(address, ())
                 records = [entry["record"] for entry in previous] + records
             if patient is not None:
@@ -520,15 +590,14 @@ def _retain_unkeyed_findings(
             ),
         )
         snapshots[(accession, row.table)].append(record)
-        issues.append(Issue("missing_finding_identity", "Assessment retained on exam without finding number or side",
-                            source=row.source, context={"accession_number": accession}))
+        issues.append(issue("missing_finding_identity", f"Assessment retained on exam without finding number ({columns.get('finding_number') or 'unbound'})", source=row.source, subject=("exam", accession), context={"accession_number": accession, "missing_fields": ("finding_number",),
+                                                        "columns": {"finding_number": columns.get("finding_number")}}))
     for (accession, table), records in snapshots.items():
         exam = _ensure_exam(graph, accession)
         if mode == "merge":
             if not records:
                 continue
-            issues.append(Issue("unkeyed_merge_requires_identity", "Incoming unkeyed assessments appended without identity matching",
-                                context={"accession_number": accession}))
+            issues.append(issue("unkeyed_merge_requires_identity", "Incoming unkeyed assessments appended without identity matching", subject=("exam", accession), context={"accession_number": accession}))
             records = [*exam._unkeyed_findings.get(table, ()), *records]
         exam._unkeyed_findings[table] = tuple(records)
         address = ("unkeyed_finding", table, ("exam", accession))
@@ -537,6 +606,18 @@ def _retain_unkeyed_findings(
         else:
             graph.unresolved_records.pop(address, None)
     return keyed
+
+
+def _check_table_input(table: str, value: Any) -> None:
+    """Reject inputs that are clearly not rows, instead of loading nothing from them."""
+
+    if isinstance(value, (str, bytes, os.PathLike)):
+        raise TypeError(
+            f"{table}= received a path or text ({value!r}); this library does not read files. "
+            "Read the table first and pass its rows or a DataFrame."
+        )
+    if isinstance(value, Mapping):
+        raise TypeError(f"{table}= received a single mapping; pass an iterable of row mappings, such as [row].")
 
 
 def _resolve_source_keys(
@@ -565,7 +646,7 @@ def _resolve_source_keys(
     unknown = set(source_keys).difference(resolved)
     if unknown:
         names = ", ".join(sorted(str(name) for name in unknown))
-        raise ValueError(f"Unknown source_keys table(s): {names}")
+        raise ValueError(f"Unknown source_keys table(s): {names}; valid tables: {', '.join(resolved)}")
     for table, selector in source_keys.items():
         if not callable(selector) and not (
             isinstance(selector, str) and selector.strip()
@@ -593,18 +674,12 @@ def _materialize(
             source = _record_source(record, source_scope, table_name)
             for table_issue in record.issues:
                 issues.append(
-                    Issue(
-                        code=table_issue.code,
-                        message=table_issue.message,
-                        severity=IssueSeverity(table_issue.severity),
-                        source=source,
-                        context={
+                    issue(registered(table_issue.code), table_issue.message, source=source, context={
                             "table": table_name,
                             "ordinal": table_issue.ordinal,
                             "key_name": table_issue.key_name,
                             "raw_key": table_issue.raw_key,
-                        },
-                    )
+                        })
                 )
             result.append(
                 _InputRow(
@@ -617,12 +692,7 @@ def _materialize(
         return result
     except TableNormalizationError as error:
         issues.append(
-            Issue(
-                code=error.code,
-                message=str(error),
-                severity=IssueSeverity.ERROR,
-                context={"table": table_name, "ordinal": error.ordinal},
-            )
+            issue(registered(error.code), str(error), context={"table": table_name, "ordinal": error.ordinal})
         )
         return []
 
@@ -755,9 +825,9 @@ def _load_patients(
         "race": text,
         "ethnicity": text,
         "birth_year": _birth_year_value,
-        "menarche_age": _number,
-        "menopause_age": _number,
-        "live_births": _number,
+        "menarche_age": number,
+        "menopause_age": number,
+        "live_births": number,
     }
     groups = _group_rows(rows, columns, ("patient_id",), "patient", issues)
     for key in sorted(groups, key=repr):
@@ -807,7 +877,7 @@ def _load_patients(
                     values.append(item.value)
             scalars[attribute] = values[0] if len(values) == 1 else None
         if scalars:
-            graph.update(patient, **scalars)
+            graph._apply_update(patient, dict(scalars))
 
 
 _PATIENT_SCALARS = frozenset({"sex", "race", "ethnicity", "birth_year", "cohort_number"})
@@ -840,16 +910,10 @@ def _load_body_measurements(
             for row in groups[key]:
                 measured = _date_value(row.mapping.get(date_column)) if date_column else None
                 raw = row.mapping.get(column) if column else None
-                value = _number(raw)
+                value = number(raw)
                 if value is None and not is_missing(scalar(raw)):
                     issues.append(
-                        Issue(
-                            "body_measurement_numeric_parse",
-                            "Body measurement is not a number and is dropped",
-                            IssueSeverity.WARNING,
-                            row.source,
-                            context={"patient_id": key, "measure": measure, "value": raw},
-                        )
+                        issue("body_measurement_numeric_parse", "Body measurement is not a number and is dropped", subject=("patient", key), context={"patient_id": key, "measure": measure, "value": raw}, source=row.source)
                     )
                 values = by_date.setdefault(measured, [])
                 if value is not None and value not in values:
@@ -861,12 +925,7 @@ def _load_body_measurements(
                     continue  # Nothing was measured for this measure on this date.
                 if len(values) > 1:
                     issues.append(
-                        Issue(
-                            "conflicting_body_measurement",
-                            "Same-day body measurements disagree and become unknown",
-                            IssueSeverity.WARNING,
-                            context={"patient_id": key, "measure": measure, "date": measured, "values": values},
-                        )
+                        issue("conflicting_body_measurement", "Same-day body measurements disagree and become unknown", subject=("patient", key), context={"patient_id": key, "measure": measure, "date": measured, "values": values})
                     )
                 incoming[measured] = values[0] if len(values) == 1 else None
             if mode == "merge":
@@ -876,12 +935,7 @@ def _load_body_measurements(
                     if existing is not None and existing != value:
                         updates[measured] = None
                         issues.append(
-                            Issue(
-                                "conflicting_body_measurement",
-                                "Merged body measurement conflicts with the stored value and became unknown",
-                                IssueSeverity.WARNING,
-                                context={"patient_id": key, "measure": measure, "date": measured, "values": [existing, value]},
-                            )
+                            issue("conflicting_body_measurement", "Merged body measurement conflicts with the stored value and became unknown", subject=("patient", key), context={"patient_id": key, "measure": measure, "date": measured, "values": [existing, value]})
                         )
                 incoming = {**current, **updates}
             patient.replace_attribute_history(
@@ -908,14 +962,14 @@ def _load_exams(
             {
                 "exam_date": text,
                 "accession_type": text,
-                "total_left_findings": _number,
-                "total_right_findings": _number,
+                "total_left_findings": number,
+                "total_right_findings": number,
                 "exam_description": text,
                 "density": _decoder(vocabulary.DENSITY),
                 "exam_type": _decoder(vocabulary.EXAM_TYPE, uppercase=False),
                 "visit_type": _decoder(vocabulary.VISIT_TYPE),
                 "modality": _decoder(vocabulary.EXAM_MODALITY),
-                "patient_age": _number,
+                "patient_age": number,
                 "location_id": identifier,
             },
             "exam",
@@ -997,12 +1051,9 @@ def _split_finding_groups(
         sides = set(buckets) | set(siblings)
         if existing is not None and existing.laterality is not Laterality.UNKNOWN:
             sides.add(existing.laterality)
-        issues.append(Issue(
-            "duplicate_finding_number", "Finding number is shared by different sides",
-            context={"grain": "finding", "key": key, "accession": accession,
+        issues.append(issue("duplicate_finding_number", "Finding number is shared by different sides", context={"grain": "finding", "key": key, "accession": accession,
                      "finding_number": number,
-                     "sides": sorted(side.value for side in sides)},
-        ))
+                     "sides": sorted(side.value for side in sides)}))
         if existing is not None:
             # Existing number-only clinical links must not silently choose the
             # side of an object we reuse. Keep their original unresolved key.
@@ -1217,12 +1268,7 @@ def _report_history_anchors(graph: DatasetGraph, patient_ids: set[str], issues: 
                 reasons[reason] = reasons.get(reason, 0) + 1
     if reasons:
         issues.append(
-            Issue(
-                "history_known_on_unresolved",
-                "Reported history without a resolvable context exam date is left out of history_as_of",
-                IssueSeverity.WARNING,
-                context={"observations": sum(reasons.values()), "reasons": dict(sorted(reasons.items()))},
-            )
+            issue("history_known_on_unresolved", "Reported history without a resolvable context exam date is left out of history_as_of", context={"observations": sum(reasons.values()), "reasons": dict(sorted(reasons.items()))})
         )
 
 
@@ -1256,7 +1302,7 @@ def _apply_history_snapshot(
                 if value is not None and not any(_same(comparable, existing[0]) for existing in candidates):
                     candidates.append((comparable, value))
             if len(candidates) > 1:
-                issues.append(Issue("conflicting_history_field", "Conflicting reported record values become unknown", context={"patient_id":patient.patient_id,"record_id":record_id,"field":field}))
+                issues.append(issue("conflicting_history_field", "Conflicting reported record values become unknown", subject=("patient", patient.patient_id), context={"patient_id":patient.patient_id,"record_id":record_id,"field":field}))
                 updates[field] = None
             elif candidates:
                 updates[field] = candidates[0][1]
@@ -1268,7 +1314,7 @@ def _apply_history_snapshot(
         keyed[record_id] = target
     if mode == "merge":
         if facts:
-            issues.append(Issue("history_merge_requires_record_id", "Unkeyed history merge requires supplied record IDs; existing facts preserved", context={"patient_id":patient.patient_id,"kind":kind}))
+            issues.append(issue("history_merge_requires_record_id", "Unkeyed history merge requires supplied record IDs; existing facts preserved", subject=("patient", patient.patient_id), context={"patient_id":patient.patient_id,"kind":kind}))
         facts = old_facts
     elif not facts and incoming_groups:
         facts = old_facts
@@ -1375,15 +1421,12 @@ def _group_rows(
     for row in rows:
         key = _semantic_key(row.mapping, columns, identity)
         if key is None:
-            fields = ", ".join(identity)
+            missing = tuple(name for name in identity if _id_at(row.mapping, columns.get(name)) is None)
+            bound = {name: columns.get(name) for name in missing}
+            named = ", ".join(f"{name} ({column or 'unbound'})" for name, column in bound.items())
             issues.append(
-                Issue(
-                    code=f"missing_{grain}_identity",
-                    message=f"{grain} row has no usable semantic identity ({fields})",
-                    severity=IssueSeverity.ERROR,
-                    source=row.source,
-                    context={"table": row.table, "ordinal": row.ordinal},
-                )
+                issue(registered(f"missing_{grain}_identity"), f"{grain} row has no usable semantic identity; missing {named}", source=row.source, context={"table": row.table, "ordinal": row.ordinal, "missing_fields": missing,
+                             "columns": bound})
             )
             continue
         result.setdefault(key, []).append(row)
@@ -1409,46 +1452,15 @@ def _combine_fields(
     key: Any,
     issues: list[Issue],
 ) -> tuple[dict[str, Any], dict[str, bool]]:
-    values: dict[str, Any] = {}
-    conflicts: dict[str, bool] = {}
-    for semantic, converter in converters.items():
-        physical = columns.get(semantic)
-        if physical is None:
-            continue
-        supplied = False
-        candidates: list[Any] = []
-        for row in rows:
-            value = row.mapping.get(physical, _MISSING)
-            if value is _MISSING:
-                continue
-            supplied = True
-            raw = scalar(value)
-            if is_missing(raw):
-                continue
-            try:
-                candidate = converter(raw)
-            except (TypeError, ValueError, OverflowError, InvalidOperation):
-                candidate = None
-            if candidate is not None and (not candidates or not any(_same(candidate, item) for item in candidates)):
-                candidates.append(candidate)
-        if not supplied:
-            continue
-        if len(candidates) > 1:
-            candidates.sort(key=repr)
-            conflicts[semantic] = True
-            values[semantic] = None
-            issues.append(
-                Issue(
-                    code=f"conflicting_{grain}_{semantic}",
-                    message="Conflicting populated values became unknown",
-                    severity=IssueSeverity.WARNING,
-                    context={"identity": key, "field": semantic, "values": candidates},
-                )
-            )
-        else:
-            conflicts[semantic] = False
-            values[semantic] = candidates[0] if candidates else None
-    return values, conflicts
+    """Combine one group's converted fields; see ``_reconcile.combine``.
+
+    Returns the values and, for every supplied field, whether its rows conflicted.
+    """
+
+    bound = {semantic: columns.get(semantic) for semantic in converters}
+    values, conflicted = combine(((row.mapping, bound) for row in rows), grain=grain, key=key, issues=issues,
+                                 convert=converters)
+    return values, {semantic: semantic in conflicted for semantic in values}
 
 
 def _updates_for_mode(
@@ -1458,11 +1470,7 @@ def _updates_for_mode(
 ) -> dict[str, Any]:
     """Select supplied field values to apply: all in refresh, populated in merge."""
 
-    result: dict[str, Any] = {}
-    for semantic, value in fields.items():
-        if mode == "refresh" or conflicts.get(semantic, False) or value is not None:
-            result[semantic] = value
-    return result
+    return for_mode(fields, {name for name, conflicted in conflicts.items() if conflicted}, mode == "merge")
 
 
 def _current(entity: Any, updates: Mapping[str, Any]) -> dict[str, Any]:
@@ -1587,13 +1595,7 @@ def _finding_anatomy(
             )
         for warning in normalized.warnings:
             issues.append(
-                Issue(
-                    code=warning.code,
-                    message=warning.message,
-                    severity=IssueSeverity.WARNING,
-                    source=source,
-                    context={"identity": key},
-                )
+                issue(registered(warning.code), warning.message, source=source, context={"identity": key})
             )
     distance: Optional[float] = None
     if distance_raw is not None:
@@ -1603,13 +1605,7 @@ def _finding_anatomy(
                 raise ValueError
         except (TypeError, ValueError, OverflowError):
             issues.append(
-                Issue(
-                    code="invalid_finding_distance",
-                    message="finding distance could not be parsed as a finite number",
-                    severity=IssueSeverity.WARNING,
-                    source=source,
-                    context={"identity": key, "value": distance_raw},
-                )
+                issue("invalid_finding_distance", "finding distance could not be parsed as a finite number", source=source, subject=("finding", key), context={"identity": key, "value": distance_raw})
             )
         if distance is not None and distance < 0:
             # EMBED uses negative values such as -2 and -99 as undocumented
@@ -1617,13 +1613,7 @@ def _finding_anatomy(
             # The raw code stays in source_distance_codes.
             distance = None
             issues.append(
-                Issue(
-                    code="exceptional_finding_distance",
-                    message="negative finding distance is an exceptional source code, not a measurement",
-                    severity=IssueSeverity.WARNING,
-                    source=source,
-                    context={"identity": key, "value": distance_raw},
-                )
+                issue("exceptional_finding_distance", "negative finding distance is an exceptional source code, not a measurement", source=source, subject=("finding", key), context={"identity": key, "value": distance_raw})
             )
         if distance is not None and position is None and laterality is not Laterality.UNKNOWN:
             position = AnatomicalPosition(
@@ -1802,21 +1792,6 @@ def _raw_value(value: Any) -> Any:
     return None if is_missing(value) else scalar(value)
 
 
-def _number(value: Any) -> Optional[float]:
-    """Return a finite number (whole numbers as int), or None when not numeric."""
-
-    value = scalar(value)
-    if is_missing(value) or isinstance(value, bool):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    if not isfinite(number):
-        return None
-    return int(number) if number.is_integer() else number
-
-
 def _birth_year_value(value: Any) -> Optional[int]:
     value = scalar(value)
     if isinstance(value, bool):
@@ -1836,29 +1811,9 @@ def _birth_year_value(value: Any) -> Optional[int]:
 
 
 def _date_value(value: Any) -> Optional[date]:
-    """Return a calendar date from a date, datetime or ISO/YYYYMMDD text, else None.
+    """Return the reported calendar day of a source date value, else None (D2 grammar)."""
 
-    Missing values, including pandas ``NaT`` (a ``datetime`` subclass whose
-    ``date()`` is not a ``date``), are None rather than a date-like sentinel.
-    """
-
-    value = scalar(value)
-    if is_missing(value):
-        return None
-    if isinstance(value, datetime):
-        return value.date()
-    if type(value) is date:
-        return value
-    text = str(value).strip()
-    if len(text) == 8 and text.isdigit():
-        try:
-            return date(int(text[:4]), int(text[4:6]), int(text[6:]))
-        except ValueError:
-            return None
-    try:
-        return date.fromisoformat(text)
-    except ValueError:
-        return None
+    return parse_clinical_day(scalar(value))
 
 
 __all__ = ["LoadReport", "load_embed"]
