@@ -121,7 +121,11 @@ IDENTIFIER_PATTERN = re.compile(
     r"phone|ssn|png_filename|png_folder|^id$|_id$)",
     re.IGNORECASE,
 )
-SENSITIVE_TIME_PATTERN = re.compile(r"(date|time|age|birth|dob|year)", re.IGNORECASE)
+# "age" only as a word or suffix: a bare substring also matched Image*, stage, language and
+# compression columns and hid their value lists in the C0 run.
+SENSITIVE_TIME_PATTERN = re.compile(r"(date|time|birth|dob|year|(^|_)age(_|$)|[a-z]age(_anon)?$|Age$|age_at)",
+                                    re.IGNORECASE)
+NOT_TIME_OR_AGE = re.compile(r"image|stage|language|compression|average|percentage|voltage|dosage", re.IGNORECASE)
 PATIENT_KEYS = ("empi_anon", "empi", "PatientID_anon", "PatientID")
 EXAM_KEYS = ("acc_anon", "AccessionNumber_anon", "accession", "acc", "AccessionNumber")
 IMAGE_KEYS = ("anon_dicom_path", "orig_dicom_path", "original_dicom_path", "SOPInstanceUID_anon", "SOPInstanceUID")
@@ -261,7 +265,8 @@ def make_hashable(df: pd.DataFrame) -> Dict[str, int]:
 
 
 def load_table(path: Path, sample_patients: Optional[int]) -> Tuple[pd.DataFrame, Dict[str, int]]:
-    df = sample_by_patient(read_table(path), sample_patients)
+    # A pickled frame may carry a non-unique index (concatenated batches); positional work needs a clean one.
+    df = sample_by_patient(read_table(path).reset_index(drop=True), sample_patients)
     if not df.columns.is_unique:
         duplicated = sorted({str(c) for c in df.columns[df.columns.duplicated()]})
         raise ValueError(f"duplicate column names: {duplicated}")
@@ -301,6 +306,10 @@ def is_identifier(column: str, series: pd.Series) -> bool:
 
 
 def is_sensitive_time(column: str) -> bool:
+    if re.search(r"live_?births", column, re.IGNORECASE):
+        return False  # a count, not a birth date
+    if NOT_TIME_OR_AGE.search(column) and not re.search(r"date|time|birth", column, re.IGNORECASE):
+        return False
     return bool(SENSITIVE_TIME_PATTERN.search(column))
 
 
@@ -587,9 +596,9 @@ def is_anon_column(column: str) -> bool:
 
 def pair_kind(anon: str) -> str:
     lower = anon.lower()
-    if "date" in lower:
+    if "date" in lower or re.search(r"(^|_)dt(_|$)|birth", lower):
         return "date"
-    if re.search(r"(^|_)age(_|$)", lower):
+    if re.search(r"(^|_)age(_|$)|age(_anon)?$", lower):
         return "age"
     if IDENTIFIER_PATTERN.search(anon) or lower in PAIR_EXCEPTIONS:
         return "identifier"
@@ -649,7 +658,10 @@ def pair_stats(df: pd.DataFrame, anon: str, orig: str, kind: str) -> Dict[str, A
 
 
 def date_like(series: pd.Series) -> bool:
-    sample = series.dropna().astype(str).head(1000)
+    if IDENTIFIER_PATTERN.search(str(series.name)):
+        return False  # 8-digit identifiers mask like YYYYMMDD
+    non_null = series.dropna()
+    sample = non_null.sample(n=min(1000, len(non_null)), random_state=0).astype(str) if len(non_null) else non_null
     if sample.empty:
         return False
     return sample.map(mask).isin(DATE_PATTERNS).mean() > 0.8
