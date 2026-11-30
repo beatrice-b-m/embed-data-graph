@@ -136,8 +136,7 @@ def test_fallback_descriptor_conflict_unresolved_and_refresh_bounded():
 
 def test_explicit_pathology_id_is_patient_scoped_and_preserves_reference():
     graph = DatasetGraph()
-    columns = resolve_columns(None)
-    columns["pathology"]["record_id"] = "report_id"
+    columns = {"pathology": {"record_id": "report_id"}}
     load(
         graph,
         columns=columns,
@@ -174,8 +173,7 @@ def test_registry_payload_is_explicit_and_refreshes_only_bound_fields():
     )
     obj = graph.registry_entry("P", "7")
     assert dict(obj.payload) == {}
-    columns = resolve_columns(None)
-    columns["registry"]["diagnosis"] = "dx"
+    columns = {"registry": {"diagnosis": "dx"}}
     load(
         graph,
         columns=columns,
@@ -197,12 +195,9 @@ def test_registry_payload_is_explicit_and_refreshes_only_bound_fields():
 
 def test_unbound_collections_preserve_and_mapped_columns_are_used():
     graph = DatasetGraph()
-    columns = resolve_columns(None)
-    columns["magview"]["registry_assignment"] = "assignment"
-    columns["magview"]["linked_accession"] = "link"
+    columns = {"magview": {"registry_assignment": "assignment", "linked_accession": "link"}}
     load(graph, columns=columns, magview=[row(assignment="7", link="B")])
-    columns["magview"]["registry_assignment"] = None
-    columns["magview"]["linked_accession"] = None
+    columns = {"magview": {"registry_assignment": None, "linked_accession": None}}
     load(graph, columns=columns, magview=[row(assignment=None, link=None)])
     assert graph.exam("A").registry_references == {("P", "7")}
     assert graph.exam("A").linked_accessions == {"B"}

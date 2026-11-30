@@ -13,12 +13,19 @@ the MagView ``mass``, ``asymmetry``, ``arch_distortion`` and ``calc`` flags,
 are unbound by default; bind them explicitly to load them as legacy values.
 MagView ``height`` and ``weight`` are unreliable and mostly missing, so they
 are not bound; the dated body-measurement table is the canonical source.
+
+``resolve_columns`` is the supported column resolver: it merges ``columns=``
+overrides with these defaults and ``levels=`` overrides with the table specs
+in ``sources.embed.specs``, validating both, and returns one read-only
+``ResolvedTable`` per input table.
 """
 
 from __future__ import annotations
 
 from types import MappingProxyType
-from typing import Mapping, Optional
+from typing import Iterable, Iterator, Mapping, Optional
+
+from embed_data_graph.sources.embed.specs import TABLE_SPECS, ColumnLevel, EmbedTable, TableSpec
 
 
 ColumnMap = Mapping[str, Optional[str]]
@@ -274,50 +281,161 @@ _REQUIRED = {
 }
 
 
-def resolve_columns(
-    overrides: Optional[Mapping[str, Mapping[str, Optional[str]]]],
-) -> dict[str, dict[str, Optional[str]]]:
-    """Return mutable per-table column maps merged with EMBED defaults.
+class ResolvedTable(Mapping[str, Optional[str]]):
+    """Column bindings and level spec of one input table for one load.
+
+    A read-only mapping of semantic field name to physical column name (None
+    when the field is unbound), merged from ``DEFAULT_COLUMNS`` and the
+    caller's ``columns=`` overrides, plus the table's ``TableSpec`` with any
+    ``levels=`` overrides applied. Instances come from ``resolve_columns``.
 
     Parameters
     ----------
-    overrides : mapping or None
-        Table name to partial semantic-field-to-physical-column mapping. None
-        copies all defaults. None field bindings disable optional fields only;
-        supported names are the keys of DEFAULT_COLUMNS. No input is mutated.
+    bindings : mapping of str to str or None
+        Semantic field to physical column. Copied; the input is not retained.
+    spec : TableSpec
+        The table's level spec.
+
+    Examples
+    --------
+    >>> from embed_data_graph.sources.embed.columns import resolve_columns
+    >>> magview = resolve_columns()["magview"]
+    >>> magview["finding_number"], magview.level_of("tissueden")
+    ('numfind', 'exam')
+    """
+
+    __slots__ = ("_bindings", "_spec")
+
+    def __init__(self, bindings: Mapping[str, Optional[str]], spec: TableSpec) -> None:
+        self._bindings: Mapping[str, Optional[str]] = MappingProxyType(dict(bindings))
+        self._spec = spec
+
+    @property
+    def table(self) -> EmbedTable:
+        """The ``load_embed`` table name."""
+        return self._spec.table
+
+    @property
+    def spec(self) -> TableSpec:
+        """The table's level spec, with this load's ``levels=`` overrides."""
+        return self._spec
+
+    def level_of(self, column: str) -> ColumnLevel:
+        """Return the level that stores physical ``column`` (``spec.level_of``)."""
+        return self._spec.level_of(column)
+
+    def __getitem__(self, field: str) -> Optional[str]:
+        return self._bindings[field]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._bindings)
+
+    def __len__(self) -> int:
+        return len(self._bindings)
+
+    def __repr__(self) -> str:
+        return f"ResolvedTable({self.table!r}, {dict(self._bindings)!r})"
+
+
+def resolve_columns(
+    columns: Optional[Mapping[str, Mapping[str, Optional[str]]]] = None,
+    *,
+    levels: Optional[Mapping[str, Mapping[str, ColumnLevel]]] = None,
+) -> dict[str, ResolvedTable]:
+    """Resolve the physical columns and levels of every input table.
+
+    This is the resolver ``load_embed`` applies to its ``columns=`` argument.
+    Call it to learn which physical column a semantic field reads, or which
+    level stores a column, under the same overrides.
+
+    Parameters
+    ----------
+    columns : mapping or None, optional
+        Table name to partial ``{semantic field: physical column}`` map.
+        Default None keeps every default. A None binding unbinds an optional
+        field. A resolved table may be passed back unchanged. No input is
+        mutated or retained.
+    levels : mapping or None, optional
+        Table name to ``{physical column: level}`` overrides of that table's
+        ``TableSpec`` (exact names). Default None keeps the shipped specs.
+        Overrides apply to this call only; ``TABLE_SPECS`` never changes.
 
     Returns
     -------
-    dict of str to dict
-        Independent table maps. DEFAULT_COLUMNS stays read-only and unchanged.
+    dict of str to ResolvedTable
+        A new dict keyed by ``EmbedTable`` name with one read-only ``ResolvedTable`` per input table, in
+        ``DEFAULT_COLUMNS`` order.
 
     Raises
     ------
     TypeError
-        overrides or a field map is not a mapping.
+        ``columns``, ``levels`` or a per-table map is not a mapping.
     ValueError
-        Unknown table/semantic field, blank column, or unbound required field.
+        An unknown table, semantic field or level (the message lists the valid
+        choices); a blank column; an unbound required field; a level the table
+        cannot reach (the message names the key roles it lacks); a key column
+        moved to another level; or a map that looks reversed, such as
+        ``{"empi_anon": "patient_id"}`` instead of
+        ``{"patient_id": "empi_anon"}``.
+
+    Examples
+    --------
+    >>> from embed_data_graph.sources.embed.columns import resolve_columns
+    >>> resolved = resolve_columns({"patients": {"patient_id": "mrn"}},
+    ...                            levels={"magview": {"loc": "procedure"}})
+    >>> resolved["patients"]["patient_id"], resolved["exams"]["patient_id"]
+    ('mrn', 'empi_anon')
+    >>> resolved["magview"].level_of("loc")
+    'procedure'
+    >>> resolve_columns({"patients": {"empi_anon": "patient_id"}})
+    Traceback (most recent call last):
+    ...
+    ValueError: columns['patients'] looks reversed: 'empi_anon' is a column name, not a semantic field. Map semantic fields to columns, for example {'patient_id': 'empi_anon'}
     """
 
+    bindings = _bindings(columns)
+    specs = _specs(levels)
+    return {table: ResolvedTable(bindings[table], specs[table]) for table in _TABLES}
+
+
+_TABLES: tuple[EmbedTable, ...] = tuple(sorted(TABLE_SPECS, key=list(DEFAULT_COLUMNS).index))
+
+
+def _unknown_table(what: str, names: Iterable[object]) -> ValueError:
+    listed = ", ".join(sorted(str(name) for name in names))
+    return ValueError(f"Unknown {what} table(s): {listed}; valid tables: {', '.join(DEFAULT_COLUMNS)}")
+
+
+def _bindings(
+    overrides: Optional[Mapping[str, Mapping[str, Optional[str]]]],
+) -> dict[str, dict[str, Optional[str]]]:
     resolved = {table: dict(fields) for table, fields in DEFAULT_COLUMNS.items()}
     if overrides is None:
         return resolved
     if not isinstance(overrides, Mapping):
         raise TypeError("columns must be a mapping of table names to field maps")
-
     unknown_tables = set(overrides).difference(DEFAULT_COLUMNS)
     if unknown_tables:
-        names = ", ".join(sorted(str(name) for name in unknown_tables))
-        raise ValueError(f"Unknown columns table(s): {names}; valid tables: {', '.join(DEFAULT_COLUMNS)}")
+        raise _unknown_table("columns", unknown_tables)
 
     for table, field_overrides in overrides.items():
         if not isinstance(field_overrides, Mapping):
             raise TypeError(f"columns[{table!r}] must be a mapping")
-        unknown_fields = set(field_overrides).difference(DEFAULT_COLUMNS[table])
+        defaults = DEFAULT_COLUMNS[table]
+        unknown_fields = set(field_overrides).difference(defaults)
+        reversed_fields = sorted(str(name) for name in unknown_fields
+                                 if isinstance(field_overrides[name], str) and field_overrides[name] in defaults)
+        if reversed_fields:
+            column = reversed_fields[0]
+            raise ValueError(
+                f"columns[{table!r}] looks reversed: {column!r} is a column name, not a "
+                f"semantic field. Map semantic fields to columns, for example "
+                f"{{{field_overrides[column]!r}: {column!r}}}"
+            )
         if unknown_fields:
             names = ", ".join(sorted(str(name) for name in unknown_fields))
             raise ValueError(f"Unknown {table} semantic column(s): {names}; "
-                             f"valid names: {', '.join(DEFAULT_COLUMNS[table])}")
+                             f"valid names: {', '.join(defaults)}")
         for semantic, physical in field_overrides.items():
             if physical is not None and (
                 not isinstance(physical, str) or not physical.strip()
@@ -334,4 +452,16 @@ def resolve_columns(
     return resolved
 
 
-__all__ = ["ColumnMap", "DEFAULT_COLUMNS", "resolve_columns"]
+def _specs(levels: Optional[Mapping[str, Mapping[str, ColumnLevel]]]) -> Mapping[EmbedTable, TableSpec]:
+    if levels is None:
+        return TABLE_SPECS
+    if not isinstance(levels, Mapping):
+        raise TypeError("levels must be a mapping of table names to column-level maps")
+    unknown_tables = set(levels).difference(TABLE_SPECS)
+    if unknown_tables:
+        raise _unknown_table("levels", unknown_tables)
+    return {table: spec.with_levels(levels[table]) if table in levels else spec
+            for table, spec in TABLE_SPECS.items()}
+
+
+__all__ = ["ColumnMap", "DEFAULT_COLUMNS", "ResolvedTable", "resolve_columns"]

@@ -254,10 +254,12 @@ def load_embed(
         keys. These diagnose rows; neither keys, indexes nor ordinals supply
         missing clinical identity. Callback/key failures become issues.
     columns : mapping or None, optional
-        Table name to semantic-field-to-column overrides. None uses
-        ``sources.embed.columns.DEFAULT_COLUMNS``. Partial maps retain defaults;
-        a None binding disables an optional field. Required fields cannot be
-        unbound. Supported table names are the input table names.
+        Table name to ``{semantic field: physical column}`` overrides. None
+        uses ``sources.embed.columns.DEFAULT_COLUMNS``. Partial maps retain
+        defaults; a None binding disables an optional field. Required fields
+        cannot be unbound. Supported table names are the input table names.
+        Validated by ``sources.embed.columns.resolve_columns``, which returns
+        the effective bindings; a reversed ``{column: field}`` map raises.
     mode : {"refresh", "merge"}, optional
         Default "refresh" replaces bound adapter-managed scalars at addressed
         grains whose columns the rows supply, including explicit nulls; a

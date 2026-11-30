@@ -5,7 +5,8 @@ table's default level, an optional column-to-level map (exact names or
 patterns), the key columns of every level the table's rows can reach, and the
 identity role and space of key, date and age columns. ``TABLE_SPECS`` holds
 the shipped specs; ``TableSpec.with_levels`` returns a copy with columns moved
-to other levels.
+to other levels, and ``columns.resolve_columns(levels=...)`` applies such
+overrides per call.
 
 Specs are declarations. The loader keys entities and binds typed fields
 through ``DEFAULT_COLUMNS``; storing every raw column at its spec level is the
