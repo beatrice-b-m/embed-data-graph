@@ -290,6 +290,72 @@ raw values.
   - never derive age from anonymized dates.
 - **CORE2-13 (after 0.4.0):** the image-stack requirements are recorded with
   the review. A series is not a stack in MG or MR.
+
+### Follow-up check results (2026-11-30)
+
+Image date and accession inconsistencies within studies (K16) are known
+upstream PACS artifacts and are out of scope (maintainer). Other results:
+
+- **D-a confirmed (K2).** `(empi_anon, TUMOR_RECORD_NUMBER)` is unique. Some
+  registry-id groups hold several tumor records, as expected.
+- **D-b holds, but is not a complete grain (K1).** The procedure × finding key
+  cuts within-group variation in pathology columns, but about half of the
+  remaining multi-row groups still differ. Several pathology results can share
+  one target.
+  - C6 keeps the key.
+  - Residual differences become `conflicting_value`, and the raw values stay
+    in the source store.
+  - While implementing C6, check whether `pdate_anon` or a specimen column
+    separates them. If one does, add it to the key. ◆
+- **D-e (K3).** In the v1b PACS pickle, `PatientID` equals the EMPI for every
+  patient that is in MagView; no MRN ever matches. V2 is pending a rerun:
+  the first run's join compared integer with text IDs, fixed in `d5eef2d`.
+  K18 checks the V2/MRI/registry ID space.
+- **C4 exceptions (K4).**
+  - `acc_anon → AccessionNumber` is **not 1:1** in the image pickle: many
+    original accessions map to several `acc_anon`. Drop that exception.
+    Image `AccessionNumber` is an original-space attribute; MagView's 1:1
+    `acc_anon ↔ accession` stays the accession crosswalk.
+  - `study_date_anon ↔ StudyDate` has a constant offset per patient. Keep it.
+- **D-c confirmed (K5).** DICOM `ContentDate`, `SeriesDate` and
+  `AcquisitionDate` are unshifted originals.
+- **Paths (K6).** In every table, the last four components are patient, study,
+  series and SOP. The parent directory is not `cohortN`. 3D paths add a level
+  above the patient, and UID components equal the anonymized UIDs. Parse the
+  last four components and drop the parent check. ◆
+- **Ages (K7).**
+  - Exam age tops out at 89. `EXAM_AGE` 1–89 stands; negative ages exist,
+    and `validate` flags them.
+  - Life-event ages (menarche, menopause, pregnancy) are 0 on most rows: 0
+    means not reported, so the views map it to missing.
+  - `livebirths` 0 is a real value.
+- **D-d stands (K8).** No V2 Hologic 3D row has `ImagesInAcquisition` 1, but
+  the field is still wrong as a frame count for GE DBT, Siemens slices and MR.
+- **Hidden value lists (K9):**
+  - v1 `FinalImageType` is 2D, 3D, cview, ROI_SSC, ROI_SS or other; V2 has
+    only 2D/3D. The lenient enum is confirmed.
+  - `LossyImageCompression` is written `0.0`/`1.0`, which `FLAG01` reads.
+  - `ImageLaterality` also holds `B` and, in V2, `U`.
+  - The registry's `*_MISSING_DATE_PART` flag is only ever `D` (day imputed).
+- **Registry and MagView meanings (K9–K11):**
+  - T/N/M stage columns are ranges derived from the stage group, not recorded
+    TNM.
+  - The receptor derivation is confirmed, including code 30 passed through.
+  - `mdelayed.1` duplicates `mdelayed`.
+  - 0 is a fill value in pathology size and node counts.
+
+  These go to embed-mcp. C7 adds no special case beyond the zero ages.
+- **Alignment (K13).** Orientation and FOV agree wherever both are known
+  (Hologic, GE, Lorad); only a handful of rows differ. C10's order
+  (orientation, then FOV, then IOP) is confirmed, and FOV is a trustworthy
+  fallback. Siemens DBT slices have neither, as expected.
+- **Imaging data notes (K12, K15, K17):**
+  - Siemens DBT slices are stored as CT Image Storage. Any V2 SOP-class
+    filter must keep them.
+  - v1 Hologic DBT rows carry no pixel spacing.
+  - GE 2D rows carry only `ImagerPixelSpacing` (D1 docs).
+  - A few MR accessions and series span two patients. C6 raises an identity
+    issue for them, as planned.
 - **C12:** folded into C6. `Provenance.release` exists since C1; the
   `release=` argument lands when the router first writes segments.
 
