@@ -55,3 +55,22 @@ def test_view_columns_project_the_typed_attribute():
     (image,) = graph.images
     assert row["dicom_image_type"] == image.dicom_image_type is not None
     assert (row["pixel_spacing_row"], row["pixel_spacing_column"]) == image.pixel_spacing == (0.1, 0.2)
+
+
+def test_view_derived_image_columns_project_the_image_properties():
+    graph = load_embed(images=[
+        {"empi_anon": "P", "acc_anon": "A", "anon_dicom_path": "/d/c/P/S/SE/1.3.dcm", "FinalImageType": "3D",
+         "Manufacturer": "HOLOGIC, Inc.", "SeriesDescription": "R MLO Tomosynthesis Projection",
+         "ViewPosition": "SPOT CC"},
+        {"empi_anon": "P", "acc_anon": "A", "anon_dicom_path": "/d/c/P/S/SE/1.4.dcm", "FinalImageType": "2D",
+         "SeriesDescription": "L CC"},
+    ]).graph
+    rows = {row["image_id"]: row for row in graph.records("images")}
+    for image in graph.images:
+        row = rows[image.image_id]
+        assert row["dbt_form"] == (None if image.dbt_form is None else image.dbt_form.value)
+        assert row["view_modification"] == image.view_modification.value
+        assert row["recovered_laterality"] == image.recovered_laterality.value
+        assert row["recovered_view_position"] == image.recovered_view_position.value
+    assert {row["dbt_form"] for row in rows.values()} == {"PROJECTION", None}
+    assert {row["recovered_laterality"] for row in rows.values()} == {"R", "L"}

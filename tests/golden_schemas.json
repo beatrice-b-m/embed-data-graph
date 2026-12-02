@@ -754,6 +754,22 @@
    [
     "dicom_image_type",
     "string"
+   ],
+   [
+    "dbt_form",
+    "string"
+   ],
+   [
+    "view_modification",
+    "string"
+   ],
+   [
+    "recovered_laterality",
+    "string"
+   ],
+   [
+    "recovered_view_position",
+    "string"
    ]
   ],
   "key": [

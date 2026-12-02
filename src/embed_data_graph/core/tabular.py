@@ -156,7 +156,10 @@ _DECLARED: Mapping[str, Tuple[_Column, ...]] = MappingProxyType({
                _v("images_in_acquisition"), _v("pixel_spacing"), _v("imager_pixel_spacing"),
                _v("breast_implant_present"), _v("bits_stored"), _v("series_number"), _v("instance_number"),
                _v("body_part_thickness"), _v("compression_force"), _v("slice_thickness"),
-               _v("spacing_between_slices")),
+               _v("spacing_between_slices"), _v("dicom_image_type"),
+               # Read from view attributes only (images.py properties).
+               _d("dbt_form"), _d("view_modification"), _d("recovered_laterality"),
+               _d("recovered_view_position")),
     "rois": (_s("image_id"), _s("roi_key"), _s("accession_number"), _s("patient_id"), _a("source_path"),
              _a("collection_position", "integer"), _a("annotation_source"), _a("confidence", "number"),
              _a("coordinate_frame_id"), _a("source_coordinate_convention"), _a("frame_provenance"),
