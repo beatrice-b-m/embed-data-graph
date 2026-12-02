@@ -44,8 +44,9 @@ assert DEFAULT_COLUMNS["patients"]["patient_id"] == "empi_anon"
 ```
 
 Use the same imports in application code, tests, examples, and notebooks. The
-package has no mandatory runtime dependencies; install pandas in the consumer's
-environment if its own workflow uses DataFrames.
+package's one mandatory runtime dependency is mammo-aligner, pinned by git tag
+and installed with it; install pandas in the consumer's environment (or use
+the `[pandas]` extra) if its own workflow uses DataFrames.
 
 ## Configure table and DataFrame mappings
 

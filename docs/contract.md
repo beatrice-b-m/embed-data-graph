@@ -107,11 +107,16 @@ path, EMBED's `patient/study/series/SOP.dcm` convention, additionally supply
 patient, study and series context, whatever directories precede them. Explicit SOP UIDs take precedence over conflicting
 path-derived UIDs. Derivatives have explicit IDs and `derived_from`.
 
-Image metadata describes the stored DICOM frame. The library never reorients or
-aligns images or ROIs: `height`/`width` are the stored `Rows`/`Columns`, ROI
-coordinates are in that frame, and `source_view_position` keeps the supplied
-view text that orientation tools need, which `view_position` may collapse to
-UNKNOWN.
+Image metadata describes the stored DICOM frame: `height`/`width` are the
+stored `Rows`/`Columns`, ROI coordinates are in that frame, and
+`source_view_position` keeps the supplied view text that orientation tools
+need, which `view_position` may collapse to UNKNOWN. `image.alignment` is a
+mammo-aligner `Alignment` describing that frame (None for MR). The graph is
+never reoriented: `image.realigned()` and `roi.realigned()` return detached
+copies in a target frame, labeled through `coordinate_frame_id` as
+`alignment:<chest_wall>,<superior>`, and raise `AlignmentUnknownError` when
+the alignment is unknown. Loaded images and ROIs keep `coordinate_frame_id`
+None, meaning the stored frame.
 
 An ROI has an image-local collection key. Source annotation positions are zero-based
 addresses within the loaded collection, not durable lesion identities. Equal boxes
