@@ -112,6 +112,9 @@ class DatasetGraph:
     def __init__(self, source_scope: Optional[str] = None, *, primary_space: Space = "anon") -> None:
         self._primary_space: Space = check_space(primary_space, "primary_space")
         self._read_phi = False
+        # An explicit columns= binding read an original column as a primary key:
+        # keys may be PHI, so without_space never clears this.
+        self._phi_keys = False
         # Column names each load classified per identity space (names only), so
         # without_space can drop them from row snapshots.
         self._space_columns: Dict[str, Set[str]] = {}
@@ -148,6 +151,7 @@ class DatasetGraph:
             "source_scope": self.source_scope,
             "primary_space": self._primary_space,
             "read_phi": self._read_phi,
+            "phi_keys": self._phi_keys,
             "space_columns": {space: sorted(names) for space, names in self._space_columns.items()},
             "loads": self._loads,
             "entities": [list(self._entities[kind].values()) for kind in KINDS],
@@ -160,6 +164,7 @@ class DatasetGraph:
     def __setstate__(self, state: Dict[str, Any]) -> None:
         self.__init__(state["source_scope"], primary_space=state["primary_space"])  # type: ignore[misc]
         self._read_phi = state["read_phi"]
+        self._phi_keys = state.get("phi_keys", False)
         self._space_columns = {space: set(names) for space, names in state.get("space_columns", {}).items()}
         self._loads = state.get("loads", 0)
         for entities in state["entities"]:
@@ -189,8 +194,11 @@ class DatasetGraph:
         graph, or into the graph it was copied from, read an original-space
         column: a requested ``orig`` space or an explicit ``columns=``
         binding of an original-space column. It is a label, not an access
-        control; a graph that read original columns never returns to False.
-        Kept by pickle, partitions and selections.
+        control. A graph that read original columns stays True, except in
+        the copy ``without_space("orig")`` returns, which is False unless
+        its keys themselves came from original columns (an ``orig``-primary
+        graph or an explicit ``columns=`` binding). Kept by pickle,
+        partitions and selections.
 
         Examples
         --------
@@ -198,7 +206,7 @@ class DatasetGraph:
         >>> DatasetGraph().contains_phi, DatasetGraph(primary_space="orig").contains_phi
         (False, True)
         """
-        return self._primary_space == "orig" or self._read_phi or any(
+        return self._primary_space == "orig" or self._read_phi or self._phi_keys or any(
             holders for index, holders in self._space_holders.items() if index.endswith("@orig"))
 
     def without_space(self, space: Space) -> DatasetGraph:
@@ -218,7 +226,9 @@ class DatasetGraph:
           ``field`` is under ``ids.<space>.``.
 
         Removing ``"orig"`` from an anonymized-primary graph makes
-        ``contains_phi`` False.
+        ``contains_phi`` False, unless an explicit ``columns=`` binding
+        keyed entities by original columns (the curation remap): those keys
+        are the entities' identity and stay, and so does the label.
 
         Parameters
         ----------
@@ -828,6 +838,7 @@ class DatasetGraph:
 
         output = DatasetGraph(source_scope=self.source_scope, primary_space=self._primary_space)
         output._read_phi = self._read_phi
+        output._phi_keys = self._phi_keys
         output._space_columns = {space: set(names) for space, names in self._space_columns.items()}
         output._loads = self._loads
         return output

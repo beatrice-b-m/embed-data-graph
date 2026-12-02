@@ -114,3 +114,12 @@ def test_without_space_keeps_the_primary_space():
     keyed = original.without_space("anon")
     assert keyed.contains_phi and list(keyed.exam("X1").ids) == ["orig"]
     assert keyed.exam("A1", space="anon") is None
+
+
+def test_keys_bound_to_original_columns_keep_the_phi_label():
+    # The embed-roi-curation remap: original columns bound as the primary keys.
+    columns = {"images": {"source_path": "orig_dicom_path", "patient_id": "PatientID", "accession": "AccessionNumber"}}
+    graph = load_embed(images=[image_row()], columns=columns).graph
+
+    shared = graph.without_space("orig")
+    assert shared.contains_phi and shared.image("ZZS1") is not None

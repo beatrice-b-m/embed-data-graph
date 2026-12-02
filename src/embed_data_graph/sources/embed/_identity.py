@@ -133,6 +133,9 @@ def resolve_spaces(
         present = set(columns) - dropped
         if any(spaces.spaces.get(column) == "orig" or column in spaces.unsettled for column in present):
             read_phi = True
+            if any(column in keep for column in present
+                   if spaces.spaces.get(column) == "orig" or column in spaces.unsettled):
+                graph._phi_keys = True
         for column in present:
             # Names only, for DatasetGraph.without_space; an unsettled column may be original.
             space = "orig" if column in spaces.unsettled else spaces.spaces.get(column)
