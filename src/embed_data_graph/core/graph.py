@@ -96,6 +96,9 @@ class DatasetGraph:
     ``graph.patient(pid, space="orig")`` never matches an anonymized ID, even
     one with the same text.
 
+    ``repr(graph)`` shows entity counts, ``source_scope``, ``primary_space``
+    and ``contains_phi``; it never shows identifiers or values.
+
     Examples
     --------
     >>> from embed_data_graph import DatasetGraph, Exam, Finding
@@ -132,7 +135,10 @@ class DatasetGraph:
 
     def __repr__(self) -> str:
         counts = ", ".join(f"{kind}={len(self._entities[kind])}" for kind in KINDS)
-        return f"DatasetGraph({counts}, source_scope={self.source_scope!r})"
+        # The PHI label is always shown, so a notebook says at a glance whether
+        # the graph may hold original identifiers.
+        return (f"DatasetGraph({counts}, source_scope={self.source_scope!r}, "
+                f"primary_space={self._primary_space!r}, contains_phi={self.contains_phi})")
 
     def __getstate__(self) -> Dict[str, Any]:
         # Indexes are keyed by object identity, which does not survive pickling

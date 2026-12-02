@@ -73,7 +73,8 @@ def test_without_space_removes_original_identifiers_and_raw_values():
 
     shared = graph.without_space("orig")
 
-    assert not shared.contains_phi
+    assert "contains_phi=True" in repr(graph)
+    assert not shared.contains_phi and repr(shared).endswith("primary_space='anon', contains_phi=False)")
     blob = pickle.dumps(shared)
     assert b"ZZ" not in blob and b"1901" not in blob
     assert shared.patient("ZZM1", space="orig") is None and shared.exam("ZZX1", space="orig") is None
