@@ -320,6 +320,8 @@ Key: `entity_key`
 | `descriptor_9_meaning` | string |
 | `descriptor_10` | string |
 | `descriptor_10_meaning` | string |
+| `biopsy_location` | string |
+| `biopsy_location_meaning` | string |
 
 ### registry
 

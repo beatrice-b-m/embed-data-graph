@@ -66,7 +66,7 @@ _CODES = {
                  "calcification", "mass_shape", "mass_margin", "mass_density", "calcification_morphology",
                  "calcification_distribution", "calcification_number", "other_finding", "implant_finding"),
     "procedures": ("procedure_type",),
-    "pathology": ("procedure_type", *(f"descriptor_{i}" for i in range(1, 11))),
+    "pathology": ("procedure_type", *(f"descriptor_{i}" for i in range(1, 11)), "biopsy_location"),
     "registry": ("estrogen_receptor", "progesterone_receptor", "her2"),
 }
 _FINDING_DESCRIPTORS = tuple(name for name in _CODES["findings"] if name not in {"assessment", "recommendation"})

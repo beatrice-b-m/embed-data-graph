@@ -40,6 +40,11 @@ FEATURES: List[Tuple[str, str, str]] = [
     ("OTHER_FINDING", "mammography.other_finding", "Other finding (otherfind); comma-separated, unordered"),
     ("IMPLANT_FINDING", "mammography.implant_finding", "Implant finding (implanfind); comma-separated, unordered"),
     ("PROCEDURE_TYPE", "pathology.biopsy_type", "Procedure type (type)"),
+    (
+        "BREAST_LOCATION",
+        "pathology.biopsy_location",
+        "Biopsy location (loc); clock hours and location letters, comma-separated, unordered",
+    ),
     ("PATHOLOGY_DESCRIPTOR", "pathology.diagnosis_code_slot", "Pathology descriptor slots (path1-path10)"),
     ("EXPOSURE_CATEGORY", "internal-v2.hormone_history.exposure_category", "Hormone-history exposure category (type)"),
     ("HORMONE", "internal-v2.hormone_history.hormone_code", "Hormone-history code when the category is H (code)"),

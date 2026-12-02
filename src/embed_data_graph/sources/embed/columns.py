@@ -230,6 +230,7 @@ DEFAULT_COLUMNS: Mapping[str, ColumnMap] = MappingProxyType(
                 "malignant": None,
                 "severity": "path_severity",
                 "report_documented_date": "pdate_anon",
+                "biopsy_location": "loc",
                 **{f"descriptor_{index}": f"path{index}" for index in range(1, 11)},
             }
         ),

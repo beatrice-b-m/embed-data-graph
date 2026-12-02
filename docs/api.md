@@ -411,7 +411,7 @@ exam exam_date/description/location_id (an opaque identifier); finding lateralit
 source anatomy codes/descriptors/record_type; image laterality/view/modality,
 source modality/derived type, dimensions/frame_count, study/series IDs and coordinate
 frame; procedure non-key adapter payload; pathology diagnosis/result_category,
-malignant/severity/raw_severity/report_documented_date and ordered descriptors;
+malignant/severity/raw_severity/report_documented_date/biopsy_location and ordered descriptors;
 registry explicitly mapped payload fields. Source aliases and source identity,
 source patient claims, keys, children and assignment sets have separate rules.
 History snapshots replace each addressed patient's supplied history kind when no

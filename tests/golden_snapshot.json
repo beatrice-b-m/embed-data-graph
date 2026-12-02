@@ -382,6 +382,7 @@
   ],
   "pathology": [
    {
+    "biopsy_location": null,
     "descriptors": [
      {
       "descriptor": {
@@ -1544,6 +1545,8 @@
   ],
   "pathology": [
    {
+    "biopsy_location": null,
+    "biopsy_location_meaning": null,
     "descriptor_1": "IDC",
     "descriptor_10": null,
     "descriptor_10_meaning": null,
@@ -3637,6 +3640,12 @@
     "field": "/width",
     "kind": "image",
     "value": 1996
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
+    "field": "/biopsy_location",
+    "kind": "pathology",
+    "value": null
    },
    {
     "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
