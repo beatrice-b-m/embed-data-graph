@@ -60,7 +60,10 @@ and their own per-space indexes; they are loaded only when requested, learned
 only from rows that populate both sides, and never chosen when one value pairs
 with several entities. A row whose identifier exists only in the secondary
 space resolves through learned pairs or leaves that identifier out with an
-issue; dates never translate.
+issue; dates never translate. Raw projection includes the primary and `anon`
+spaces unless `spaces=` asks for more, and `without_space("orig")` returns a copy
+with original identifiers and space-classified values removed. `contains_phi`
+and the graph `repr` label a graph; neither is an access control.
 
 A finding's side is an attribute, not part of its two-part graph key. In EMBED a supplied
 null finding side means bilateral (code `B`) and projects to both breast sides;

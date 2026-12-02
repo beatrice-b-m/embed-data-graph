@@ -243,6 +243,34 @@ Dates and ages never translate between spaces, because anonymized dates are
 patient-shifted and the library never shifts dates. An explicit `columns=`
 binding is trusted as the primary-space column and pairs nothing.
 
+`repr(graph)` ends with `primary_space=...` and `contains_phi=...`. Raw
+projection is filtered by space: `entity.source_values.to_dict(spaces=None)`
+includes identifier columns of the primary space plus `anon` (the spaces a
+default load reads), and `spaces=("anon", "orig")` adds original ones; columns
+that are not identifiers are always included, and typed fields and tables are
+unchanged. `graph.without_space("orig")` returns a deep copy to share with
+people who may not see PHI. The copy has no `ids["orig"]`, no `orig` indexes,
+no `orig` source values, no original columns in the row snapshots of
+unresolved records and issue contexts, and no issues about original
+identifiers. Its `contains_phi` is False unless its keys came from original
+columns (an `orig`-primary graph or an explicit `columns=` binding). The
+primary space cannot be removed. These are conveniences on approved servers,
+not a security boundary: unclassified columns and free text are not inspected,
+and outputs still go through the usual anonymization.
+
+```python
+from embed_data_graph import load_embed
+
+rows = [{"empi_anon": "P1", "empi": "M1", "acc_anon": "A1", "accession": "X1"}]
+graph = load_embed(magview=rows, spaces=("anon", "orig")).graph
+exam = graph.exam("A1")
+shared = graph.without_space("orig")
+assert not shared.contains_phi and shared.exam("X1", space="orig") is None
+assert repr(shared).endswith("primary_space='anon', contains_phi=False)")
+assert exam.source_values.to_dict() == {"acc_anon": "A1"}
+assert exam.source_values.to_dict(spaces=("anon", "orig"))["accession"] == "X1"
+```
+
 ## Semantic loading
 
 `load_embed(..., into=None, mode="refresh", columns=None)` returns a compact
@@ -315,6 +343,8 @@ spec level and read through `entity.source_values` (`SourceValues`). The value
 is the cell as read, before identifiers are rewritten to the primary space,
 with its identity space and one `Provenance(table, release, source_scope, load)`
 per contributing `(table, release)`; a null scalar (NaN) is stored as None.
+`source_values.to_dict(spaces=)` is the JSON-ready projection; it leaves out
+original-space columns unless asked (see "Identity spaces").
 `load_embed(release=)` is a label only, and `load_embed(levels=)` moves exact
 columns for one load (forwarded to `resolve_columns(levels=)`).
 
