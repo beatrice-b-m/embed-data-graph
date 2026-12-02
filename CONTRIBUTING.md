@@ -24,8 +24,9 @@ then exercised outside the checkout. Run the full suite for packaging, public
 API, identity, ownership, and ingestion changes. Add regression tests that assert
 observable behavior when fixing a defect. The CI workflow runs tests on each
 declared Python minor version and checks the complete package with Ruff and mypy.
-The library has no mandatory runtime dependencies; keep optional DataFrame
-support independent of a runtime pandas dependency.
+The only mandatory runtime dependency is mammo-aligner, pinned to a git tag
+in `pyproject.toml`; the wheel test copies it into its offline environment.
+Keep optional DataFrame support independent of a runtime pandas dependency.
 
 Use synthetic fixtures in examples and tests. Keep private dataset rows and
 credentials out of commits and issue reports. A useful defect report includes
