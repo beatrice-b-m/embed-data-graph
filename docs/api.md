@@ -369,6 +369,7 @@ the identifier being paired, `partner_space` the candidates.
 | `rows_outside_graph` | info | rows and tables |
 | `invalid_accession` | error | rows and tables |
 | `invalid_accession_context` | info | rows and tables |
+| `repeated_header_rows` | info | rows and tables |
 | `missing_patient_identity` | error | identity |
 | `missing_exam_identity` | error | identity |
 | `missing_finding_identity` | error | identity |

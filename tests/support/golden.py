@@ -4,7 +4,8 @@ The fixture covers the cases the 0.4.0 refactor must keep (or deliberately
 change): a fully linked finding, procedure and pathology; a repeated finding
 number split by side; an unkeyed finding; an invalid (sentinel) accession; a
 procedure and pathology with incomplete identity; a contested exam; images
-with ROI collections; a registry entry; and a hormone history row.
+with ROI collections; a repeated CSV header row; a registry entry; and a
+hormone history row.
 
 ``snapshot`` turns a load into plain JSON-safe data with a stable order, so the
 snapshot does not depend on hash seeds or memory addresses.
@@ -54,6 +55,9 @@ def tables() -> Dict[str, List[Dict[str, Any]]]:
         "procedures": [{"empi_anon": "P3", "acc_anon": "A4", "numfind": "1", "type": "biopsy"}],
         "pathology": [{"empi_anon": "P3", "acc_anon": "A4", "numfind": "1", "path1": "ADH"}],
         "images": [
+            # A CSV header repeated inside the data: skipped, not an image or exam.
+            {name: name for name in ("empi_anon", "acc_anon", "anon_dicom_path", "ImageLateralityFinal",
+                                     "ViewPosition", "Modality", "FinalImageType", "Rows", "Columns")},
             {"empi_anon": "P1", "acc_anon": "A1", "anon_dicom_path": "/d/cohort1/P1/S1/SE1/1.2.3.dcm",
              "ImageLateralityFinal": "L", "ViewPosition": "CC", "Modality": "MG", "FinalImageType": "2D",
              "Rows": "4096", "Columns": "3328", "Manufacturer": "HOLOGIC, Inc.",

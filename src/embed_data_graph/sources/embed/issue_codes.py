@@ -34,7 +34,7 @@ IssueCode = Literal[
     # rows and tables
     "unsupported_table", "row_not_mapping", "invalid_dataframe_records", "invalid_dataframe_index",
     "missing_source_key", "source_key_callback_failed", "unusable_source_key", "duplicate_source_key",
-    "rows_outside_graph", "invalid_accession", "invalid_accession_context",
+    "rows_outside_graph", "invalid_accession", "invalid_accession_context", "repeated_header_rows",
     # identity
     "missing_patient_identity", "missing_exam_identity", "missing_finding_identity",
     "missing_body_measurement_identity", "missing_medication_history_identity",
@@ -72,6 +72,7 @@ ISSUE_SEVERITY: Mapping[str, IssueSeverity] = MappingProxyType({
     "unsupported_table": _E, "row_not_mapping": _E, "invalid_dataframe_records": _E, "invalid_dataframe_index": _E,
     "missing_source_key": _W, "source_key_callback_failed": _W, "unusable_source_key": _W, "duplicate_source_key": _W,
     "rows_outside_graph": _I, "invalid_accession": _E, "invalid_accession_context": _I,
+    "repeated_header_rows": _I,
     "missing_patient_identity": _E, "missing_exam_identity": _E, "missing_finding_identity": _E,
     "missing_body_measurement_identity": _E, "missing_medication_history_identity": _E,
     "missing_reported_procedure_history_identity": _E, "missing_cancer_history_identity": _E,

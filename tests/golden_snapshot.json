@@ -772,6 +772,17 @@
  },
  "issues": [
   {
+   "code": "repeated_header_rows",
+   "context": {
+    "ordinals": [
+     0
+    ],
+    "rows": 1,
+    "table": "images"
+   },
+   "severity": "info"
+  },
+  {
    "code": "invalid_accession",
    "context": {
     "accession_number": "999",
@@ -1407,6 +1418,16 @@
     "kind": "exam",
     "message": "Assessment retained on exam without finding number (numfind)",
     "severity": "error"
+   },
+   {
+    "code": "repeated_header_rows",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"ordinals\\\"]\",[\"tuple\",[[\"int\",0]]]],[\"[\\\"str\\\",\\\"rows\\\"]\",[\"int\",1]],[\"[\\\"str\\\",\\\"table\\\"]\",[\"str\",\"images\"]]]]",
+    "entity_key": null,
+    "field": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"repeated_header_rows\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"ordinals\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"int\\\",0]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"rows\\\\\\\"]\\\",[\\\"int\\\",1]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"table\\\\\\\"]\\\",[\\\"str\\\",\\\"images\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Rows repeating the column names were skipped\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"info\"]]]]",
+    "kind": null,
+    "message": "Rows repeating the column names were skipped",
+    "severity": "info"
    },
    {
     "code": "unknown_location_code",

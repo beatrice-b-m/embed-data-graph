@@ -374,6 +374,10 @@ def load_embed(
     ``columns`` binding is trusted as the primary-space column and pairs
     nothing.
 
+    A row whose every cell equals its own column name (a CSV header repeated
+    inside the data) is skipped with one INFO ``repeated_header_rows`` per
+    table; it is counted in ``TableCounts.rows``.
+
     ROI input replaces the complete addressed collection in either mode, including
     manual annotations. Save/pop manual ROIs before replacement if needed.
     Association refresh replaces supplied sets; merge unions them. Explicit null
@@ -443,8 +447,9 @@ def load_embed(
     resolved_scope = source_scope or graph.source_scope
     issues: list[Issue] = []
 
+    headers: dict[str, int] = {}
     materialized = {
-        table: _materialize(value, table, selectors[table], resolved_scope, issues)
+        table: _materialize(value, table, selectors[table], resolved_scope, issues, headers)
         for table, value in inputs
     }
     materialized, space_plan = resolve_spaces(materialized, graph, column_maps, columns or {}, requested,
@@ -452,10 +457,11 @@ def load_embed(
     invalid = {identifier(value) for value in invalid_accessions}
     materialized = _retain_invalid_accessions(materialized, graph, column_maps, invalid, mode, parents, issues)
     supplied = [table for table, value in inputs if value is not None]
-    read = {table: len(materialized[table]) for table in supplied}
+    read = {table: len(materialized[table]) + headers.get(table, 0) for table in supplied}
     if parents == "existing":
         materialized = _keep_existing_parents(materialized, graph, column_maps, issues)
-    counts = MappingProxyType({table: TableCounts(read[table], read[table] - len(materialized[table]))
+    counts = MappingProxyType({table: TableCounts(read[table], read[table] - headers.get(table, 0)
+                                                  - len(materialized[table]))
                                for table in supplied})
 
     magview_rows = materialized["magview"]
@@ -727,12 +733,14 @@ def _materialize(
     source_key: Optional[SourceKeySelector],
     source_scope: str,
     issues: list[Issue],
+    headers: dict[str, int],
 ) -> list[_InputRow]:
     if table is None:
         return []
     try:
         records = iter_records(table, key=source_key)
         result: list[_InputRow] = []
+        skipped: list[int] = []
         for record in records:
             source = _record_source(record, source_scope, table_name)
             for table_issue in record.issues:
@@ -744,6 +752,9 @@ def _materialize(
                             "raw_key": table_issue.raw_key,
                         })
                 )
+            if _is_header_row(record.mapping):
+                skipped.append(record.ordinal)
+                continue
             result.append(
                 _InputRow(
                     table=table_name,
@@ -752,12 +763,27 @@ def _materialize(
                     ordinal=record.ordinal,
                 )
             )
+        if skipped:
+            headers[table_name] = len(skipped)
+            issues.append(issue("repeated_header_rows", "Rows repeating the column names were skipped",
+                                context={"table": table_name, "rows": len(skipped), "ordinals": tuple(skipped)}))
         return result
     except TableNormalizationError as error:
         issues.append(
             issue(registered(error.code), str(error), context={"table": table_name, "ordinal": error.ordinal})
         )
         return []
+
+
+def _is_header_row(row: Mapping[str, Any]) -> bool:
+    """Whether every cell of ``row`` is its own column name: a CSV header repeated in the data.
+
+    Such a row carries no values, only names, so loading it would invent an
+    image or exam keyed by a column name (``anon_dicom_path``, ``acc_anon``).
+    """
+
+    return bool(row) and all(isinstance(value, str) and value.strip() == str(name).strip()
+                             for name, value in row.items())
 
 
 def _record_source(
