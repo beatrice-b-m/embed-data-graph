@@ -842,9 +842,11 @@
    "severity": "warning"
   },
   {
-   "code": "unrecognized_history_flag",
+   "code": "value_parse",
    "context": {
     "field": "current",
+    "grain": "history",
+    "parser": "history_flag",
     "value": "1"
    },
    "severity": "warning"
@@ -1482,11 +1484,11 @@
     "severity": "warning"
    },
    {
-    "code": "unrecognized_history_flag",
-    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"current\"]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"str\",\"1\"]]]]",
+    "code": "value_parse",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"current\"]],[\"[\\\"str\\\",\\\"grain\\\"]\",[\"str\",\"history\"]],[\"[\\\"str\\\",\\\"parser\\\"]\",[\"str\",\"history_flag\"]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"str\",\"1\"]]]]",
     "entity_key": null,
     "field": "current",
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unrecognized_history_flag\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"current\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"str\\\",\\\"1\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"current\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"patient-history boolean flag was not recognized\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"value_parse\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"current\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"grain\\\\\\\"]\\\",[\\\"str\\\",\\\"history\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"parser\\\\\\\"]\\\",[\\\"str\\\",\\\"history_flag\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"str\\\",\\\"1\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"current\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"patient-history boolean flag was not recognized\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
     "kind": null,
     "message": "patient-history boolean flag was not recognized",
     "severity": "warning"

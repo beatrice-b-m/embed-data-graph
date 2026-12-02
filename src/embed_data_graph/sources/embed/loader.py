@@ -1714,7 +1714,9 @@ def _finding_anatomy(
                 raise ValueError
         except (TypeError, ValueError, OverflowError):
             issues.append(
-                issue("invalid_finding_distance", "finding distance could not be parsed as a finite number", source=source, subject=("finding", key), context={"identity": key, "value": distance_raw})
+                issue("value_parse", "finding distance could not be parsed as a finite number", source=source,
+                      subject=("finding", key), context={"grain": "finding", "identity": key, "field": "distance",
+                                                         "value": distance_raw, "parser": "number"})
             )
         if distance is not None and distance < 0:
             # EMBED uses negative values such as -2 and -99 as undocumented

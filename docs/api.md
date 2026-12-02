@@ -457,8 +457,6 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `conflicting_value` | warning | values |
 | `conflicting_history_field` | error | values |
 | `conflicting_body_measurement` | warning | values |
-| `unrecognized_history_flag` | warning | values |
-| `invalid_history_time_component` | warning | values |
 | `history_known_on_unresolved` | warning | values |
 | `unknown_medication_history_category` | warning | values |
 | `unknown_procedure_history_category` | warning | values |
@@ -466,7 +464,6 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `unknown_procedure_history_code` | warning | values |
 | `unknown_procedure_history_result` | warning | values |
 | `unknown_cancer_history_subject` | warning | values |
-| `invalid_finding_distance` | warning | values |
 | `exceptional_finding_distance` | warning | values |
 | `unsupported_laterality` | warning | MagView location |
 | `unknown_location_code` | warning | MagView location |
