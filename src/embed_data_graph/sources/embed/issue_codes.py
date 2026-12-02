@@ -50,7 +50,7 @@ IssueCode = Literal[
     "undetermined_table_version", "table_version_mismatch", "ambiguous_phi_pair", "missing_primary_identity",
     # values
     "value_parse", "conflicting_value", "conflicting_history_field",
-    "body_measurement_numeric_parse", "conflicting_body_measurement",
+    "conflicting_body_measurement",
     "unrecognized_history_flag", "invalid_history_time_component", "history_known_on_unresolved",
     "unknown_medication_history_category", "unknown_procedure_history_category",
     "unknown_medication_history_code", "unknown_procedure_history_code",
@@ -88,7 +88,7 @@ ISSUE_SEVERITY: Mapping[str, IssueSeverity] = MappingProxyType({
     "undetermined_table_version": _W, "table_version_mismatch": _W, "ambiguous_phi_pair": _W,
     "missing_primary_identity": _E,
     "value_parse": _W, "conflicting_value": _W, "conflicting_history_field": _E,
-    "body_measurement_numeric_parse": _W, "conflicting_body_measurement": _W,
+    "conflicting_body_measurement": _W,
     "unrecognized_history_flag": _W, "invalid_history_time_component": _W, "history_known_on_unresolved": _W,
     "unknown_medication_history_category": _W, "unknown_procedure_history_category": _W,
     "unknown_medication_history_code": _W, "unknown_procedure_history_code": _W,

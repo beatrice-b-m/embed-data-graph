@@ -365,13 +365,14 @@ dated by `collection_date_anon`. Refresh replaces an addressed patient's series
 for each supplied measure; merge adds dates and turns a value that disagrees
 with the stored one into None with `conflicting_body_measurement`, as it does
 for same-day disagreement. Non-numeric values are dropped with
-`body_measurement_numeric_parse`. `Patient.replace_attribute_history` replaces
+`value_parse` (`grain="body_measurement"`, `field` the measure). `Patient.replace_attribute_history` replaces
 one attribute's observations directly. MagView height and weight are not bound.
 
 Managed fields by grain (bound mapped fields only): patient sex/birth_year, recorded
 per exam context as attribute observations (a row without the date column
-addresses its accession's one dated context), plus menarche_age, menopause_age and
-live_births as attribute observations without a patient scalar;
+addresses its accession's one dated context), plus menarche_age, menopause_age,
+pregnancy_age (0 is not reported and reads as None) and live_births (0 is a
+real count) as attribute observations without a patient scalar;
 exam exam_date/description/location_id (an opaque identifier); finding laterality/finding_type/interpretation/anatomy,
 source anatomy codes/descriptors/record_type; image laterality/view/modality,
 source modality/derived type, dimensions/frame_count, study/series IDs and coordinate
@@ -447,7 +448,6 @@ the identifier being paired, `partner_space` the candidates.
 | `value_parse` | warning | values |
 | `conflicting_value` | warning | values |
 | `conflicting_history_field` | error | values |
-| `body_measurement_numeric_parse` | warning | values |
 | `conflicting_body_measurement` | warning | values |
 | `unrecognized_history_flag` | warning | values |
 | `invalid_history_time_component` | warning | values |

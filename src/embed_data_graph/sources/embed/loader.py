@@ -49,7 +49,7 @@ from embed_data_graph.sources.embed._values import (
     scalar,
     text,
 )
-from embed_data_graph.core.parsers import number, vocabulary_parser
+from embed_data_graph.core.parsers import LIFE_EVENT_AGE, NUMBER, number, vocabulary_parser
 from embed_data_graph.sources.embed._reconcile import combine, for_mode, reconcile_merge, same as _same
 from embed_data_graph.sources.embed import vocabulary
 from embed_data_graph.sources.embed.columns import resolve_columns
@@ -223,7 +223,7 @@ def load_embed(
         merge adds dates and turns a disagreeing value into unknown with an
         issue. Same-day disagreeing values become unknown with
         ``conflicting_body_measurement``; non-numeric values are dropped with
-        ``body_measurement_numeric_parse``.
+        ``value_parse``.
     cancer_history : iterable of mappings or DataFrame-like, optional
         Reported cancer history (CancerHist) about the patient or a relative,
         loaded as ``CancerHistoryObservation`` values with the same snapshot
@@ -937,9 +937,11 @@ def _load_patients(
         "race": text,
         "ethnicity": text,
         "birth_year": _birth_year_value,
-        "menarche_age": number,
-        "menopause_age": number,
-        "live_births": number,
+        # A life-event age of 0 means not reported (K7); a live-birth count of 0 is a real 0.
+        "menarche_age": LIFE_EVENT_AGE,
+        "menopause_age": LIFE_EVENT_AGE,
+        "pregnancy_age": LIFE_EVENT_AGE,
+        "live_births": NUMBER,
     }
     groups = _group_rows(rows, columns, ("patient_id",), "patient", issues)
     for key in sorted(groups, key=repr):
@@ -1025,7 +1027,9 @@ def _load_body_measurements(
                 value = number(raw)
                 if value is None and not is_missing(scalar(raw)):
                     issues.append(
-                        issue("body_measurement_numeric_parse", "Body measurement is not a number and is dropped", subject=("patient", key), context={"patient_id": key, "measure": measure, "value": raw}, source=row.source)
+                        issue("value_parse", "Body measurement is not a number and is dropped", subject=("patient", key),
+                              context={"grain": "body_measurement", "identity": key, "field": measure, "value": raw,
+                                       "parser": NUMBER.name}, source=row.source)
                     )
                 values = by_date.setdefault(measured, [])
                 if value is not None and value not in values:

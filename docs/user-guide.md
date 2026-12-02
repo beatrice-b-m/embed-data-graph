@@ -240,9 +240,13 @@ assert patient.attribute_resolution("sex", date(2019, 1, 1)).status.value == "no
 `attribute_resolution` returns the same value with its status: reported, not
 reported, or a conflict between reports on the latest qualifying date.
 
-Intake answers (`menarche_age`, `menopause_age`, `live_births`) are recorded the
-same way, per exam context, with no patient-level scalar because they change
-over time; `live_births` 0 is an explicit no and null is not reported. Body
+Intake answers (`menarche_age`, `menopause_age`, `pregnancy_age`,
+`live_births`) are recorded the same way, per exam context, with no
+patient-level scalar because they change over time. EMBED writes 0 for an age
+that was not reported, so a life-event age of 0 is recorded as None (the 0
+stays in `exam.source_values`); `live_births` 0 is an explicit no and null is
+not reported. `Unknown` and `Not Recorded` answers are kept as written, never
+merged into one missing value. Body
 measures come from the dated `body_measurements` table, not from MagView
 height and weight, which are unreliable and mostly missing:
 
@@ -355,7 +359,7 @@ The supported default map is:
 
 | Input | Identity and default bindings |
 | --- | --- |
-| `patients` | `patient_id <- empi_anon`; exam context `acc_anon`/`studydate_anon`; `sex <- GENDER_DESC`; `race <- race`; `ethnicity <- ethnicity`; `birth_year` unbound; intake answers `menarche_age <- menarcheage_anon`, `menopause_age <- menopauseage_anon`, `live_births <- livebirths` (attribute observations only); MagView `height`/`weight` unbound |
+| `patients` | `patient_id <- empi_anon`; exam context `acc_anon`/`studydate_anon`; `sex <- GENDER_DESC`; `race <- race`; `ethnicity <- ethnicity`; `birth_year` unbound; intake answers `menarche_age <- menarcheage_anon`, `menopause_age <- menopauseage_anon`, `pregnancy_age <- pregnancyage_anon`, `live_births <- livebirths` (attribute observations only; an age of 0 is not reported); MagView `height`/`weight` unbound |
 | `exams` | `accession <- acc_anon`; `patient_id <- empi_anon`; `exam_date <- studydate_anon`; `exam_description <- desc`; `density <- tissueden`; `exam_type <- mg_exam_type`; `visit_type <- vtype`; `modality <- modality_desc`; `patient_age <- age_at_study_anon`; `location_id <- loc_num_anon` (opaque) |
 | `body_measurements` | patient `empi_anon`; required date `collection_date_anon`; `height_inches`, `weight_pounds`, `bmi` as dated attribute observations of the same names |
 | `findings` | `(accession, finding_number) <- (acc_anon, numfind)`; `patient_id <- empi_anon`; `laterality <- side` (a supplied null side is bilateral, like `B`); `assessment <- asses`; `recommendation <- recc`; `location <- location`; `depth <- depth`; `distance <- distance` (negative values are exceptional codes, kept raw only); descriptors `massshape`, `massmargin`, `massdens`, `calcfind`, `calcdistri`, `calcnumber`, `otherfind`, `implanfind` into `finding.descriptors` as source codes; the legacy derived flags `mass`, `asymmetry`, `arch_distortion` and `calc` are unbound |

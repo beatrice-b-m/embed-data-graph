@@ -75,3 +75,25 @@ def test_missing_measurement_date_never_dates_a_body_measurement(missing):
         pd.Timestamp("2020-01-02").date(), None,
     }
     assert patient.attribute_as_of("weight_pounds", pd.Timestamp("2021-01-01").date()) == 150
+
+
+def test_zero_life_event_ages_are_not_reported_and_zero_live_births_is_real():
+    """K7: EMBED writes 0 for an unreported menarche, menopause or pregnancy age."""
+
+    row = {"empi_anon": "P", "acc_anon": "A", "studydate_anon": "2020-01-02", "menarcheage_anon": 0,
+           "menopauseage_anon": "0.0", "pregnancyage_anon": 31, "livebirths": 0}
+    report = load_embed(magview=[row])
+    patient = report.graph.patient("P")
+    values = {item.attribute: item.value for item in patient.attribute_observations}
+    assert values["menarche_age"] is None and values["menopause_age"] is None
+    assert (values["pregnancy_age"], values["live_births"]) == (31, 0)
+    assert "value_parse" not in {issue.code for issue in report.issues}
+    assert report.graph.exam("A").source_values.raw("menarcheage_anon") == 0
+
+
+def test_unknown_and_not_recorded_stay_distinct():
+    rows = [{"empi_anon": "P", "acc_anon": "A", "studydate_anon": "2020-01-02", "race": "Unknown"},
+            {"empi_anon": "P", "acc_anon": "B", "studydate_anon": "2021-01-02", "race": "Not Recorded"}]
+    patient = load_embed(magview=rows).graph.patient("P")
+    assert [item.value for item in patient.attribute_history("race")] == ["Unknown", "Not Recorded"]
+    assert patient.race is None  # two different answers, not one merged null
