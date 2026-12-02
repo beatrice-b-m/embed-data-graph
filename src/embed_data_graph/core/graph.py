@@ -258,17 +258,22 @@ class DatasetGraph:
         if check_space(space) == self._primary_space:
             raise ValueError(f"Cannot remove the primary space {space!r}: every key is in it")
         try:
-            output = deepcopy(self)
+            state = deepcopy(self.__getstate__())
         except Exception as exc:
             raise ValueError("Consumer state cannot be independently copied; provide a __deepcopy__ hook") from exc
+        # Strip the copied entities before indexing, so indexes are rebuilt
+        # without the space and registration order is kept.
         pool = LayoutPool()
-        for kind in KINDS:
-            for entity in output._values(kind):
+        for entities in state["entities"]:
+            for entity in entities:
                 if space in entity._space_ids:
-                    output._set_space_ids(entity, space)
+                    object.__setattr__(entity, "_space_ids",
+                                       {name: ids for name, ids in entity._space_ids.items() if name != space})
                 segments = tuple(segment.without_space(space, pool) for segment in entity._source_segments)
                 if any(new is not old for new, old in zip(segments, entity._source_segments)):
                     object.__setattr__(entity, "_source_segments", segments)
+        output = DatasetGraph.__new__(DatasetGraph)
+        output.__setstate__(state)
         names = frozenset(output._space_columns.pop(space, ()))
         if names:
             for entries in output.unresolved_records.values():
