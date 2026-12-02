@@ -649,6 +649,13 @@ assert view.rois[0].coordinate_frame_id == "alignment:left,top"
 assert roi.coordinates == (10.0, 20.0, 30.0, 40.0)  # the graph is unchanged
 assert roi.realigned().coordinates == view.rois[0].coordinates
 
+wide = image.add_roi(RegionOfInterest((10, 70, 30, 95), "I1", "wide"))  # past width 80
+assert wide.in_bounds is False
+view = image.realigned()
+assert view.clipped_rois == ("wide",)
+assert view.rois[1].coordinates == (70.0, 0.0, 90.0, 10.0)
+assert wide.coordinates == (10.0, 70.0, 30.0, 95.0)  # stored values unchanged
+
 try:
     MammogramImage("I2", laterality="R", manufacturer="FUJIFILM Corporation").realigned()
 except AlignmentUnknownError as error:
@@ -656,8 +663,12 @@ except AlignmentUnknownError as error:
 ```
 
 ROI boxes are realigned with mammo-aligner's `realign_box(...,
-half_open=True)`. A box outside the image raises `ValueError` naming the ROI;
-clip it first if that suits the analysis. A transpose swaps `shape` and
+half_open=True)`. Boxes that extend past the image, common in EMBED, are
+clamped to it on the copy by default and listed in `view.clipped_rois`
+(`roi.in_bounds` is False for them); a box wholly outside becomes a zero-area
+box on the nearest edge. Pass `out_of_bounds="raise"` to get a `ValueError`
+naming the ROI instead. The ROIs in the graph keep their loaded coordinates.
+A transpose swaps `shape` and
 `pixel_spacing`; `pixel_spacing` is None until the library parses spacing.
 
 ## Selection, validation, partitioning, and movement

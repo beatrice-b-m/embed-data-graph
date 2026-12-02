@@ -596,19 +596,31 @@ typed `patient_orientation`, `laterality`, `source_view_position` and
 (`alignment.is_known` False) is an expected outcome, not a load error. Images
 whose `source_modality` is `MR` have `alignment` None.
 
-`image.realigned(pixels=None, target=None)` returns a `RealignedImage` in the
-target frame (default `Alignment.reference()`, chest wall left and superior
-top): `pixels` (a view of the array passed, or None), `rois` (detached ROI
-copies), `shape` and `pixel_spacing` (swapped on a transpose; spacing is None
-until it is parsed), `alignment`, `transform` (`(transpose, flip_x, flip_y)`)
-and `coordinate_frame_id`. `roi.realigned(target=None)` returns one ROI copy.
+`image.realigned(pixels=None, target=None, *, out_of_bounds="clip")` returns a
+`RealignedImage` in the target frame (default `Alignment.reference()`, chest
+wall left and superior top): `pixels` (a view of the array passed, or None),
+`rois` (detached ROI copies), `shape` and `pixel_spacing` (swapped on a
+transpose; spacing is None until it is parsed), `alignment`, `transform`
+(`(transpose, flip_x, flip_y)`), `coordinate_frame_id` and `clipped_rois`.
+`roi.realigned(target=None, *, out_of_bounds="clip")` returns one ROI copy.
 Copies carry `coordinate_frame_id = "alignment:<chest_wall>,<superior>"`;
 `source_coordinates` stay in the stored frame. Boxes go through
-`realign_box(..., half_open=True, size=(height, width))` and are not clipped:
-an out-of-bounds box, ROIs without an image shape, pixels whose shape differs
-from `height`/`width`, an unknown target or an ROI labeled with another frame
-raise `ValueError`. An unknown or MR alignment raises `AlignmentUnknownError`
-(a `ValueError`) with `image_id`, `missing` and `conflicting` input keywords.
+`realign_box(..., half_open=True, size=(height, width))`.
+
+Out-of-bounds ROI boxes are common in EMBED. With `out_of_bounds="clip"` (the
+default) the copy's box is clamped to `[0, height] x [0, width]` in the stored
+frame before it is realigned, and its `roi_key` is listed in
+`RealignedImage.clipped_rois`; for a single ROI, `roi.in_bounds` (False, or
+None without an image shape) says whether its copy was clipped. A box wholly
+outside the image clamps to a zero-area box on the nearest edge. With
+`out_of_bounds="raise"` such a box raises `ValueError` naming the ROI. The ROI
+itself and its stored and source coordinates are never changed.
+
+An inverted box (a minimum above its stop), ROIs without an image shape,
+pixels whose shape differs from `height`/`width`, an unknown target, an
+`out_of_bounds` other than `"clip"`/`"raise"` or an ROI labeled with another
+frame raise `ValueError`. An unknown or MR alignment raises
+`AlignmentUnknownError` (a `ValueError`) with `image_id`, `missing` and `conflicting` input keywords.
 
 Image metadata automatically projects ROI collections. Missing/null ROI input
 preserves; explicit `[]` clears; malformed/conflicting input preserves with an issue.
