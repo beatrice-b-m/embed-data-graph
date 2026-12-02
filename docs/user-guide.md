@@ -167,7 +167,6 @@ assert graph.patient("P-001") is not None
 assert finding.laterality is Laterality.LEFT
 assert finding.interpretation.assessment.matches("S")
 assert finding.interpretation.assessment.meaning == "Suspicious"
-assert not finding.normalization_warnings
 assert finding.interpretation.recommendation.meaning == "Biopsy"
 assert not report.issues
 ```

@@ -181,24 +181,6 @@
     },
     "laterality": "L",
     "metadata": {},
-    "normalization_evidence": [
-     {
-      "normalized_kind": "depth",
-      "normalized_value": "middle",
-      "raw_value": "M",
-      "source": null,
-      "source_field": "depth"
-     }
-    ],
-    "normalization_warnings": [
-     {
-      "code": "unknown_location_code",
-      "message": "Unknown MagView location code: 'UO'.",
-      "raw_value": "UO",
-      "source": null,
-      "source_field": "location"
-     }
-    ],
     "record_type": "finding",
     "source": null,
     "source_depth_codes": {
@@ -242,16 +224,6 @@
     },
     "laterality": "L",
     "metadata": {},
-    "normalization_evidence": [],
-    "normalization_warnings": [
-     {
-      "code": "unknown_location_code",
-      "message": "Unknown MagView location code: 'UOQ'.",
-      "raw_value": "UOQ",
-      "source": null,
-      "source_field": "location"
-     }
-    ],
     "record_type": "finding",
     "source": null,
     "source_depth_codes": {},
@@ -293,16 +265,6 @@
     },
     "laterality": "R",
     "metadata": {},
-    "normalization_evidence": [],
-    "normalization_warnings": [
-     {
-      "code": "unknown_location_code",
-      "message": "Unknown MagView location code: 'LIQ'.",
-      "raw_value": "LIQ",
-      "source": null,
-      "source_field": "location"
-     }
-    ],
     "record_type": "finding",
     "source": null,
     "source_depth_codes": {},
@@ -328,8 +290,6 @@
     },
     "laterality": "R",
     "metadata": {},
-    "normalization_evidence": [],
-    "normalization_warnings": [],
     "record_type": "finding",
     "source": null,
     "source_depth_codes": {},
@@ -833,30 +793,36 @@
   {
    "code": "unknown_location_code",
    "context": {
+    "field": "location",
     "identity": [
      "A1",
      "1"
-    ]
+    ],
+    "value": "UO"
    },
    "severity": "warning"
   },
   {
    "code": "unknown_location_code",
    "context": {
+    "field": "location",
     "identity": [
      "A2",
      "1~L"
-    ]
+    ],
+    "value": "UOQ"
    },
    "severity": "warning"
   },
   {
    "code": "unknown_location_code",
    "context": {
+    "field": "location",
     "identity": [
      "A2",
      "1~R"
-    ]
+    ],
+    "value": "LIQ"
    },
    "severity": "warning"
   },
@@ -1467,30 +1433,30 @@
    },
    {
     "code": "unknown_location_code",
-    "context": "[\"map\",[[\"[\\\"str\\\",\\\"identity\\\"]\",[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]]",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"location\"]],[\"[\\\"str\\\",\\\"identity\\\"]\",[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"str\",\"UO\"]]]]",
     "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
-    "field": null,
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A1\\\"],[\\\"str\\\",\\\"1\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A1\\\"],[\\\"str\\\",\\\"1\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'UO'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
+    "field": "location",
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"location\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A1\\\"],[\\\"str\\\",\\\"1\\\"]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"str\\\",\\\"UO\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A1\\\"],[\\\"str\\\",\\\"1\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"location\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'UO'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
     "kind": "finding",
     "message": "Unknown MagView location code: 'UO'.",
     "severity": "warning"
    },
    {
     "code": "unknown_location_code",
-    "context": "[\"map\",[[\"[\\\"str\\\",\\\"identity\\\"]\",[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]]]]",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"location\"]],[\"[\\\"str\\\",\\\"identity\\\"]\",[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"str\",\"UOQ\"]]]]",
     "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
-    "field": null,
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~L\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~L\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'UOQ'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
+    "field": "location",
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"location\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~L\\\"]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"str\\\",\\\"UOQ\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~L\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"location\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'UOQ'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
     "kind": "finding",
     "message": "Unknown MagView location code: 'UOQ'.",
     "severity": "warning"
    },
    {
     "code": "unknown_location_code",
-    "context": "[\"map\",[[\"[\\\"str\\\",\\\"identity\\\"]\",[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]]]]",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"location\"]],[\"[\\\"str\\\",\\\"identity\\\"]\",[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"str\",\"LIQ\"]]]]",
     "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
-    "field": null,
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~R\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~R\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'LIQ'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
+    "field": "location",
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"location\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~R\\\"]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"str\\\",\\\"LIQ\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~R\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"location\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'LIQ'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
     "kind": "finding",
     "message": "Unknown MagView location code: 'LIQ'.",
     "severity": "warning"
@@ -2880,54 +2846,6 @@
    },
    {
     "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
-    "field": "/normalization_evidence/0/normalized_kind",
-    "kind": "finding",
-    "value": "depth"
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
-    "field": "/normalization_evidence/0/normalized_value",
-    "kind": "finding",
-    "value": "middle"
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
-    "field": "/normalization_evidence/0/raw_value",
-    "kind": "finding",
-    "value": "M"
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
-    "field": "/normalization_evidence/0/source_field",
-    "kind": "finding",
-    "value": "depth"
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
-    "field": "/normalization_warnings/0/code",
-    "kind": "finding",
-    "value": "unknown_location_code"
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
-    "field": "/normalization_warnings/0/message",
-    "kind": "finding",
-    "value": "Unknown MagView location code: 'UO'."
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
-    "field": "/normalization_warnings/0/raw_value",
-    "kind": "finding",
-    "value": "UO"
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
-    "field": "/normalization_warnings/0/source_field",
-    "kind": "finding",
-    "value": "location"
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
     "field": "/record_type",
     "kind": "finding",
     "value": "finding"
@@ -3054,30 +2972,6 @@
    },
    {
     "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
-    "field": "/normalization_warnings/0/code",
-    "kind": "finding",
-    "value": "unknown_location_code"
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
-    "field": "/normalization_warnings/0/message",
-    "kind": "finding",
-    "value": "Unknown MagView location code: 'UOQ'."
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
-    "field": "/normalization_warnings/0/raw_value",
-    "kind": "finding",
-    "value": "UOQ"
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
-    "field": "/normalization_warnings/0/source_field",
-    "kind": "finding",
-    "value": "location"
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
     "field": "/record_type",
     "kind": "finding",
     "value": "finding"
@@ -3195,30 +3089,6 @@
     "field": "/laterality",
     "kind": "finding",
     "value": "R"
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
-    "field": "/normalization_warnings/0/code",
-    "kind": "finding",
-    "value": "unknown_location_code"
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
-    "field": "/normalization_warnings/0/message",
-    "kind": "finding",
-    "value": "Unknown MagView location code: 'LIQ'."
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
-    "field": "/normalization_warnings/0/raw_value",
-    "kind": "finding",
-    "value": "LIQ"
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
-    "field": "/normalization_warnings/0/source_field",
-    "kind": "finding",
-    "value": "location"
    },
    {
     "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",

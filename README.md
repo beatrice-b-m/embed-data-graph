@@ -92,7 +92,6 @@ assert patient is not None and exam is not None and finding is not None
 assert finding.laterality is Laterality.LEFT
 assert finding.interpretation.assessment.code == "S"
 assert finding.interpretation.assessment.meaning == "Suspicious"
-assert not finding.normalization_warnings
 assert not report.issues
 
 exam.update(description="reviewed")

@@ -18,8 +18,6 @@ from embed_data_graph.clinical.exams import Exam
 from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding, UnresolvedClinicalRecord
 from embed_data_graph.clinical.findings import (
     Finding,
-    FindingNormalizationEvidence,
-    FindingNormalizationWarning,
     FindingRecordType,
 )
 from embed_data_graph.clinical.histories import (
@@ -1234,8 +1232,6 @@ def _load_findings(
             issues,
         )
         source = _semantic_source(group)
-        evidence = anatomy["evidence"]
-        warnings = anatomy["warnings"]
         updates = {
             "laterality": laterality,
             "finding_type": fields.get("finding_type"),
@@ -1244,15 +1240,11 @@ def _load_findings(
             "source_location_codes": anatomy["location_codes"],
             "source_depth_codes": anatomy["depth_codes"],
             "source_distance_codes": anatomy["distance_codes"],
-            "normalization_evidence": evidence,
-            "normalization_warnings": warnings,
             "record_type": record_type,
         }
         dependencies = {
             "interpretation": ("assessment", "recommendation"),
             "anatomical_position": ("laterality", "location", "depth", "distance"),
-            "normalization_evidence": ("laterality", "location", "depth", "distance"),
-            "normalization_warnings": ("laterality", "location", "depth", "distance"),
         }
         managed_updates = {}
         for name, value in updates.items():
@@ -1294,9 +1286,7 @@ def _load_findings(
                 source_location_codes=updates.get("source_location_codes", {}),
                 source_depth_codes=updates.get("source_depth_codes", {}),
                 source_distance_codes=updates.get("source_distance_codes", {}),
-                normalization_evidence=updates.get("normalization_evidence", ()),
                 descriptors=updates.get("descriptors", {}),
-                normalization_warnings=updates.get("normalization_warnings", ()),
                 record_type=updates.get("record_type", record_type),
                 source=source,
             )
@@ -1691,8 +1681,6 @@ def _finding_anatomy(
     distance_codes = {"distance": distance_raw} if distance_raw is not None else {}
     has_anatomy = any(value is not None for value in (location, depth, distance_raw))
     position: Optional[AnatomicalPosition] = None
-    evidence: list[FindingNormalizationEvidence] = []
-    warnings: list[FindingNormalizationWarning] = []
     source = _semantic_source(rows)
     if has_anatomy:
         normalized = normalize_magview_location(
@@ -1701,41 +1689,14 @@ def _finding_anatomy(
             depth_code=depth,
         )
         position = normalized.position
-        source_fields = {
-            "location_code": ("location", location),
-            "depth_code": ("depth", depth),
-            "laterality": ("laterality", laterality.value),
-        }
-        for item in normalized.evidence:
-            source_field, raw_value = source_fields.get(
-                item.field, (item.field, item.raw_value)
-            )
-            evidence.append(
-                FindingNormalizationEvidence(
-                    source=source,
-                    source_field=source_field,
-                    raw_value=raw_value,
-                    normalized_kind=item.normalized_kind,
-                    normalized_value=item.normalized_value,
-                )
-            )
-        for warning in normalized.warnings:
-            source_field, raw_value = source_fields.get(
-                warning.field or "", (warning.field or "location", warning.raw_value)
-            )
-            warnings.append(
-                FindingNormalizationWarning(
-                    source=source,
-                    source_field=source_field,
-                    raw_value=raw_value,
-                    code=warning.code,
-                    message=warning.message,
-                )
-            )
+        # MODEL-10: normalization warnings are load issues about the finding;
+        # the raw codes stay in source_*_codes and source_values.
+        source_fields = {"location_code": "location", "depth_code": "depth", "laterality": "laterality"}
         for warning in normalized.warnings:
             issues.append(
                 issue(registered(warning.code), warning.message, source=source, subject=("finding", key),
-                      context={"identity": key})
+                      context={"identity": key, "field": source_fields.get(warning.field or "", warning.field),
+                               "value": warning.raw_value})
             )
     distance: Optional[float] = None
     if distance_raw is not None:
@@ -1773,8 +1734,6 @@ def _finding_anatomy(
         "location_codes": location_codes,
         "depth_codes": depth_codes,
         "distance_codes": distance_codes,
-        "evidence": tuple(evidence),
-        "warnings": tuple(warnings),
     }
 
 
@@ -1894,8 +1853,6 @@ def _finding_field(name: str) -> str:
         "source_location_codes": "location",
         "source_depth_codes": "depth",
         "source_distance_codes": "distance",
-        "normalization_evidence": "location",
-        "normalization_warnings": "location",
         "record_type": "record_type",
     }.get(name, name)
 

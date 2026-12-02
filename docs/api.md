@@ -71,7 +71,7 @@ module of their own:
 | Module | Contents |
 |---|---|
 | `embed_data_graph.clinical.attributes` | Patient attribute observations and resolution |
-| `embed_data_graph.clinical.findings` | Finding normalization evidence and warnings, record types |
+| `embed_data_graph.clinical.findings` | Finding record types |
 | `embed_data_graph.clinical.histories` | Reported medication, procedure and cancer history |
 | `embed_data_graph.clinical.incomplete` | Records kept without a complete identity |
 | `embed_data_graph.core.anatomy` | Anatomical position, quadrant and clock values |
@@ -764,7 +764,10 @@ its output is JSON-ready only when those metadata values already are.
 
 MagView normalization recognizes its source codes, such as `W` for upper outer,
 `OU` for outer and `IN` for inner. The earlier quickstart's `UOQ` was unrecognized;
-examples now use `W` and assert that finding normalization emits no warnings.
+examples now use `W` and assert that loading emits no issues. Location, depth
+and laterality warnings are load issues whose subject is the finding, with the
+source `field` and raw `value` in their context; digits 1–9 in `depth` are the
+catalog's grid codes and set no depth third.
 
 Incomplete source rows are available through `Exam.unkeyed_findings` and
 `Patient.invalid_accession_records`; their typed records are documented in
