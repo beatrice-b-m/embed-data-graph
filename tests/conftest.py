@@ -7,4 +7,4 @@ Tests import the installed ``embed_data_graph``. Pytest puts this directory on
 
 def pytest_addoption(parser):
     parser.addoption("--update-goldens", action="store_true", default=False,
-                     help="rewrite tests/golden_snapshot.json from the current behavior")
+                     help="rewrite the golden files (tests/golden_snapshot.json, tests/golden_schemas.json) from the current behavior")
