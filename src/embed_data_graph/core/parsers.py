@@ -29,7 +29,7 @@ from datetime import date, datetime
 from enum import Enum
 from math import isfinite
 from numbers import Integral, Real
-from typing import Any, Callable, Dict, Hashable, Mapping, Optional, Tuple, Type
+from typing import Any, Callable, Dict, FrozenSet, Hashable, Mapping, Optional, Tuple, Type
 
 from embed_data_graph.core.codes import Code, Vocabulary
 from embed_data_graph.core.dates import parse_clinical_date, parse_clinical_day
@@ -40,12 +40,14 @@ __all__ = [
     "CALENDAR_YEAR",
     "CLINICAL_DATETIME",
     "CLINICAL_DAY",
+    "CLINICAL_DAY_TEXT",
     "CLOCK_HOUR",
     "CODE",
     "EXAM_AGE",
     "FLAG01",
     "HISTORY_AGE",
     "IDENTIFIER",
+    "LIFE_EVENT_AGE",
     "MONTH",
     "NUMBER",
     "PLAUSIBILITY",
@@ -57,6 +59,7 @@ __all__ = [
     "enum_parser",
     "identifier",
     "is_missing",
+    "lenient_enum_parser",
     "number",
     "plausibility_checks",
     "scalar",
@@ -244,6 +247,10 @@ class Parser[T]:
         Returns the ``(minimum, maximum)`` plausibility range, read when
         ``validate`` runs so a range may depend on today's date. Default None:
         no range.
+    not_reported : frozenset, optional
+        ``compare`` keys of populated values that the source writes for "not
+        reported", such as a life-event age of 0. They parse to None and are
+        not errors; the raw value stays in ``source_values``. Default empty.
     """
 
     name: str
@@ -252,9 +259,10 @@ class Parser[T]:
     compare: Callable[[Any], Hashable] = field(default=_compare_identifier)
     unknown: Optional[T] = None
     bounds: Optional[Callable[[], Tuple[float, float]]] = None
+    not_reported: FrozenSet[Hashable] = frozenset()
 
     def parse(self, value: Any) -> Optional[T]:
-        """Return the typed value; None for a missing value.
+        """Return the typed value; None for a missing or not-reported value.
 
         Raises
         ------
@@ -264,6 +272,8 @@ class Parser[T]:
 
         value = scalar(value)
         if is_missing(value):
+            return None
+        if self.not_reported and self.compare(value) in self.not_reported:
             return None
         parsed = self.convert(value)
         if parsed is None:
@@ -303,6 +313,11 @@ FLAG01: Parser[bool] = Parser("flag01", _flag01, "boolean")
 CLINICAL_DAY: Parser[date] = Parser("clinical_day", parse_clinical_day, "datetime",
                                     compare=_comparing(parse_clinical_day))
 """Reported calendar day, by the shared clinical date grammar."""
+CLINICAL_DAY_TEXT: Parser[str] = Parser("clinical_day", lambda value: None if (day := parse_clinical_day(value))
+                                         is None else day.isoformat(), "datetime",
+                                         compare=_comparing(parse_clinical_day))
+"""Reported calendar day as ISO ``YYYY-MM-DD`` text, for attributes typed ``str``
+such as ``Exam.exam_date``; a datetime64 cell and its CSV text give one value."""
 CLINICAL_DATETIME: Parser[datetime] = Parser("clinical_datetime", parse_clinical_date, "datetime",
                                              compare=_comparing(parse_clinical_date))
 """Naive-UTC instant, by the shared clinical date grammar."""
@@ -361,11 +376,35 @@ def enum_parser[E: Enum](enum: Type[E]) -> Parser[E]:
     return Parser(f"enum:{enum.__name__}", convert, "string", unknown=unknown)
 
 
+def lenient_enum_parser[E: Enum](enum: Type[E]) -> Parser[E]:
+    """Parser reading a coercible enum that never fails on a populated value.
+
+    For source columns whose valid codes outnumber the enum, such as DICOM
+    ``ViewPosition`` (``XCCM``, ``AT``, ``SPECIMEN`` ...) or EMBED
+    ``FinalImageType`` (``ROI_SSC``, ``other``). An unrecognized code reads as
+    the UNKNOWN member and is not a ``value_parse`` error; the code itself is
+    kept by a text view of the same column and in ``source_values``.
+
+    Examples
+    --------
+    >>> from embed_data_graph.core.primitives import ViewPosition
+    >>> lenient_enum_parser(ViewPosition).parse("XCCM")
+    <ViewPosition.UNKNOWN: 'UNKNOWN'>
+    """
+
+    unknown = getattr(enum, "UNKNOWN", None)
+    coerce: Callable[[Any], E] = getattr(enum, "coerce")
+    return Parser(f"lenient_enum:{enum.__name__}", coerce, "string", compare=_comparing(code), unknown=unknown)
+
+
 # -- plausibility ranges (CORE-10) -----------------------------------------------
 
 HISTORY_AGE: Parser[float] = Parser("history_age", number, "number", bounds=lambda: (0, 130))
 """Reported age in a patient history, 0–130."""
-EXAM_AGE: Parser[float] = Parser("exam_age", number, "number", bounds=lambda: (1, 89))
+LIFE_EVENT_AGE: Parser[float] = Parser("life_event_age", number, "number", compare=_comparing(number),
+                                       not_reported=frozenset({0}))
+"""Reported age at menarche, menopause or first pregnancy; 0 means not reported (K7)."""
+EXAM_AGE: Parser[float] = Parser("exam_age", number, "number", compare=_comparing(number), bounds=lambda: (1, 89))
 """Patient age at exam; EMBED top-codes at 89, and zero is a data-quality error."""
 BIRTH_YEAR: Parser[int] = Parser("birth_year", whole_number, "integer", bounds=lambda: (1800, date.today().year))
 """Birth year, 1800 to the current year."""

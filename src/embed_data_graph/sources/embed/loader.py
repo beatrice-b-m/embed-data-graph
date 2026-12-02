@@ -57,6 +57,7 @@ from embed_data_graph.sources.embed._identity import apply_space_pairs, requeste
 from embed_data_graph.sources.embed.spaces import TableVersion
 from embed_data_graph.sources.embed.specs import ColumnLevel
 from embed_data_graph.sources.embed._router import route_values
+from embed_data_graph.sources.embed._views import materialize_views
 from embed_data_graph.core.identity import Space
 from embed_data_graph.sources.embed._histories import (
     normalize_cancer_history,
@@ -566,12 +567,14 @@ def load_embed(
     )
     apply_space_pairs(graph, space_plan, mode, issues)
     _apply_patient_claims(graph, claims, mode, release)
+    graph._loads += 1
+    touched = route_values(graph, column_maps, materialized, space_plan.raw_rows, space_plan.table_spaces,
+                           release=release, source_scope=resolved_scope, load=graph._loads, merge=mode == "merge",
+                           issues=issues)
+    materialize_views(graph, touched, column_maps, space_plan.read_columns, merge=mode == "merge", issues=issues)
+    # Exam dates and series UIDs are typed by the views, so checks reading them run after.
     _report_patient_conflicts(graph, claims, materialized["images"], column_maps["images"], issues)
     _report_history_anchors(graph, history_patients, issues)
-    graph._loads += 1
-    route_values(graph, column_maps, materialized, space_plan.raw_rows, space_plan.table_spaces,
-                 release=release, source_scope=resolved_scope, load=graph._loads, merge=mode == "merge",
-                 issues=issues)
 
     if issues:
         graph.load_issues = tuple(dict.fromkeys((*graph.load_issues, *issues)))
@@ -1061,41 +1064,16 @@ def _load_exams(
     issues: list[Issue],
     claims: Claims,
 ) -> None:
+    """Register each addressed exam and record its patient claims.
+
+    The exam's typed attributes are set after routing, from the raw values
+    the load stored on it (``views.VIEWS["exam"]``, ``_views``).
+    """
+
     groups = _group_rows(rows, columns, ("accession",), "exam", issues)
     for key in sorted(groups, key=repr):
-        group = groups[key]
         exam = _ensure_exam(graph, key)
-        fields, conflicts = _combine_fields(
-            group,
-            columns,
-            {
-                "exam_date": text,
-                "accession_type": text,
-                "total_left_findings": number,
-                "total_right_findings": number,
-                "exam_description": text,
-                "density": _decoder(vocabulary.DENSITY),
-                "exam_type": _decoder(vocabulary.EXAM_TYPE, uppercase=False),
-                "visit_type": _decoder(vocabulary.VISIT_TYPE),
-                "modality": _decoder(vocabulary.EXAM_MODALITY),
-                "patient_age": number,
-                "location_id": identifier,
-            },
-            "exam",
-            key,
-            issues,
-        )
-        renamed = {"exam_description": "description"}
-        updates = _updates_for_mode(
-            {renamed.get(name, name): value for name, value in fields.items()},
-            {renamed.get(name, name): value for name, value in conflicts.items()},
-            mode,
-        )
-        if mode == "merge":
-            reconcile_merge(_current(exam, updates), updates, grain="exam", key=key, issues=issues)
-        if updates:
-            graph.update(exam, **updates)
-        _claim_exam_from_rows(graph, exam, group, columns, claims)
+        _claim_exam_from_rows(graph, exam, groups[key], columns, claims)
 
 
 def _split_finding_groups(

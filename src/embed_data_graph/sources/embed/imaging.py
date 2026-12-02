@@ -9,13 +9,11 @@ from typing import Any, Iterable, Mapping, Optional, Tuple
 
 from embed_data_graph.clinical.exams import Exam
 from embed_data_graph.clinical.patients import Patient
-from embed_data_graph.core.primitives import ImageModality, Laterality, ViewPosition
 from embed_data_graph.core.source import Issue
 from embed_data_graph.imaging.images import MammogramImage
 from embed_data_graph.imaging.rois import RegionOfInterest
 from embed_data_graph.sources.embed._values import (
-    Claims, cell, identifier, is_missing, outside_graph_issue, record_claims, text, whole_number)
-from embed_data_graph.sources.embed._reconcile import reconcile_merge
+    Claims, cell, identifier, is_missing, outside_graph_issue, record_claims)
 from embed_data_graph.sources.embed.issue_codes import IssueCode, issue
 
 
@@ -38,22 +36,11 @@ def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mappin
         if observation is not None:
             groups[observation["group"]].append(observation)
     for key, observations in groups.items():
+        # Typed fields come from the raw values after routing (views.VIEWS["image"]).
         first = observations[0]
         derivative = first["derived_from"] is not None
         image = graph.image(first["image_id"]) if derivative else (
             graph.source_image(first["source_sop_instance_uid"]) if first["source_sop_instance_uid"] else graph.image(first["image_id"]))
-        fields: dict[str, Any] = {}
-        managed = set().union(*(item["managed"] for item in observations))
-        for field in sorted(managed):
-            values = _distinct(item["fields"].get(field) for item in observations)
-            if len(values) > 1:
-                _issue(issues, "conflicting_value", "Conflicting populated image values become unknown",
-                       subject=("image", key), grain="image", identity=key, field=field, values=values)
-                fields[field] = _unknown(field)
-            elif values:
-                fields[field] = values[0]
-            elif mode == "refresh":
-                fields[field] = _unknown(field)
         # Parent identity is an association; absent/null rows do not erase it.
         accession_values = _distinct(item["accession"] for item in observations)
         patient_values = _distinct(item["patient"] for item in observations)
@@ -63,15 +50,12 @@ def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mappin
         if image is None:
             try:
                 image = graph.register(MammogramImage(first["image_id"], source_sop_instance_uid=first["source_sop_instance_uid"],
-                    source_paths=aliases, derived_from=first["derived_from"], accession_number=accession, patient_id=patient, **fields))
+                    source_paths=aliases, derived_from=first["derived_from"], accession_number=accession, patient_id=patient))
             except (ValueError, TypeError) as exc:
                 _issue(issues, "image_registration_failed", str(exc), subject=("image", first["image_id"]),
                        image_id=first["image_id"])
                 continue
         else:
-            if mode == "merge":
-                reconcile_merge({name: getattr(image, name, None) for name in fields}, fields, grain="image", key=key, issues=issues)
-            graph.update(image, **fields)
             graph.update(image, source_paths=set(image.source_paths) | aliases)
             if accession is not None and image.accession_number != accession:
                 graph.update(image, accession_number=accession)
@@ -157,64 +141,10 @@ def _observation(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], i
     if not image_id:
         _issue(issues, "unresolved_image_identity", "Image needs an explicit ID, an explicit SOP UID or a source path ending in <SOP>.dcm", path=path)
         return None
-    fields: dict[str, Any] = {}
-    scalar_map = {"laterality": "laterality", "view_position": "view_position", "height": "height", "width": "width",
-                  "frame_count": "frame_count", "study_instance_uid": "study_instance_uid", "series_instance_uid": "series_instance_uid",
-                  "coordinate_frame_id": "coordinate_frame_id", "derived_image_type": "derived_image_type",
-                  "manufacturer": "manufacturer", "series_description": "series_description",
-                  "dicom_image_type": "dicom_image_type", "view_modifier": "view_modifier",
-                  "spot_magnification": "spot_magnification"}
-    if _supplied(row, columns, "view_position"):
-        # The supplied text is kept so modified views stay distinguishable
-        # from the base view they coerce to.
-        fields["source_view_position"] = text(_mapped(row, columns, "view_position"))
-        if fields["source_view_position"] is not None:
-            fields["source_view_position"] = fields["source_view_position"].upper() or None
-    for semantic, field in scalar_map.items():
-        if _supplied(row, columns, semantic):
-            raw = _mapped(row, columns, semantic)
-            if not is_missing(raw):
-                if semantic == "laterality":
-                    raw = Laterality.coerce(raw)
-                elif semantic == "view_position":
-                    raw = ViewPosition.coerce(raw)
-                elif semantic in _TEXT_FIELDS:
-                    raw = text(raw) or None
-                elif semantic == "spot_magnification":
-                    flag = _flag(raw)
-                    if flag is None:
-                        _issue(issues, "image_flag_parse", "Image flag is not 0 or 1", subject=subject, field=semantic, value=raw)
-                    raw = flag
-                elif semantic in {"height", "width", "frame_count"}:
-                    count = whole_number(raw)
-                    if count is None:
-                        _issue(issues, "image_numeric_parse", "Image dimension/frame fact is not a whole number", subject=subject,
-                               field=semantic, value=raw)
-                    raw = count
-                fields[field] = raw
-            else:
-                fields[field] = None
-    if _supplied(row, columns, "modality") or _supplied(row, columns, "derived_image_type"):
-        raw_modality = _mapped(row, columns, "modality")
-        raw_type = _mapped(row, columns, "derived_image_type")
-        inferred = ImageModality.coerce(raw_type)
-        fields["modality"] = inferred if inferred is not ImageModality.UNKNOWN else ImageModality.coerce(raw_modality)
-        if _supplied(row, columns, "modality"):
-            fields["source_modality"] = identifier(raw_modality)
-        if is_missing(raw_modality) and is_missing(raw_type):
-            fields["modality"] = None
-    if "frame_count" in fields and fields.get("modality") is not ImageModality.DBT:
-        # ImagesInAcquisition is a frame count only for DBT images; on other
-        # image types it must not be interpreted as frames.
-        fields["frame_count"] = None
-    if parsed:
-        for field in ("study_instance_uid", "series_instance_uid"):
-            if fields.get(field) is None:
-                fields[field] = parsed[field]
     return {"group": image_id if derived is not None else uid or image_id, "image_id": image_id,
             "source_sop_instance_uid": uid, "source_paths": {path} if path else set(), "derived_from": derived,
             "patient": explicit_patient or (parsed["patient_id"] if parsed else None),
-            "accession": identifier(_mapped(row, columns, "accession")), "managed": set(fields), "fields": fields}
+            "accession": identifier(_mapped(row, columns, "accession"))}
 
 
 def _roi_image(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], image_columns: Mapping[str, Optional[str]], graph: Any,
@@ -314,13 +244,6 @@ def _signature(collection: tuple[RegionOfInterest, ...]) -> Any:
     return tuple((roi.coordinates, roi.source_frame_indices, roi.frame_provenance, roi.frame_derivation_method, roi.confidence, roi.annotation_source, roi.coordinate_frame_id) for roi in collection)
 
 
-def _supplied(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], semantic: str) -> bool:
-    """Return whether the row carries the bound column, including an explicit null."""
-
-    physical = columns.get(semantic)
-    return physical is not None and physical in row
-
-
 def _mapped(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], semantic: str) -> Any:
     """Return the row's value for a semantic field, or None when unbound or missing."""
 
@@ -333,22 +256,6 @@ def _distinct(values: Iterable[Any]) -> list[Any]:
         if not is_missing(value) and value not in result:
             result.append(value)
     return result
-
-
-_TEXT_FIELDS = frozenset({"manufacturer", "series_description", "dicom_image_type", "view_modifier"})
-
-
-def _flag(value: Any) -> Optional[bool]:
-    """Return True for 1 and False for 0 (numeric or text), else None."""
-
-    if isinstance(value, bool):
-        return value
-    number = whole_number(value)
-    return {1: True, 0: False}.get(number) if number is not None else None
-
-
-def _unknown(field: str) -> Any:
-    return {"laterality": Laterality.UNKNOWN, "view_position": ViewPosition.UNKNOWN, "modality": ImageModality.UNKNOWN}.get(field)
 
 
 def _literal(value: Any) -> Any:

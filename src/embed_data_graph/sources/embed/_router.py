@@ -23,6 +23,10 @@ Rules
 * History and body-measurement rows have no entity of their own and several
   rows per patient; their history- and measurement-level columns are not
   routed (their patient-level key columns are).
+
+``route_values`` also returns, for every entity it wrote to, the values this
+load's rows supplied per table (without the values a merge kept from the
+segment it replaced). Typed views parse those (``_views``).
 """
 
 from __future__ import annotations
@@ -41,6 +45,9 @@ from embed_data_graph.core.source_store import (
 )
 from embed_data_graph.sources.embed.issue_codes import issue
 from embed_data_graph.sources.embed.specs import ColumnLevel, TableSpec
+
+Touched = Dict[int, Tuple[Any, Dict[str, Dict[str, Any]]]]
+"""Entity id to ``(entity, {table: {column: raw value this load supplied}})``."""
 
 # Levels whose rows have no entity of their own; their columns stay unrouted.
 _UNROUTED_LEVELS = frozenset({"history", "measurement"})
@@ -102,6 +109,7 @@ class _Router:
         self.load = load
         self.merge = merge
         self.pool = LayoutPool()
+        self.touched: Touched = {}
         self._split: Optional[Dict[Tuple[str, str], List[Any]]] = None
 
     # -- entity lookup -------------------------------------------------------
@@ -191,8 +199,20 @@ class _Router:
                 None if (pid := patient_id(row)) is None or (rid := record(row)) is None
                 else g.get("registry", (pid, rid)))
         if "image" in spec.keys:
-            path = column("source_path", own if own.get("source_path") else bound["images"])
-            lookups["image"] = lambda row: (p := path(row)) is not None and g.image_at_path(p) or None
+            image_columns = own if own.get("source_path") else bound["images"]
+            path = column("source_path", image_columns)
+            image_id = column("image_id", image_columns)
+            sop_uid = column("source_sop_instance_uid", image_columns)
+
+            def image(row: Mapping[str, Any]) -> Any:
+                # The image adapter's own order: an explicit ID, then the path, then the SOP.
+                if (explicit := image_id(row)) is not None and (found := g.image(explicit)) is not None:
+                    return found
+                if (p := path(row)) is not None and (found := g.image_at_path(p)) is not None:
+                    return found
+                return (uid := sop_uid(row)) is not None and g.source_image(uid) or None
+
+            lookups["image"] = image
         return lookups
 
     # -- routing -------------------------------------------------------------
@@ -238,7 +258,7 @@ class _Router:
             table_columns.append(column)
             return level
 
-        stores: Dict[int, Tuple[Any, Dict[str, Any]]] = {}
+        stores: Dict[int, Tuple[Any, Dict[str, Any], Dict[str, Any]]] = {}
         plans: Dict[Tuple[str, ...], Tuple[Tuple[ColumnLevel, Tuple[str, ...]], ...]] = {}
         for key_row, raw_row in rows:
             direct: Dict[ColumnLevel, Any] = {}
@@ -279,17 +299,22 @@ class _Router:
                     seed = self._seed(entity, table)
                     if not seed:
                         # The common case: the entity's first row in this load.
-                        stores[id(entity)] = (entity, {name: _raw(raw_row[name]) for name in names})
+                        values = {name: _raw(raw_row[name]) for name in names}
+                        stores[id(entity)] = (entity, values, values)
                         continue
-                    entry = (entity, seed)
+                    entry = (entity, seed, {})
                     stores[id(entity)] = entry
-                store = entry[1]
+                _, store, fresh = entry
                 for name in names:
-                    _combine(store, name, _raw(raw_row[name]))
+                    value = _raw(raw_row[name])
+                    _combine(store, name, value)
+                    if fresh is not store:
+                        _combine(fresh, name, value)
 
         provenance = Provenance(table, self.release, self.source_scope, self.load)
         layouts: Dict[Tuple[str, ...], Tuple[Tuple[str, Optional[str]], ...]] = {}
-        for entity, values in stores.values():
+        for entity, values, fresh in stores.values():
+            self.touched.setdefault(id(entity), (entity, {}))[1][table] = fresh
             names = tuple(values)
             layout = layouts.get(names)
             if layout is None:
@@ -340,7 +365,7 @@ def route_values(graph: Any, columns: Mapping[str, Any], tables: Mapping[str, Se
                  raw_rows: Mapping[str, Mapping[int, Mapping[str, Any]]],
                  spaces: Mapping[str, Tuple[Mapping[str, Optional[str]], Mapping[str, str]]],
                  *, release: Optional[str], source_scope: str, load: int, merge: bool,
-                 issues: List[Issue]) -> None:
+                 issues: List[Issue]) -> Touched:
     """Store every routed column of every loaded table on its level's entity.
 
     Parameters
@@ -359,6 +384,13 @@ def route_values(graph: Any, columns: Mapping[str, Any], tables: Mapping[str, Se
         Provenance and mode of this load.
     issues : list of Issue
         Receives ``default_level_columns``.
+
+    Returns
+    -------
+    dict
+        Entity id to ``(entity, {table: {column: raw value}})`` for every
+        entity written to: the values this load's rows supplied, combined per
+        column like the stored segment but without values a merge kept.
     """
 
     router = _Router(graph, columns, release, source_scope, load, merge)
@@ -369,3 +401,4 @@ def route_values(graph: Any, columns: Mapping[str, Any], tables: Mapping[str, Se
         column_spaces, partners = spaces.get(table, ({}, {}))
         pairs = [(row.mapping, raw.get(row.ordinal, row.mapping)) for row in rows]
         router.route_table(table, pairs, column_spaces, partners, issues)
+    return router.touched

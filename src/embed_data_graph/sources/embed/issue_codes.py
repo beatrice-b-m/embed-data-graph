@@ -62,7 +62,7 @@ IssueCode = Literal[
     "conflicting_ml", "conflicting_si", "conflicting_depth",
     # images and ROIs
     "image_registration_failed", "derivative_requires_image_id", "unresolved_image_identity",
-    "source_sop_path_mismatch", "source_patient_path_mismatch", "image_flag_parse", "image_numeric_parse",
+    "source_sop_path_mismatch", "source_patient_path_mismatch",
     "invalid_roi_collection", "conflicting_roi_collections", "unresolved_roi_identity", "roi_image_collision",
 ]
 """Literal type of every registered code."""
@@ -98,8 +98,8 @@ ISSUE_SEVERITY: Mapping[str, IssueSeverity] = MappingProxyType({
     "conflicting_clock_code": _W, "conflicting_clock_quadrant": _W, "conflicting_location_category": _W,
     "conflicting_ml": _W, "conflicting_si": _W, "conflicting_depth": _W,
     "image_registration_failed": _E, "derivative_requires_image_id": _E, "unresolved_image_identity": _E,
-    "source_sop_path_mismatch": _E, "source_patient_path_mismatch": _E, "image_flag_parse": _E,
-    "image_numeric_parse": _E, "invalid_roi_collection": _E, "conflicting_roi_collections": _E,
+    "source_sop_path_mismatch": _E, "source_patient_path_mismatch": _E,
+    "invalid_roi_collection": _E, "conflicting_roi_collections": _E,
     "unresolved_roi_identity": _E, "roi_image_collision": _E,
 })
 """Read-only map from every issue code ``load_embed`` emits to its severity."""

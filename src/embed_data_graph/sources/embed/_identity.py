@@ -61,6 +61,9 @@ class SpacePlan:
     # with its original-to-anonymized partner names.
     raw_rows: dict[str, dict[int, Any]] = field(default_factory=dict)
     table_spaces: dict[str, tuple[Mapping[str, Optional[str]], dict[str, str]]] = field(default_factory=dict)
+    # For typed views: a bound non-identity column whose value this graph's
+    # primary space reads from another column (its partner), or from none.
+    read_columns: dict[str, dict[str, Optional[str]]] = field(default_factory=dict)
 
     def reverse(self, kind: str) -> dict[str, set[str]]:
         result: dict[str, set[str]] = {}
@@ -143,6 +146,8 @@ def resolve_spaces(
         plan.table_spaces[table] = (spaces.spaces, partners)
         result[table] = rows
         table_slots[table] = slots
+        plan.read_columns[table] = {slot.column: slot.read for slot in slots
+                                    if slot.kind is None and slot.read != slot.column}
     if read_phi:
         graph._read_phi = True
 

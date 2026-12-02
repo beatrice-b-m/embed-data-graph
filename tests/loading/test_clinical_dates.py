@@ -35,5 +35,15 @@ def test_as_of_accepts_clinical_date_text():
 
 def test_unsupported_date_text_is_flagged_and_not_projected():
     graph = _graph("2020-W10-3")
-    assert "date_format" in {i.code for i in validate(graph.exam("A")).issues}
+    (parse,) = [i for i in graph.load_issues if i.code == "value_parse" and i.context["field"] == "exam_date"]
+    assert parse.subject == ("exam", "A") and parse.context["value"] == "2020-W10-3"
+    assert graph.exam("A").exam_date is None
+    assert graph.exam("A").source_values.raw("studydate_anon") == "2020-W10-3"
     assert graph.records("exams")[0]["exam_date"] is None
+
+
+@pytest.mark.parametrize("study_date", ["2020-03-04", "20200304", "03/04/2020", "2020-03-04 00:00:00"])
+def test_exam_date_is_the_reported_day_as_iso_text(study_date):
+    """S3-014: every date form gives one ISO day, so parquet and CSV reads agree."""
+
+    assert _graph(study_date).exam("A").exam_date == "2020-03-04"
