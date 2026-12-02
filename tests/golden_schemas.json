@@ -750,6 +750,10 @@
    [
     "spacing_between_slices",
     "number"
+   ],
+   [
+    "dicom_image_type",
+    "string"
    ]
   ],
   "key": [
