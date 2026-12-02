@@ -18,7 +18,8 @@ def sample():
                   "path1": "1", "cancer_outcome_registry_id": "R"},
                  {"empi_anon": "Q", "acc_anon": "B", "numfind": 1, "asses": "N", "studydate_anon": "bad"}],
         images=[{"empi_anon": "P", "acc_anon": "A", "anon_dicom_path": "I.dcm", "ROI_coords": [[0, 0, 10, 10]]}],
-        registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "R", "DATE_OF_DIAGNOSIS_ANON": "2020-01-04"}],
+        registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "R", "TUMOR_RECORD_NUMBER": "1",
+                   "DATE_OF_DIAGNOSIS_ANON": "2020-01-04"}],
     ).graph
 
 
@@ -121,7 +122,7 @@ def test_unknown_schema_rejected_and_schemas_cannot_be_mutated():
     (None, None),
 ])
 def test_date_contract_is_shared_by_records_and_frames(value, expected):
-    graph = load_embed(registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "R", "DATE_OF_DIAGNOSIS_ANON": value}]).graph
+    graph = load_embed(registry=[{"empi_anon": "P", "TUMOR_RECORD_NUMBER": "1", "DATE_OF_DIAGNOSIS_ANON": value}]).graph
     row, = graph.records("registry")
     assert row["diagnosis_date"] == expected
     frame_value = graph.table("registry").diagnosis_date.iloc[0]
@@ -275,7 +276,7 @@ def test_clinical_conflict_issues_join_the_record_whose_value_they_nulled():
     columns = {"pathology": {"record_id": "report_id"}}
     row = {"empi_anon": "P", "acc_anon": "A", "numfind": 1, "report_id": "R1", "path_severity": 4}
     graph = load_embed(pathology=[row, {**row, "path_severity": 5}], columns=columns,
-                       registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "R", "T_Stage": stage}
+                       registry=[{"empi_anon": "P", "TUMOR_RECORD_NUMBER": "1", "T_Stage": stage}
                                  for stage in ("T1", "T2")]).graph
     issues = [r for r in graph.records("issues") if r["code"] == "conflicting_value"]
     pathology, = graph.records("pathology")
@@ -291,15 +292,15 @@ def test_unkeyed_registry_projects_same_typed_facts_as_keyed_registry():
            "HISTOLOGY_ICDO3": 8520.0, "BEHAVIOR_ICDO3": 2.0, "PRIMARY_SITE": "C504",
            "T_Stage": "T1", "N_Stage": "N0", "M_Stage": "M0", "STAGE_GRP": "I",
            "ESTROGEN_RECEPTOR": 1.0, "PROGESTERONE_RECEPTOR": 0.0, "HER2": 30.0, "VITAL_STATUS": 1.0}
-    graph = load_embed(registry=[row, {**row, "cancer_outcome_registry_id": "R"}]).graph
+    graph = load_embed(registry=[row, {**row, "TUMOR_RECORD_NUMBER": "1"}]).graph
     unkeyed, = graph.records("unresolved")
     keyed, = graph.records("registry")
     for field in graph.table_schema("registry").columns:
-        if field not in {"entity_key", "incomplete", "registry_id"}:
+        if field not in {"entity_key", "incomplete", "record_id"}:
             assert unkeyed[field] == keyed[field], field
     assert unkeyed["histology"] == "8520" and unkeyed["behavior"] == "2"
     assert unkeyed["icdo3"] == "8520/2" and unkeyed["laterality"] == "UNKNOWN"
-    assert unkeyed["registry_id"] is None and unkeyed["incomplete"]
+    assert unkeyed["record_id"] is None and unkeyed["incomplete"]
     assert len(graph.records("registry")) == len(graph.registry_entries) == 1
     frame = graph.table("unresolved")
     assert frame.diagnosis_date.iloc[0] == pd.Timestamp("2021-05-01")

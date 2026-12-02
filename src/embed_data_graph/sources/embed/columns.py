@@ -276,7 +276,7 @@ _REQUIRED = {
         {"patient_id", "performed_date", "procedure_type", "laterality"}
     ),
     "pathology": frozenset(),
-    "registry": frozenset({"patient_id", "registry_id"}),
+    "registry": frozenset({"patient_id", "record_id"}),
     "magview": frozenset(),
 }
 

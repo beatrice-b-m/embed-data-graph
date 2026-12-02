@@ -80,7 +80,7 @@ appended after `record_id`. These columns are null on other kinds.
 Unkeyed registry entries expose every typed registry fact in `unresolved`,
 including parsed `diagnosis_date`, normalized histology/behavior and `icdo3`,
 source and normalized laterality, stages, receptors and vital status. Their
-`registry_id` is null; the `registry` entity table still contains keyed entities
+`record_id` is null and `registry_id` is the row's group ID, if any; the `registry` entity table still contains keyed entities
 only. Raw registry payload remains in `unresolved_values` for audit.
 
 `record_key` is a fixed-length digest of the address and semantic record
@@ -315,6 +315,7 @@ Key: `entity_key`
 | `entity_key` | string |
 | `incomplete` | boolean |
 | `patient_id` | string |
+| `record_id` | string |
 | `registry_id` | string |
 | `diagnosis_date` | datetime |
 | `laterality` | string |
@@ -600,9 +601,9 @@ contains the opaque disambiguated graph number. Ordinary rows have null
 which remain unresolved, and `issues` records `ambiguous_finding_reference`.
 
 
-Registry tumor identities append `record_id` to the `registry` schema. The
-`unresolved` schema also appends this column for unkeyed registry rows that report
-a tumor number but lack a registry ID. The `exam_registry` link table expands a
-stored patient/registry group pointer into one row per registered tumor; exact
-triples stay exact and a group with no known entries retains its unresolved pair.
+Registry entries are keyed by `(patient_id, record_id)`, the tumor record
+number; `registry_id`, the group ID MagView points at, is a nullable column. The
+`exam_registry` link table lists an exam's exact entry references and expands
+each stored patient/registry group pointer into one row per registered tumor; a
+group with no known entries retains its unresolved pair.
 Expansion follows identifiers only and performs no clinical matching.

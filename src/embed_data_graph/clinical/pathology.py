@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import TYPE_CHECKING, Any, Dict, Hashable, Iterable, Mapping, Optional, Set, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, Hashable, Iterable, Mapping, Optional, Set, Tuple
 
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.identity import Space, SpaceIds
@@ -98,10 +98,12 @@ class PathologyObservation:
 class Pathology(MutableEntity):
     """A pathology bundle: reported diagnosis fields and descriptor slots.
 
-    MagView pathology belongs to the procedure it was reported for and is
-    keyed ``("procedure", ProcedureIdentity)``; an explicitly keyed record is
-    keyed ``(patient_id, record_id)``. The identity is never derived from a
-    row position, report date or diagnosis text.
+    MagView pathology is one result per procedure and finding, keyed
+    ``("procedure", ProcedureIdentity, (accession, finding_number))`` with the
+    finding number as reported; a row that names no finding is keyed by the
+    procedure alone, ``("procedure", ProcedureIdentity)``. An explicitly keyed
+    record is keyed ``(patient_id, record_id)``. The identity is never derived
+    from a row position, report date or diagnosis text.
 
     Parameters
     ----------
@@ -142,9 +144,11 @@ class Pathology(MutableEntity):
 
     Notes
     -----
-    ``patient_id``, ``procedure_identity`` and ``record_id`` are read-only views
-    of the key. Each documented key shape sets exactly one of the last two; any
-    other explicit identity leaves all three None.
+    ``patient_id``, ``procedure_identity``, ``finding_key`` and ``record_id``
+    are read-only views of the key. A procedure-keyed bundle sets
+    ``procedure_identity`` (and ``finding_key`` when the key names a finding);
+    a record-keyed one sets ``record_id``; any other explicit identity leaves
+    them all None.
 
     Examples
     --------
@@ -274,7 +278,7 @@ class Pathology(MutableEntity):
 
     @property
     def procedure_identity(self) -> Optional["ProcedureIdentity"]:
-        """The procedure a ``("procedure", ProcedureIdentity)`` key names, else None.
+        """The procedure a ``("procedure", ProcedureIdentity, ...)`` key names, else None.
 
         Present for MagView pathology, which belongs to the procedure it was
         reported for. The procedure entity itself may be missing from the
@@ -282,8 +286,22 @@ class Pathology(MutableEntity):
         """
 
         identity = self.identity
-        if isinstance(identity, tuple) and len(identity) == 2 and identity[0] == "procedure":
+        if isinstance(identity, tuple) and len(identity) in (2, 3) and identity[0] == "procedure":
             return identity[1]
+        return None
+
+    @property
+    def finding_key(self) -> Optional[Tuple[str, str]]:
+        """``(accession, finding_number)`` of a procedure x finding key, else None.
+
+        The finding number is the source number, so it stays the same when a
+        repeated number is split into findings by side; the finding itself
+        may be missing from the graph or split.
+        """
+
+        identity = self.identity
+        if isinstance(identity, tuple) and len(identity) == 3 and identity[0] == "procedure":
+            return identity[2]
         return None
 
     @property
@@ -329,14 +347,12 @@ class Pathology(MutableEntity):
         return graph.patient(patient_id) if graph is not None and patient_id else None
 
     def _scope_patient_id(self) -> Optional[str]:
-        # Identity is (patient_id, record_id) or ("procedure", ProcedureIdentity).
+        # Identity is (patient_id, record_id) or ("procedure", ProcedureIdentity[, finding]).
         identity = self.identity
-        if isinstance(identity, tuple) and len(identity) == 2:
-            owner, detail = identity
-            if owner == "procedure":
-                return getattr(detail, "patient_id", None)
-            if isinstance(owner, str):
-                return owner
+        if isinstance(identity, tuple) and len(identity) in (2, 3) and identity[0] == "procedure":
+            return getattr(identity[1], "patient_id", None)
+        if isinstance(identity, tuple) and len(identity) == 2 and isinstance(identity[0], str):
+            return identity[0]
         return None
 
     def _to_dict_data(self) -> Dict[str, Any]:
@@ -505,49 +521,57 @@ def _code_text(value: Any) -> Optional[str]:
 
 
 class CancerRegistryEntry(RegistryFacts, MutableEntity):
-    """A patient-scoped cancer-registry record that exams can be assigned to.
+    """One tumor record of a patient in the cancer registry.
 
-    The registry ID is meaningful only together with the patient ID. It is a
-    reference to a registry record, not itself a diagnosis or outcome.
+    Keyed by the patient and the registry's tumor record number
+    (``TUMOR_RECORD_NUMBER``), which is unique per patient. The registry
+    group ID (``cancer_outcome_registry_id``) is a nullable attribute: it is
+    often missing, several tumors can share it, and it is what MagView exams
+    point at. An entry is a reference to a registry record, not itself a
+    diagnosis or outcome.
 
     Parameters
     ----------
     patient_id : str
-        Patient the registry record belongs to; part of the key.
-    registry_id : str
-        Registry group ID within that patient; part of the key.
+        Patient the tumor record belongs to; part of the key.
+    record_id : str
+        Tumor record ID within that patient; part of the key.
     payload : mapping, optional
         Registry facts, copied into a new dict. Default None gives an empty dict.
     metadata : mapping, optional
         Consumer metadata, copied into a new dict. Default None gives an empty dict.
     source : SourceRef or None, optional
         Row the entry was read from. Default None.
-    record_id : str or None, optional
-        Tumor ID within this patient/registry group. Default None preserves the
-        two-part key; a supplied non-empty ID adds a third key component.
-        IDs are identifiers, not dates or row positions. Included in serialization.
+    registry_id : str or None, optional, keyword-only
+        Registry group ID. Default None: the entry is in no group, so no
+        group pointer reaches it. Not part of the key; changing it moves the
+        entry between groups.
 
     Raises
     ------
     ValueError
-        A required identifier or supplied record_id is empty or not a string.
+        ``patient_id`` or ``record_id`` is empty or not a string, or a
+        supplied ``registry_id`` is.
 
     Notes
     -----
-    Exam references to the two-part group reach every registered tumor in it.
-    A three-part reference names exactly one tumor. Payload and metadata are
-    mutable; graph copies independently copy them. No tumor outcome is inferred.
+    Exams reach entries two ways: ``Exam.registry_references`` holds exact
+    entry keys, and ``Exam.registry_group_references`` holds
+    ``(patient_id, registry_id)`` group pointers that reach every entry of
+    that group, including ones registered later. Payload and metadata are
+    mutable; graph copies independently copy them. No tumor outcome is
+    inferred.
 
     Examples
     --------
-    >>> CancerRegistryEntry("P", "R", record_id="1").identity
-    ('P', 'R', '1')
-    >>> CancerRegistryEntry("P", "R").identity
-    ('P', 'R')
+    >>> entry = CancerRegistryEntry("P", "1", registry_id="R")
+    >>> entry.identity, entry.registry_id
+    (('P', '1'), 'R')
     """
 
     kind = "registry"
-    __key_fields__ = ("patient_id", "registry_id", "record_id")
+    __key_fields__ = ("patient_id", "record_id")
+    _alias_fields = frozenset({"registry_id"})
 
     def _primary_ids(self, space: Space) -> SpaceIds:
         return SpaceIds(space, patient_id=self.patient_id)
@@ -559,11 +583,11 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
         return {space: SpaceIds(space, patient_id=ids.patient_id) for space, ids in patient._space_ids.items()}
 
     patient_id: str
-    """Patient the record belongs to; part of the key."""
-    registry_id: str
-    """Registry record ID within the patient; part of the key."""
-    record_id: Optional[str]
-    """Tumor ID within the registry group, or None for a legacy two-part key."""
+    """Patient the tumor record belongs to; part of the key."""
+    record_id: str
+    """Tumor record ID within the patient; part of the key."""
+    registry_id: Optional[str]
+    """Registry group ID that MagView exams point at, or None."""
     payload: Dict[str, Any]
     """Explicitly mapped registry fields."""
     metadata: Dict[str, Any]
@@ -572,24 +596,25 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
     def __init__(
         self,
         patient_id: str,
-        registry_id: str,
+        record_id: str,
         payload: Optional[Mapping[str, Any]] = None,
         metadata: Optional[Mapping[str, Any]] = None,
         source: Optional[SourceRef] = None,
-        record_id: Optional[str] = None,
+        *,
+        registry_id: Optional[str] = None,
     ) -> None:
         super().__init__()
         self.patient_id = patient_id
-        self.registry_id = registry_id
         self.record_id = record_id
+        self.registry_id = registry_id
         self.payload = dict(payload or {})
         self.metadata = dict(metadata or {})
         self.source = source
 
     def _coerce(self, name: str, value: Any) -> Any:
-        if name in {"patient_id", "registry_id"}:
+        if name in {"patient_id", "record_id"}:
             return _required_text(value, name)
-        if name == "record_id":
+        if name == "registry_id":
             return None if value is None else _required_text(value, name)
         if name in {"payload", "metadata"}:
             return dict(value or {})
@@ -597,21 +622,24 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
             return optional_source(value)
         return value
 
-    def _key_with(self, overrides: Mapping[str, Any]) -> Union[Tuple[str, str], Tuple[str, str, str]]:
-        patient = overrides.get("patient_id", self.patient_id)
-        registry = overrides.get("registry_id", self.registry_id)
-        record = overrides.get("record_id", self.record_id)
-        return (patient, registry) if record is None else (patient, registry, record)
+    def _key_with(self, overrides: Mapping[str, Any]) -> Tuple[str, str]:
+        return overrides.get("patient_id", self.patient_id), overrides.get("record_id", self.record_id)
 
     @property
-    def identity(self) -> Union[Tuple[str, str], Tuple[str, str, str]]:
-        """Return the patient/registry pair, with record_id appended when supplied."""
+    def identity(self) -> Tuple[str, str]:
+        """Return ``(patient_id, record_id)``."""
 
         return self._key_with({})
 
     @property
+    def group(self) -> Optional[Tuple[str, str]]:
+        """``(patient_id, registry_id)``, the group pointer that reaches this entry, or None."""
+
+        return None if self.registry_id is None else (self.patient_id, self.registry_id)
+
+    @property
     def exams(self) -> Tuple["Exam", ...]:
-        """Registered exams assigned to this entry."""
+        """Registered exams assigned to this entry, exactly or through its group."""
 
         graph = self.graph
         return graph.parents(self, "exam") if graph is not None else ()
@@ -629,8 +657,8 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
     def _to_dict_data(self) -> Dict[str, Any]:
         return {
             "patient_id": self.patient_id,
-            "registry_id": self.registry_id,
             "record_id": self.record_id,
+            "registry_id": self.registry_id,
             "payload": self.payload,
             "metadata": self.metadata,
             "source": self.source,

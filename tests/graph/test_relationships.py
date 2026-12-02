@@ -88,7 +88,7 @@ def test_merge_extends_links_and_refresh_replaces_them():
 def test_a_registry_entry_is_shared_by_exams_and_never_deleted_by_clearing():
     graph = DatasetGraph()
     a, b = graph.register(Exam("A")), graph.register(Exam("B"))
-    entry = graph.register(CancerRegistryEntry("P", "1"))
+    entry = graph.register(CancerRegistryEntry("P", "1", registry_id="1"))
     graph.set_registry_assignments(a, [("P", "1")])
     graph.set_registry_assignments(b, [("P", "1")])
 

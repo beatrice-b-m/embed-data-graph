@@ -207,7 +207,7 @@ def test_an_original_primary_graph_keys_by_original_identifiers():
     # Registry rows carry only anonymized identifiers: patients resolve through MagView's pairs.
     registry = [{"empi_anon": "P1", "cancer_outcome_registry_id": "R", "TUMOR_RECORD_NUMBER": "1"}]
     load_embed(registry=registry, into=graph)
-    assert [entry.key for entry in graph.registry_entries] == [("M1", "R", "1")]
+    assert [entry.key for entry in graph.registry_entries] == [("M1", "1")]
 
 
 def test_phi_pairs_override_the_default_pairing():

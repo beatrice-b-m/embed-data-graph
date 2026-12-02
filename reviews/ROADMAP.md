@@ -195,6 +195,8 @@ Each commit carries its golden diff and one draft migration line.
 | C1 | `fc86da9` |
 | C2 | `eec869c` (`TableSpec` per table, `sources.embed.specs`), `2c084f9` (spec structure tests), `4dd9bc9` (public `resolve_columns(columns=, *, levels=)` → `ResolvedTable`; reversed-map errors), `d5cf917` (docs), `0714117` (typing). Golden unchanged. |
 | C3 | `3721aaf` |
+| C6 | `7226cd0` (one public `TableInput`), `5e5274e` (repeated CSV header rows skipped, INFO), `569c1c5` (D-a registry key) ◆, `4cb7cf1` (D-b pathology key) ◆, `82d8b1d` (level router, `load_embed(levels=, release=)`), `d1cbdff` (K17 `exam_patient_conflict`/`series_patient_conflict`), `b71cad0` (LOAD-8), `983a367` (issue subjects), `5d3cdc2`. Retained memory about 3.3 GB per million images, inside the 4 GB budget. |
+| C10 | Branch `claude/c10-alignment-42f3ec`: `aecccce` (mammo-aligner `v0.4.0` dependency), `c5ca6db` (`image.alignment`, `realigned`, `AlignmentUnknownError`), `37ae837` (alignment columns) ◆, `d4779b2`, `c29427c`, `b91fa03`. Merges after C6 (conflicts in `CHANGELOG.md` and `core/tabular.py`; its strict-xfail load test flips once C6's raw columns land). |
 | C4 | `10a0dba` (codes), `5e82ab3` (`primary_space`, `ids[space]`, per-space indexes, `space=` lookups), `32c4684` (`sources.embed.spaces`: pairing, exceptions, version detection), `8f4a880` (`load_embed(spaces=, table_versions=, phi_pairs=)`), `732ab77`, `6b8b0da` (◆ last-four path parse), `bb3ff6b`, `ccd38ac`, `4ce6de8`, `d686cb4`, `7479375`, `5df44b7`, `bf2b8b1`, `cd98667` (ambiguous pairs both ways). Golden unchanged. |
 | C5 | `cb506e5` (one reconcile engine, `conflicting_value`), `9bf87b4` (code registry, `Issue.subject`) |
 
@@ -206,6 +208,20 @@ Waiting:
   `load_embed(levels=)` (passed to `resolve_columns`), and implements the
   MagView fallbacks (no finding → exam; no finding → procedure key for
   pathology).
+- **C6 open items (2026-12-02):**
+  - K1b server check: do `pdate_anon` or `spec*` columns separate the
+    remaining multi-row procedure × finding pathology groups? If so, the
+    key gains that column (◆).
+  - History and body-measurement columns are not yet stored raw: they have
+    no entity of their own.
+  - Multi-release compare normalizers (`2153` vs `2153.0`) move to C7.
+  - A later load that moves an image to another patient is not yet
+    blocked (imaging adapter; after C10 merges).
+  - `loader.py` was not split further (LOAD-7).
+  - C7/C9/C11 inherit the notes in the C6 hand-over (outside git).
+- **C10 open item:** an ROI box outside the image makes `realigned()`
+  raise `ValueError` rather than clip (Q-A2, maintainer to confirm). Pixel
+  spacing stays `None` until C8 plugs into `_stored_pixel_spacing()`.
 - **C4 → C6/C11 hand-off:** the router must store raw columns from the
   pre-rewrite row (C4's identity pre-pass rewrites bound columns to the
   primary space). Deferred: the MR exceptions family (with the MR table),
