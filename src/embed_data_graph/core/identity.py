@@ -22,7 +22,7 @@ Examples
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import FrozenSet, Literal, Optional, Tuple, get_args
+from typing import FrozenSet, Iterable, Literal, Optional, Tuple, get_args
 
 __all__ = ["SPACES", "Space", "SpaceIds"]
 
@@ -95,3 +95,35 @@ def other_space(space: Space) -> Space:
     """Return the identity space that is not ``space``."""
 
     return "orig" if space == "anon" else "anon"
+
+
+def projection_spaces(spaces: Optional[Iterable[Space]], primary: Optional[Space]) -> FrozenSet[Space]:
+    """Return the identity spaces a raw projection includes.
+
+    Parameters
+    ----------
+    spaces : iterable of {"anon", "orig"} or None
+        Spaces the caller asked for. None means the default: ``primary`` plus
+        ``"anon"``, the spaces a default ``load_embed`` reads.
+    primary : {"anon", "orig"} or None
+        The graph's primary space; None (a detached entity) counts as ``"anon"``.
+
+    Returns
+    -------
+    frozenset of str
+        The requested spaces. Columns that are not identifiers (space None)
+        are never filtered by space.
+
+    Raises
+    ------
+    TypeError
+        ``spaces`` is a single string rather than a collection of names.
+    ValueError
+        ``spaces`` names an unknown space.
+    """
+
+    if spaces is None:
+        return frozenset({primary or "anon", "anon"})
+    if isinstance(spaces, str):
+        raise TypeError(f"spaces= takes a collection of space names, such as ({spaces!r},), not a string")
+    return frozenset(check_space(space) for space in spaces)
