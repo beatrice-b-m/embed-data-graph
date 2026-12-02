@@ -7,6 +7,8 @@ quickstart, then use the [user guide](user-guide.md) for runnable examples.
   loading, mutation, graph membership, and validation.
 - [API reference](api.md) — method and field semantics, refresh/merge rules,
   image and ROI identities, pathology keys, and supplied relationships.
+- [Tabular projection](tabular.md) and the generated [column reference](columns.md)
+  — records, DataFrames, keys, link tables and every table's columns.
 - [Downstream integration guide](downstream-integration.md) — dependency setup,
   table mappings, snapshot handling, and consumer acceptance checks.
 - [Loading measurements](../benchmarks/README.md) — synthetic benchmark methodology
