@@ -2,7 +2,7 @@
 
 `graph.records(name)` returns flat scalar dictionaries without pandas.
 `graph.table(name)` returns one pandas DataFrame; `graph.tables()` returns all
-20 tables from one snapshot, and `graph.tables(names)` only the named ones,
+21 tables from one snapshot, and `graph.tables(names)` only the named ones,
 faster than one `table` call per name. Selections expose the same methods. Install pandas
 separately for DataFrames. `graph.table_schema(name)` returns an immutable
 `TableSchema(name, columns, key)`; schemas do not depend on present data.
@@ -47,6 +47,15 @@ direction; the graph's symmetric linked-exam accessor is a different view.
 | pathology_procedures | pathology | procedures |
 | pathology_findings | pathology | findings |
 | pathology_exams | pathology | exams |
+
+`exam_pathology` is the one **resolved** link table: one row per exam and
+pathology result that `exam.pathology` returns, from exams (`source_key`) to
+pathology (`target_key`). It resolves pathology attached to the exam itself,
+to one of its procedures, or to one of its findings, so it replaces the
+pathology → procedure → finding → exam join. Unlike the supplied link tables
+above, it lists only pairs whose exam and pathology are both registered (and
+in a selection, both members). It does not say when the pathology result was
+available relative to the exam; use the pathology dates for that.
 
 ## Values and incomplete records
 
@@ -492,6 +501,15 @@ Key: `source_key`, `target_key`
 | `target_key` | string |
 
 ### pathology_exams
+
+Key: `source_key`, `target_key`
+
+| Column | Logical type |
+|---|---|
+| `source_key` | string |
+| `target_key` | string |
+
+### exam_pathology
 
 Key: `source_key`, `target_key`
 

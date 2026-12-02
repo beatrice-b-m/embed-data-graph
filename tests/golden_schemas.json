@@ -999,6 +999,22 @@
    "target_key"
   ]
  },
+ "exam_pathology": {
+  "columns": [
+   [
+    "source_key",
+    "string"
+   ],
+   [
+    "target_key",
+    "string"
+   ]
+  ],
+  "key": [
+   "source_key",
+   "target_key"
+  ]
+ },
  "values": {
   "columns": [
    [

@@ -943,6 +943,12 @@
     "target_key": "[\"str\",\"A2\"]"
    }
   ],
+  "exam_pathology": [
+   {
+    "source_key": "[\"str\",\"A1\"]",
+    "target_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]"
+   }
+  ],
   "exam_patients": [
    {
     "source_key": "[\"str\",\"A1\"]",

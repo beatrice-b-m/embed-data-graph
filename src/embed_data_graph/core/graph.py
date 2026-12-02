@@ -1273,7 +1273,8 @@ class DatasetGraph:
         ----------
         name : TableName
             One of ``TABLE_NAMES``: patients, exams, findings, procedures,
-            pathology, registry, images, rois, one of the link tables, values,
+            pathology, registry, images, rois, one of the link tables (including
+            the resolved ``exam_pathology``), values,
             unresolved, unresolved_values, or issues. See ``table_schema`` and
             docs/tabular.md.
 

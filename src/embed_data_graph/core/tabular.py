@@ -23,15 +23,15 @@ Scalar = Union[str, int, float, bool, datetime, None]
 TableName = Literal[
     "patients", "exams", "findings", "procedures", "pathology", "registry", "images", "rois",
     "exam_registry", "exam_links", "exam_patients", "procedure_findings", "procedure_exams",
-    "pathology_procedures", "pathology_findings", "pathology_exams",
+    "pathology_procedures", "pathology_findings", "pathology_exams", "exam_pathology",
     "values", "unresolved", "unresolved_values", "issues",
 ]
 """Name of one projection table accepted by ``records``, ``table`` and ``table_schema``."""
 
 TABLE_NAMES: Tuple[TableName, ...] = get_args(TableName)
 """Every projection table name, in the order ``tables`` returns them: the eight
-entity grains, the link tables, then ``values``, ``unresolved``,
-``unresolved_values`` and ``issues``."""
+entity grains, the supplied link tables, the resolved ``exam_pathology`` link
+table, then ``values``, ``unresolved``, ``unresolved_values`` and ``issues``."""
 """A projected cell: scalar data only, with naive UTC datetime values."""
 
 
@@ -219,7 +219,7 @@ def table_schema(name: str) -> TableSchema:
         columns = {"entity_key": "string", "incomplete": "boolean"}
         columns.update(_grain_types(name))
         key = ("entity_key",)
-    elif name in _LINKS:
+    elif name in _LINKS or name == "exam_pathology":
         columns = {"source_key": "string", "target_key": "string"}
         key = ("source_key", "target_key")
     elif name == "values":
@@ -509,6 +509,17 @@ def project(
                     targets.update(members or (group,))
             for target in targets:
                 output[table].append(dict(source_key=_encode(entity.key), target_key=_encode(target)))
+
+    if "exam_pathology" in wanted:
+        # Resolved, not supplied: exactly exam.pathology (pathology attached
+        # to the exam, to its procedures or to its findings), once per pair.
+        for exam in graph._values("exam"):
+            if not included(exam):
+                continue
+            source = _encode(exam.key)
+            for item in exam.pathology:
+                if included(item):
+                    output["exam_pathology"].append(dict(source_key=source, target_key=_encode(item.key)))
 
     unresolved: List[Tuple[Any, Any, str, str]] = []
     include_unresolved = bool(wanted & {"unresolved", "unresolved_values", "issues"})
