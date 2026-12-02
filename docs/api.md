@@ -46,6 +46,8 @@ checks it against `embed_data_graph.__all__`. Import these names from
 | `RegionOfInterest` | entity | ROI keyed by image and ROI key |
 | `Box` | value | Half-open ROI box |
 | `embed_box` | function | Convert a box to EMBED inclusive pixels |
+| `RealignedImage` | value | `image.realigned()`: pixels, ROIs, shape and spacing in a target alignment |
+| `AlignmentUnknownError` | exception | `realigned()` on an image whose alignment is unknown; names the missing inputs |
 | `Code` | value | Source code with its meaning |
 | `Laterality` | enum | Breast side |
 | `ViewPosition` | enum | Mammography view |
