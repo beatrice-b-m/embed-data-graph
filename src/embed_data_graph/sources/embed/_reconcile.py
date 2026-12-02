@@ -33,7 +33,7 @@ from embed_data_graph.sources.embed.issue_codes import issue
 Converter = Union[Callable[[Any], Any], Parser[Any]]
 Comparison = Callable[[Any], Optional[Hashable]]
 
-__all__ = ["combine", "for_mode", "is_unknown", "reconcile_merge", "same"]
+__all__ = ["Converter", "combine", "for_mode", "is_unknown", "reconcile_merge", "same"]
 
 
 def same(left: Any, right: Any) -> bool:

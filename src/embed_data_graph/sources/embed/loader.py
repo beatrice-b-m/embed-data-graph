@@ -48,7 +48,7 @@ from embed_data_graph.sources.embed._values import (
     text,
 )
 from embed_data_graph.core.parsers import LIFE_EVENT_AGE, NUMBER, number, vocabulary_parser
-from embed_data_graph.sources.embed._reconcile import combine, for_mode, reconcile_merge, same as _same
+from embed_data_graph.sources.embed._reconcile import Converter, combine, for_mode, reconcile_merge, same as _same
 from embed_data_graph.sources.embed import vocabulary
 from embed_data_graph.sources.embed.columns import resolve_columns
 from embed_data_graph.sources.embed._identity import apply_space_pairs, requested_spaces, resolve_spaces
@@ -929,7 +929,7 @@ def _load_patients(
     undated correction replaces that observation instead of adding another.
     """
 
-    converters = {
+    converters: dict[str, Converter] = {
         "cohort_number": identifier,
         "sex": text,
         "race": text,
@@ -1576,7 +1576,7 @@ def _semantic_key(
 def _combine_fields(
     rows: Sequence[_InputRow],
     columns: Mapping[str, Optional[str]],
-    converters: Mapping[str, Callable[[Any], Any]],
+    converters: Mapping[str, Converter],
     grain: str,
     key: Any,
     issues: list[Issue],
