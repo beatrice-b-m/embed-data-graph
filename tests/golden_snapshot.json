@@ -930,6 +930,19 @@
     "patient_id": "P3"
    },
    "severity": "error"
+  },
+  {
+   "code": "exam_patient_conflict",
+   "context": {
+    "accession_number": "A5",
+    "owner": null,
+    "owner_explicit": false,
+    "patient_ids": [
+     "P4",
+     "P5"
+    ]
+   },
+   "severity": "error"
   }
  ],
  "tables": {
@@ -1336,6 +1349,16 @@
     "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"duplicate_finding_number\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"accession\\\\\\\"]\\\",[\\\"str\\\",\\\"A2\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"finding_number\\\\\\\"]\\\",[\\\"str\\\",\\\"1\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"grain\\\\\\\"]\\\",[\\\"str\\\",\\\"finding\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"key\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1\\\"]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"sides\\\\\\\"]\\\",[\\\"list\\\",[[\\\"str\\\",\\\"L\\\"],[\\\"str\\\",\\\"R\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Finding number is shared by different sides\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
     "kind": null,
     "message": "Finding number is shared by different sides",
+    "severity": "error"
+   },
+   {
+    "code": "exam_patient_conflict",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"accession_number\\\"]\",[\"str\",\"A5\"]],[\"[\\\"str\\\",\\\"owner\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"owner_explicit\\\"]\",[\"bool\",false]],[\"[\\\"str\\\",\\\"patient_ids\\\"]\",[\"tuple\",[[\"str\",\"P4\"],[\"str\",\"P5\"]]]]]]",
+    "entity_key": "[\"str\",\"A5\"]",
+    "field": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"exam_patient_conflict\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"accession_number\\\\\\\"]\\\",[\\\"str\\\",\\\"A5\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"owner\\\\\\\"]\\\",[\\\"NoneType\\\",null]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"owner_explicit\\\\\\\"]\\\",[\\\"bool\\\",false]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"patient_ids\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"P4\\\"],[\\\"str\\\",\\\"P5\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"str\\\",\\\"A5\\\"]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"exam\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Exam is claimed by more than one patient; it is not re-parented\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
+    "kind": "exam",
+    "message": "Exam is claimed by more than one patient; it is not re-parented",
     "severity": "error"
    },
    {

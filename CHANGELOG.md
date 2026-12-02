@@ -79,6 +79,8 @@ the table is compiled at release.
 - kind: added | old: `entity.source_values` was always empty after a load; `TableSpec` levels were declarations only | new: the level router stores every source column raw on the entity of its spec level, with space and `Provenance(table, release, source_scope, load)`; rows reaching one entity keep differing values as a `Conflict` | action: read raw columns through `entity.source_values`; expect higher retained memory per entity | silent: no
 - kind: added | old: none | new: `load_embed(levels=, release=)`: per-load column moves (forwarded to `resolve_columns(levels=)`) and a provenance release label | action: optional | silent: no
 - kind: added | old: none | new: INFO `default_level_columns` once per load listing MagView columns its spec does not map | action: filter INFO issues if unwanted | silent: no
+- kind: added | old: an exam claimed by two patients, or an image series spanning two, raised no issue | new: ERROR `exam_patient_conflict` (subject the exam) and `series_patient_conflict` (no subject) (K17) | action: review these exams; assign an owner with `graph.assign_patient` | silent: no
+- kind: behavior | old: exam patient claims were kept per table, so a later load of the same table moved the exam to a new patient | new: claims are kept per table and `release=`; a different release keeps both claims and leaves the exam unowned instead of re-parenting it | action: none for loads without `release=` | silent: yes
 
 ### Faster graph loading and tabular projection
 

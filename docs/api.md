@@ -134,9 +134,15 @@ without a graph has none. Adding a child to an entity without a graph first
 registers it in a new graph.
 
 One accession has one `Exam`; its `asserted_patient_ids` retains all source
-claims. Conflicting claims leave `patient_id` unset until
-`graph.assign_patient(exam, patient_id)` chooses ownership explicitly. That choice
-persists on reload; source identities are unchanged.
+claims, kept per source table and `release=`. Conflicting claims leave
+`patient_id` unset until `graph.assign_patient(exam, patient_id)` chooses
+ownership explicitly; an exam is never moved to a later claim (K17). That
+choice persists on reload; source identities are unchanged. A load that leaves
+an exam claimed by several patients reports `exam_patient_conflict` (subject
+the exam, context `{accession_number, patient_ids, owner, owner_explicit}`),
+and one whose images put one `series_instance_uid` under several patients
+reports `series_patient_conflict` (no subject; context lists the series,
+patients and image IDs).
 
 Each entity has `graph` (zero or one owner), `update(**fields)`, and
 `rekey(**key_fields)`. `update` rejects a name the entity does not have, so a
@@ -418,6 +424,8 @@ the identifier being paired, `partner_space` the candidates.
 | `missing_reported_procedure_history_identity` | error | identity |
 | `missing_cancer_history_identity` | error | identity |
 | `duplicate_finding_number` | error | identity |
+| `exam_patient_conflict` | error | identity |
+| `series_patient_conflict` | error | identity |
 | `unkeyed_merge_requires_identity` | error | identity |
 | `incomplete_procedure_identity` | error | identity |
 | `incomplete_pathology_identity` | error | identity |

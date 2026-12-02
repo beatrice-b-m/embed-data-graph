@@ -39,11 +39,14 @@ extraction, visualization, and scientific interpretation belong to consumers.
 Clinical identity comes from mapped source identifiers, never DataFrame indexes
 or row order. One accession identifies one exam. Conflicting source patient claims
 remain in `asserted_patient_ids`; ownership stays unset until explicitly assigned
-with `graph.assign_patient`. Explicit ownership persists across reloads. Claims
-are kept per source table: refresh replaces the claims a table supplied before
-with the claims it supplies now, so reloading a corrected table corrects its
-claim, while claims from other tables and claims added outside the loader
-remain. Merge adds claims. `graph.attach(patient, exam)` and `patient.add_exam(exam)`
+with `graph.assign_patient`, and an exam is never moved to another patient by a
+later claim. Explicit ownership persists across reloads. Claims are kept per
+source table and release: refresh replaces the claims a table of the same
+release supplied before with the claims it supplies now, so reloading a
+corrected table corrects its claim, while claims from other tables, other
+releases and claims added outside the loader remain. An exam left with several
+claimed patients raises `exam_patient_conflict`; an image series spanning two
+patients raises `series_patient_conflict`. Merge adds claims. `graph.attach(patient, exam)` and `patient.add_exam(exam)`
 add that patient's claim the same way and reconcile, so they never take over a
 contested exam; `graph.detach(patient, exam)` removes the claim and reconciles.
 The claims an exam asserts therefore do not depend

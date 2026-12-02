@@ -566,7 +566,8 @@ def load_embed(
         create_images=parents == "create",
     )
     apply_space_pairs(graph, space_plan, mode, issues)
-    _apply_patient_claims(graph, claims, mode)
+    _apply_patient_claims(graph, claims, mode, release)
+    _report_patient_conflicts(graph, claims, materialized["images"], column_maps["images"], issues)
     _report_history_anchors(graph, history_patients, issues)
     graph._loads += 1
     route_values(graph, column_maps, materialized, space_plan.raw_rows, space_plan.table_spaces,
@@ -1507,20 +1508,24 @@ def _apply_patient_claims(
     graph: DatasetGraph,
     claims: Claims,
     mode: str,
+    release: Optional[str] = None,
 ) -> None:
     """Apply the patient claims one invocation supplied for each exam.
 
-    Claims are kept per source table. Refresh replaces the claims a table
-    supplied before with the ones it supplies now, so reloading a corrected
-    table corrects its claim; claims from other tables, and claims added
-    outside the loader, remain. Merge adds to the table's claims. The exam's
-    ``asserted_patient_ids`` is their union, so the result does not depend on
-    the order in which tables are loaded.
+    Claims are kept per source table and release. Refresh replaces the claims
+    a table (of the same release) supplied before with the ones it supplies
+    now, so reloading a corrected table corrects its claim; claims from other
+    tables or releases, and claims added outside the loader, remain. Merge
+    adds to the table's claims. The exam's ``asserted_patient_ids`` is their
+    union, so the result does not depend on the order in which tables are
+    loaded, and an exam two sources give to different patients is left
+    without an owner rather than moved to the later one (K17).
     """
 
     for accession, by_table in claims.items():
         exam = graph.exam(accession)
-        supplied = {table: ids for table, ids in by_table.items() if ids}
+        supplied = {(table if release is None else f"{table}@{release}"): ids
+                    for table, ids in by_table.items() if ids}
         if exam is None or not supplied:
             continue
         current = set(exam.asserted_patient_ids)
@@ -1531,6 +1536,49 @@ def _apply_patient_claims(
             sources[table] = set(ids) if mode == "refresh" else sources.get(table, set()) | ids
         graph.set_patient_claims(exam, untracked.union(*sources.values()))
         graph.update(exam, _claim_sources={table: frozenset(ids) for table, ids in sources.items() if ids})
+
+
+def _report_patient_conflicts(
+    graph: DatasetGraph, claims: Claims, image_rows: Sequence[_InputRow],
+    image_columns: Mapping[str, Optional[str]], issues: list[Issue],
+) -> None:
+    """Report exams and image series this load touched that meet two patients.
+
+    Neither is re-parented: an exam with several claimed patients has no
+    owner until one is assigned, and images keep their own patient.
+    """
+
+    for accession in sorted(claims):
+        exam = graph.exam(accession)
+        if exam is not None and len(exam.asserted_patient_ids) > 1:
+            patients = tuple(sorted(exam.asserted_patient_ids))
+            issues.append(issue(
+                "exam_patient_conflict", "Exam is claimed by more than one patient; it is not re-parented",
+                subject=("exam", accession),
+                context={"accession_number": accession, "patient_ids": patients,
+                         "owner": exam.patient_id, "owner_explicit": exam.owner_explicit}))
+    path_column = image_columns.get("source_path")
+    touched: set[str] = set()
+    for row in image_rows if path_column is not None else ():
+        path = identifier(row.mapping.get(path_column)) if path_column is not None else None
+        image = graph.image_at_path(path) if path is not None else None
+        if image is not None and image.series_instance_uid is not None:
+            touched.add(image.series_instance_uid)
+    if not touched:
+        return
+    series: dict[str, dict[str, list[str]]] = {}
+    for image in graph.images:
+        uid = image.series_instance_uid
+        if uid in touched and image.patient_id is not None:
+            series.setdefault(uid, {}).setdefault(image.patient_id, []).append(image.image_id)
+    for uid in sorted(series):
+        by_patient = series[uid]
+        if len(by_patient) > 1:
+            issues.append(issue(
+                "series_patient_conflict", "Image series spans more than one patient",
+                subject=None,  # A series is not a graph entity; its images are listed.
+                context={"series_instance_uid": uid, "patient_ids": tuple(sorted(by_patient)),
+                         "image_ids": tuple(sorted(i for ids in by_patient.values() for i in ids))}))
 
 
 def _group_rows(
