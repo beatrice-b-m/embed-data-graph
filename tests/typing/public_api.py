@@ -3,6 +3,8 @@ from datetime import date
 from typing import Dict, List, Literal, Mapping, Optional, Tuple, Union
 from typing_extensions import assert_type
 
+from mammo_aligner import Alignment, Edge
+
 from embed_data_graph import (
     DbtForm, ViewModification, ViewPosition,
     DatasetGraph, Exam, Finding, Laterality, LoadReport,
@@ -17,6 +19,8 @@ from embed_data_graph.clinical.attributes import AttributeResolution
 from embed_data_graph.clinical.histories import CancerHistoryObservation, PatientHistoryObservation
 from embed_data_graph.clinical.procedures import ProcedureIdentity
 from embed_data_graph.core.codes import Code
+from embed_data_graph.core.primitives import PatientOrientation
+from embed_data_graph import AlignmentUnknownError, RealignedImage
 from embed_data_graph.core.identity import Space, SpaceIds
 from embed_data_graph.sources.embed.spaces import PHI_EXCEPTIONS, TableSpaces, TableVersion, classify_columns
 
@@ -155,3 +159,35 @@ assert_type(table_spaces.version, Optional[TableVersion])
 assert_type(table_spaces.space_of("PatientID"), Optional[Space])
 assert_type(table_spaces.partner("anon_dicom_path"), Optional[str])
 assert_type(PHI_EXCEPTIONS["images"]["anon_dicom_path"], Tuple[str, ...])
+
+# C10: alignment through mammo-aligner.
+
+
+class Pixels:
+    """Stands in for an array type; realigned() keeps whatever type it is given."""
+
+
+aligned_image = MammogramImage("I", laterality=Laterality.LEFT, patient_orientation=PatientOrientation.coerce("('P', 'L')"),
+                               height=4, width=6)
+assert_type(aligned_image.alignment, Optional[Alignment])
+geometry = aligned_image.realigned()
+assert_type(geometry, RealignedImage[None])
+assert_type(geometry.pixels, None)
+assert_type(geometry.shape, Optional[Tuple[int, int]])
+assert_type(geometry.pixel_spacing, Optional[Tuple[float, float]])
+assert_type(geometry.rois, Tuple[RegionOfInterest, ...])
+assert_type(geometry.alignment, Alignment)
+assert_type(geometry.transform, Tuple[bool, bool, bool])
+assert_type(geometry.coordinate_frame_id, str)
+assert_type(geometry.image, MammogramImage)
+pixel_view = aligned_image.realigned(Pixels(), target=Alignment(Edge.LEFT, Edge.TOP))
+assert_type(pixel_view, RealignedImage[Pixels])
+assert_type(pixel_view.pixels, Pixels)
+assert_type(research_roi.realigned(), ResearchROI)
+assert_type(RegionOfInterest((0, 0, 1, 1), "I", "0").realigned(Alignment.reference()), RegionOfInterest)
+unknown_alignment = AlignmentUnknownError("I", ("PatientOrientation",))
+assert_type(unknown_alignment.missing, Tuple[str, ...])
+assert_type(unknown_alignment.conflicting, Tuple[str, ...])
+assert_type(unknown_alignment.reason, Optional[str])
+assert_type(unknown_alignment.image_id, str)
+assert isinstance(unknown_alignment, ValueError)
