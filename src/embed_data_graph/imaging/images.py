@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, Iterable, Mapping, Optional, Set, Tuple, TYPE_CHECKING
 
+from embed_data_graph.core.identity import Space, SpaceIds
 from embed_data_graph.core.entity import MutableEntity, Reference
 from embed_data_graph.core.graph import _ensure_graph
 from embed_data_graph.core.primitives import (
@@ -190,6 +191,11 @@ class MammogramImage(MutableEntity):
     kind = "image"
     __key_fields__ = ("image_id",)
     _references = (Reference("accession_number", "exam"),)
+
+    def _primary_ids(self, space: Space) -> SpaceIds:
+        return SpaceIds(space, patient_id=self.patient_id, accession=self.accession_number,
+                        sop_instance_uid=self.source_sop_instance_uid, paths=frozenset(self.source_paths),
+                        study_instance_uid=self.study_instance_uid, series_instance_uid=self.series_instance_uid)
     _alias_fields = frozenset({"source_sop_instance_uid", "source_paths", "derived_from"})
 
     def __init__(
@@ -278,6 +284,8 @@ class MammogramImage(MutableEntity):
 
         if value("derived_from") is not None:
             return
+        if self._space_ids or "_space_ids" in overrides:
+            yield from self._space_aliases(overrides)
         uid = value("source_sop_instance_uid")
         if uid:
             yield "sop", uid, True

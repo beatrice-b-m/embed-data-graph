@@ -1,6 +1,6 @@
 """Static consumer journey: checked by mypy, not executed by pytest."""
 from datetime import date
-from typing import Dict, List, Literal, Optional, Tuple, Union
+from typing import Dict, List, Literal, Mapping, Optional, Tuple, Union
 from typing_extensions import assert_type
 
 from embed_data_graph import (
@@ -17,6 +17,8 @@ from embed_data_graph.clinical.attributes import AttributeResolution
 from embed_data_graph.clinical.histories import CancerHistoryObservation, PatientHistoryObservation
 from embed_data_graph.clinical.procedures import ProcedureIdentity
 from embed_data_graph.core.codes import Code
+from embed_data_graph.core.identity import Space, SpaceIds
+from embed_data_graph.sources.embed.spaces import PHI_EXCEPTIONS, TableSpaces, TableVersion, classify_columns
 
 
 class ResearchPatient(Patient):
@@ -132,3 +134,24 @@ assert_type(resolved["magview"].table, EmbedTable)
 assert_type(TABLE_SPECS["magview"].keys["pathology"], Tuple[str, ...])
 assert_type(TABLE_SPECS["magview"].rule_for("loc"), Optional[ColumnRule])
 assert_type(TABLE_SPECS["magview"].with_levels({"loc": "procedure"}), TableSpec)
+
+# Identity spaces: the primary space, per-space ids and space= lookups.
+original_graph = DatasetGraph(primary_space="orig")
+assert_type(original_graph.primary_space, Space)
+assert_type(original_graph.contains_phi, bool)
+assert_type(original_graph.patient("M", space="anon"), Optional[Patient])
+assert_type(original_graph.exam("X", space="anon"), Optional[Exam])
+assert_type(original_graph.finding("X", "1", space="anon"), Optional[Finding])
+assert_type(original_graph.source_image("1.2", space="anon"), Optional[MammogramImage])
+assert_type(original_graph.image_at_path("a/1.2.dcm", space="anon"), Optional[MammogramImage])
+assert_type(Patient("P").ids, Mapping[Space, SpaceIds])
+assert_type(MammogramImage("I").ids["orig"].path, Optional[str])
+assert_type(load_embed(magview=[{"empi_anon": "P"}], spaces=("anon", "orig"),
+                       table_versions={"images": "phi_anon"},
+                       phi_pairs={"magview": {"acc_anon": "accession"}}), LoadReport)
+table_spaces = classify_columns("images", ["anon_dicom_path", "PatientID"], version="phi_anon")
+assert_type(table_spaces, TableSpaces)
+assert_type(table_spaces.version, Optional[TableVersion])
+assert_type(table_spaces.space_of("PatientID"), Optional[Space])
+assert_type(table_spaces.partner("anon_dicom_path"), Optional[str])
+assert_type(PHI_EXCEPTIONS["images"]["anon_dicom_path"], Tuple[str, ...])

@@ -39,6 +39,8 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Iterable, Literal, Mapping, Optional, Tuple, get_args
 
+from embed_data_graph.core.identity import Space
+
 EmbedTable = Literal[
     "patients",
     "exams",
@@ -94,9 +96,6 @@ ColumnRole = Literal[
     "study_instance_uid",
 ]
 """What a classified column holds: an identity part, a date or an age."""
-
-Space = Literal["anon", "orig"]
-"""Identity space of a space-bound column: anonymized or original (PHI)."""
 
 EMBED_TABLES: Tuple[EmbedTable, ...] = get_args(EmbedTable)
 COLUMN_LEVELS: Tuple[ColumnLevel, ...] = get_args(ColumnLevel)

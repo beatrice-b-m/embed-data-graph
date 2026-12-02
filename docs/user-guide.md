@@ -700,6 +700,46 @@ the original graph, such as linked accessions, stay as unresolved references.
 Register the popped entity in another graph to complete a move; `register`
 applies the same rules to an entity owned by another graph.
 
+## Anonymized and original identifiers
+
+Graphs are keyed by anonymized identifiers unless you choose otherwise.
+Original (PHI) columns are read only when you request the `orig` space; on a
+`phi_anon` table that keys every entity in the primary space and keeps the other
+space's identifiers in `entity.ids`:
+
+```python
+from embed_data_graph import DatasetGraph, load_embed
+
+magview = [{"empi_anon": "P1", "empi": "M1", "acc_anon": "A1", "accession": "X1",
+            "studydate_anon": "2019-01-04", "studydate": "2019-03-01"}]
+images = [{"anon_dicom_path": "cohort1/P1/1.2/1.3/1.4.dcm",
+           "orig_dicom_path": "/phi/M1/9.2/9.3/9.4.dcm",
+           "empi_anon": "P1", "PatientID": "M1", "acc_anon": "A1", "AccessionNumber": "X1"}]
+
+graph = load_embed(magview=magview, images=images, spaces=("anon", "orig"),
+                   table_versions={"images": "phi_anon"}).graph
+image = graph.source_image("9.4", space="orig")
+assert image.image_id == "1.4" and image.ids["orig"].path == "/phi/M1/9.2/9.3/9.4.dcm"
+assert graph.contains_phi
+
+# Key by original identifiers instead; anonymized-only tables, such as the
+# registry, then resolve their patients through the pairs MagView taught.
+original = DatasetGraph(primary_space="orig")
+load_embed(magview=magview, images=images, into=original)
+load_embed(registry=[{"empi_anon": "P1", "cancer_outcome_registry_id": "R1",
+                      "TUMOR_RECORD_NUMBER": "1"}], into=original)
+assert original.exam("X1").exam_date == "2019-03-01"
+assert original.registry_entries[0].patient_id == "M1"
+assert original.patient("P1", space="anon").patient_id == "M1"
+```
+
+Without `spaces=("anon", "orig")`, original columns are left out of every row,
+and a `phi` table, which has no anonymized columns, raises. A row with an
+identifier only in the other space resolves through pairs learned earlier, or is
+reported with `missing_primary_identity`. Declare image table versions with
+`table_versions=`, and name a non-standard original column with
+`phi_pairs={"magview": {"acc_anon": "ACCESSION_NUM"}}`.
+
 ## Serialization and diagnostics
 
 `entity.to_dict()` returns one entity's fields as JSON-ready values, with

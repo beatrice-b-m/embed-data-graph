@@ -54,6 +54,9 @@ from embed_data_graph.core.parsers import number
 from embed_data_graph.sources.embed._reconcile import combine, for_mode, reconcile_merge, same as _same
 from embed_data_graph.sources.embed import vocabulary
 from embed_data_graph.sources.embed.columns import resolve_columns
+from embed_data_graph.sources.embed._identity import apply_space_pairs, requested_spaces, resolve_spaces
+from embed_data_graph.sources.embed.spaces import TableVersion
+from embed_data_graph.core.identity import Space
 from embed_data_graph.sources.embed._histories import (
     normalize_cancer_history,
     normalize_medication_history,
@@ -170,6 +173,9 @@ def load_embed(
     mode: Literal["refresh", "merge"] = "refresh",
     parents: Literal["create", "existing"] = "create",
     invalid_accessions: Iterable[object] = ("999",),
+    spaces: Optional[Iterable[Space]] = None,
+    table_versions: Optional[Mapping[str, TableVersion]] = None,
+    phi_pairs: Optional[Mapping[str, Mapping[str, Optional[str]]]] = None,
 ) -> LoadReport:
     """Load any supported subset of EMBED tables into a mutable graph.
 
@@ -194,8 +200,9 @@ def load_embed(
         skips explicit input. Image rows can also project ROI collections.
         An image's source SOP UID is the mapped explicit SOP column, else the
         source-path filename minus a case-insensitive ``.dcm`` suffix in any
-        directory layout; a ``cohortN/patient/study/series/SOP.dcm`` path also
-        supplies patient, study and series facts. Rows with neither, and no
+        directory layout; the last four components of a path, read as EMBED's
+        ``patient/study/series/SOP.dcm`` layout, also supply patient, study
+        and series facts, whatever directories precede them. Rows with neither, and no
         explicit ``image_id``, are dropped with ``unresolved_image_identity``.
         Missing/null ROI coordinates preserve the collection; an explicit empty
         list clears it. Explicit rois take precedence for addressed images.
@@ -294,6 +301,26 @@ def load_embed(
         Refresh replaces addressed patient/table snapshots; merge
         appends incoming unkeyed rows and reports that no identity can deduplicate
         them. Repeated merge loads therefore retain repeated rows.
+    spaces : iterable of {"anon", "orig"} or None, optional
+        Identity spaces to read. Default None reads the graph's primary space
+        and ``"anon"``, so an anonymized-primary graph reads no original
+        space: original (PHI) columns are left out of every row before
+        loading, except columns bound explicitly through ``columns``. Must include the graph's primary space. With both
+        spaces, each entity is keyed in the primary space and the other
+        space's identifiers are stored in ``entity.ids`` and indexed for
+        ``graph.patient(..., space=...)`` and the other space lookups. Pairs
+        are learned only from rows where both values are populated. Reading
+        ``"orig"`` sets ``graph.contains_phi``.
+    table_versions : mapping of table name to {"anon", "phi", "phi_anon"}, optional
+        Declared table versions. Default None detects each version from its
+        column names, never from DICOM tag names. A declaration that
+        contradicts the columns wins, with a ``table_version_mismatch``
+        WARNING. A ``phi`` table requires ``"orig"`` in ``spaces``. Declare
+        image metadata tables: their detection may rest on one column.
+    phi_pairs : mapping of table name to ``{anonymized column: original column}``, optional
+        Per-load pairing overrides; None as a value means "no original
+        partner". They beat ``sources.embed.spaces.PHI_EXCEPTIONS`` and the
+        strip-``_anon`` rule. See ``sources.embed.spaces.classify_columns``.
 
     Returns
     -------
@@ -305,10 +332,15 @@ def load_embed(
     Raises
     ------
     TypeError
-        Invalid into, source_keys or columns shape.
+        Invalid into, source_keys, columns, spaces, table_versions or
+        phi_pairs shape.
     ValueError
         Invalid mode or parents, ``parents="existing"`` without ``into``, or
-        an invalid scope, column binding or source-key table.
+        an invalid scope, column binding or source-key table; ``spaces``
+        without the graph's primary space; a ``phi`` table without ``"orig"``
+        requested; an unknown table or version in ``table_versions``; a
+        ``phi_pairs`` entry naming a column its table does not have or pairing
+        with a site MRN; or an identity field bound to a site MRN.
 
     Notes
     -----
@@ -324,6 +356,23 @@ def load_embed(
     Source patient claims are kept per table. Refresh replaces the claims a
     table supplied before; claims from other tables remain, so an exam's
     ``asserted_patient_ids`` does not depend on load order.
+
+    Identity spaces: a column that holds a value in the graph's primary
+    space supplies the typed field. When a table has the value only in the
+    other space, identifiers (patient, accession, image path) are translated
+    through pairs learned earlier in this call or in earlier loads, and
+    other fields (dates, ages) are not loaded, because the library never
+    shifts dates. An identifier no pair translates is left out, with one
+    ``missing_primary_identity`` ERROR per row; one that pairs with several
+    primary identifiers (an original image accession shared by several
+    ``acc_anon``) is left out with ``ambiguous_phi_pair``, never guessed.
+    In the other direction, an entity whose rows pair it with several
+    secondary values keeps none, also with ``ambiguous_phi_pair``; every
+    unambiguous pair keeps working. A merge that contradicts a stored
+    secondary identifier gives ``conflicting_value``
+    (``field="ids.<space>.<role>"``). An explicit
+    ``columns`` binding is trusted as the primary-space column and pairs
+    nothing.
 
     ROI input replaces the complete addressed collection in either mode, including
     manual annotations. Save/pop manual ROIs before replacement if needed.
@@ -354,6 +403,16 @@ def load_embed(
     (['I1'], None)
     >>> [(issue.code, issue.context["rows"]) for issue in report.issues]
     [('rows_outside_graph', 1)]
+
+    Load both identity spaces of a ``phi_anon`` table and look an exam up by
+    its original accession:
+
+    >>> rows = [{"empi_anon": "P1", "empi": "M1", "acc_anon": "A1", "accession": "X1"}]
+    >>> graph = load_embed(magview=rows, spaces=("anon", "orig")).graph
+    >>> graph.exam("X1", space="orig").accession_number, graph.patient("P1").ids["orig"].patient_id
+    ('A1', 'M1')
+    >>> graph.contains_phi, load_embed(magview=rows).graph.patient("P1").ids.keys()
+    (True, dict_keys(['anon']))
     """
 
     if into is not None and not isinstance(into, DatasetGraph):
@@ -380,6 +439,7 @@ def load_embed(
     column_maps = resolve_columns(columns)
     selectors = _resolve_source_keys(source_keys)
     graph = into or DatasetGraph(source_scope=source_scope)
+    requested = requested_spaces(spaces, graph.primary_space)
     resolved_scope = source_scope or graph.source_scope
     issues: list[Issue] = []
 
@@ -387,6 +447,8 @@ def load_embed(
         table: _materialize(value, table, selectors[table], resolved_scope, issues)
         for table, value in inputs
     }
+    materialized, space_plan = resolve_spaces(materialized, graph, column_maps, columns or {}, requested,
+                                              table_versions, phi_pairs, issues)
     invalid = {identifier(value) for value in invalid_accessions}
     materialized = _retain_invalid_accessions(materialized, graph, column_maps, invalid, mode, parents, issues)
     supplied = [table for table, value in inputs if value is not None]
@@ -467,6 +529,7 @@ def load_embed(
         claims=claims,
         create_images=parents == "create",
     )
+    apply_space_pairs(graph, space_plan, mode, issues)
     _apply_patient_claims(graph, claims, mode)
     _report_history_anchors(graph, history_patients, issues)
 

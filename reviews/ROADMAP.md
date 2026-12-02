@@ -195,6 +195,7 @@ Each commit carries its golden diff and one draft migration line.
 | C1 | `fc86da9` |
 | C2 | `eec869c` (`TableSpec` per table, `sources.embed.specs`), `2c084f9` (spec structure tests), `4dd9bc9` (public `resolve_columns(columns=, *, levels=)` → `ResolvedTable`; reversed-map errors), `d5cf917` (docs), `0714117` (typing). Golden unchanged. |
 | C3 | `3721aaf` |
+| C4 | `10a0dba` (codes), `5e82ab3` (`primary_space`, `ids[space]`, per-space indexes, `space=` lookups), `32c4684` (`sources.embed.spaces`: pairing, exceptions, version detection), `8f4a880` (`load_embed(spaces=, table_versions=, phi_pairs=)`), `732ab77`, `6b8b0da` (◆ last-four path parse), `bb3ff6b`, `ccd38ac`, `4ce6de8`, `d686cb4`, `7479375`, `5df44b7`, `bf2b8b1`, `cd98667` (ambiguous pairs both ways). Golden unchanged. |
 | C5 | `cb506e5` (one reconcile engine, `conflicting_value`), `9bf87b4` (code registry, `Issue.subject`) |
 
 Waiting:
@@ -205,7 +206,13 @@ Waiting:
   `load_embed(levels=)` (passed to `resolve_columns`), and implements the
   MagView fallbacks (no finding → exam; no finding → procedure key for
   pathology).
-- **C4:** unblocked; D-a to D-e are decided (below). The follow-up
+- **C4 → C6/C11 hand-off:** the router must store raw columns from the
+  pre-rewrite row (C4's identity pre-pass rewrites bound columns to the
+  primary space). Deferred: the MR exceptions family (with the MR table),
+  per-space dates/ages on entities (C6 raw store), procedure/pathology
+  secondary identity, the INFO space issues, and C11's projection items.
+  Shared secondary values are kept on every holder and lookups return
+  None rather than choose (K4), unlike the design's clear-both rule. The follow-up
   checks (`reviews/audit/audit_followup_checks.py`) confirm them and settle
   smaller details; their results adjust C2/C4 but do not gate starting.
 - **C6–C9, C11:** C2, in dependency order.
@@ -312,10 +319,14 @@ upstream PACS artifacts and are out of scope (maintainer). Other results:
   the first run's join compared integer with text IDs, fixed in `d5eef2d`.
   K18 checks the V2/MRI/registry ID space.
 - **C4 exceptions (K4).**
-  - `acc_anon → AccessionNumber` is **not 1:1** in the image pickle: many
-    original accessions map to several `acc_anon`. Drop that exception.
-    Image `AccessionNumber` is an original-space attribute; MagView's 1:1
-    `acc_anon ↔ accession` stays the accession crosswalk.
+  - `acc_anon → AccessionNumber` **stays** (maintainer, 2026-11-30). It is
+    the image tables' own crosswalk, needed when MagView is not loaded. It is
+    not 1:1 in the image pickle: anon→orig is effectively functional, but many
+    original accessions map to several `acc_anon`. That is a data-quality
+    issue, not a reason to drop the mapping.
+    - Unambiguous pairs resolve normally.
+    - A lookup that meets several partners raises `ambiguous_phi_pair` and
+      stays unresolved; it never picks one.
   - `study_date_anon ↔ StudyDate` has a constant offset per patient. Keep it.
 - **D-c confirmed (K5).** DICOM `ContentDate`, `SeriesDate` and
   `AcquisitionDate` are unshifted originals.

@@ -15,6 +15,7 @@ from embed_data_graph.clinical.histories import (
 from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedRegistryEntry, UnresolvedClinicalRecord
 from embed_data_graph.core.dates import parse_clinical_day
 from embed_data_graph.core.source import SourceRef, optional_source
+from embed_data_graph.core.identity import Space, SpaceIds
 from embed_data_graph.core.entity import MutableEntity
 from embed_data_graph.core.graph import _ensure_graph
 
@@ -64,6 +65,9 @@ class Patient(MutableEntity):
 
     kind = "patient"
     __key_fields__ = ("patient_id",)
+
+    def _primary_ids(self, space: Space) -> SpaceIds:
+        return SpaceIds(space, patient_id=self.patient_id)
 
     patient_id: str
     """Patient identifier; the key."""

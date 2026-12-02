@@ -29,6 +29,7 @@ from typing import (
     TypeVar,
 )
 
+from embed_data_graph.core.identity import SPACES, Space, SpaceIds
 from embed_data_graph.core.source import is_null_scalar
 
 if TYPE_CHECKING:
@@ -81,6 +82,8 @@ class MutableEntity:
     __key_fields__: ClassVar[Tuple[str, ...]] = ()
     _references: ClassVar[Tuple[Reference, ...]] = ()
     _alias_fields: ClassVar[FrozenSet[str]] = frozenset()
+    _space_ids: Mapping[Space, SpaceIds] = MappingProxyType({})
+    # Identifiers in non-primary spaces, written by the loader through the graph.
 
     def __init__(self) -> None:
         object.__setattr__(self, "_graph", None)
@@ -108,22 +111,93 @@ class MutableEntity:
         from embed_data_graph.core.source_store import SourceValues
         return SourceValues(self._source_segments)
 
+    @property
+    def ids(self) -> Mapping[Space, SpaceIds]:
+        """Read-only ``{space: SpaceIds}``: this entity's identifiers per identity space.
+
+        The graph's primary space comes first and is derived from the
+        entity's own fields (``patient_id``, ``accession_number``, an image's
+        SOP UID and paths). Another space appears only when a load paired
+        this entity's identifiers across spaces (``load_embed(spaces=...)``);
+        findings take their exam's, and procedures, pathology and registry
+        entries their patient's. An entity without a graph has no primary
+        space, so it lists only identifiers stored in other spaces.
+
+        Returns
+        -------
+        mapping of str to SpaceIds
+            A new read-only mapping, primary space first.
+
+        Examples
+        --------
+        >>> from embed_data_graph import load_embed
+        >>> graph = load_embed(patients=[{"empi_anon": "P1"}]).graph
+        >>> dict(graph.patient("P1").ids)
+        {'anon': SpaceIds(space='anon', patient_id='P1', accession=None, sop_instance_uid=None, paths=frozenset(), study_instance_uid=None, series_instance_uid=None)}
+        """
+
+        graph = self.graph
+        found: Dict[Space, SpaceIds] = {}
+        if graph is not None:
+            found[graph.primary_space] = self._primary_ids(graph.primary_space)
+            for space, inherited in self._inherited_ids().items():
+                found.setdefault(space, inherited)
+        for space, stored in self._space_ids.items():
+            found.setdefault(space, stored)
+        primary = () if graph is None else (graph.primary_space,)
+        order = (*primary, *(space for space in SPACES if space not in primary))
+        return MappingProxyType({space: found[space] for space in order if space in found})
+
+    def _primary_ids(self, space: Space) -> SpaceIds:
+        """This entity's identifiers in the graph's primary space; kinds override."""
+
+        return SpaceIds(space)
+
+    def _inherited_ids(self) -> Mapping[Space, SpaceIds]:
+        """Secondary identifiers derived from a parent (finding from exam); default none."""
+
+        return {}
+
     # -- graph integration -------------------------------------------------
 
     def _source_aliases(self, overrides: Mapping[str, Any]) -> Iterable[Tuple[str, Any, bool]]:
         """Source-location aliases the graph indexes, as ``(index, alias, unique)``.
 
         ``overrides`` holds pending field values to evaluate instead of current
-        ones. The default has none; images and ROIs override it.
+        ones. The default yields the secondary-space identifiers; images and
+        ROIs add their source locations.
         """
 
-        return ()
+        if not self._space_ids and "_space_ids" not in overrides:
+            return ()
+        return self._space_aliases(overrides)
+
+    def _space_aliases(self, overrides: Mapping[str, Any]) -> Iterable[Tuple[str, Any, bool]]:
+        """Yield the per-space indexes of stored secondary identifiers.
+
+        Each space has its own index names (``patient@orig``, ``sop@orig``), so
+        a value that happens to be equal in both spaces never collides. They
+        are never unique: several entities may hold one secondary value.
+        """
+
+        stored: Mapping[Space, SpaceIds] = overrides.get("_space_ids", self._space_ids)
+        for space, ids in stored.items():
+            if self.kind == "patient" and ids.patient_id:
+                yield f"patient@{space}", ids.patient_id, False
+            elif self.kind == "exam" and ids.accession:
+                yield f"exam@{space}", ids.accession, False
+            elif self.kind == "image":
+                if ids.sop_instance_uid:
+                    yield f"sop@{space}", ids.sop_instance_uid, False
+                for path in ids.paths:
+                    yield f"path@{space}", path, False
 
     @classmethod
     def _indexed_fields(cls) -> FrozenSet[str]:
         """Fields whose change requires the graph to update its indexes."""
 
-        return frozenset(cls.__key_fields__) | {ref.field for ref in cls._references} | cls._alias_fields
+        return (frozenset(cls.__key_fields__) | {ref.field for ref in cls._references} | cls._alias_fields
+                | {"_space_ids"})
 
     def __setattr__(self, name: str, value: Any) -> None:
         graph = self.__dict__.get("_graph")

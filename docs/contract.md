@@ -50,6 +50,15 @@ The claims an exam asserts therefore do not depend
 on the order in which tables are loaded. An image row whose patient column
 disagrees with its EMBED path claims the column's patient and is reported.
 
+Identity is in one space per graph: anonymized by default, original with
+`DatasetGraph(primary_space="orig")`. Keys, typed fields and default lookups
+never mix spaces. Identifiers in the other space live in `entity.ids[space]`
+and their own per-space indexes; they are loaded only when requested, learned
+only from rows that populate both sides, and never chosen when one value pairs
+with several entities. A row whose identifier exists only in the secondary
+space resolves through learned pairs or leaves that identifier out with an
+issue; dates never translate.
+
 A finding's side is an attribute, not part of its two-part graph key. In EMBED a supplied
 null finding side means bilateral (code `B`) and projects to both breast sides;
 a side column absent from every row leaves the side unknown. Finding sides list
@@ -93,9 +102,9 @@ context exam date has no as-of date and is never treated as known earlier.
 
 An image's mutable `image_id` is separate from its source SOP UID and path aliases.
 Without an explicit SOP UID, the adapter takes source identity from the
-`<SOP>.dcm` filename in any directory layout. The EMBED path convention
-`cohortN/patient/study/series/SOP.dcm` additionally supplies patient, study and
-series context. Explicit SOP UIDs take precedence over conflicting
+`<SOP>.dcm` filename in any directory layout. The last four components of a
+path, EMBED's `patient/study/series/SOP.dcm` convention, additionally supply
+patient, study and series context, whatever directories precede them. Explicit SOP UIDs take precedence over conflicting
 path-derived UIDs. Derivatives have explicit IDs and `derived_from`.
 
 Image metadata describes the stored DICOM frame. The library never reorients or

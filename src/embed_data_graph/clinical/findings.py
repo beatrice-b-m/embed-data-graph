@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, 
 from embed_data_graph.clinical.interpretations import ImagingInterpretation
 from embed_data_graph.core.anatomy import AnatomicalPosition
 from embed_data_graph.core.primitives import Laterality
+from embed_data_graph.core.identity import Space, SpaceIds
 from embed_data_graph.core.entity import MutableEntity, Reference, plain_value
 from embed_data_graph.core.graph import _ensure_graph
 from embed_data_graph.core.source import SourceRef, optional_source
@@ -197,6 +198,15 @@ class Finding(MutableEntity):
     kind = "finding"
     __key_fields__ = ("accession_number", "finding_number")
     _references = (Reference("accession_number", "exam"),)
+
+    def _primary_ids(self, space: Space) -> SpaceIds:
+        return SpaceIds(space, accession=self.accession_number)
+
+    def _inherited_ids(self) -> Mapping[Space, SpaceIds]:
+        exam = self.exam
+        if exam is None:
+            return {}
+        return {space: SpaceIds(space, accession=ids.accession) for space, ids in exam._space_ids.items()}
 
     accession_number: str
     """Exam accession; part of the key."""
