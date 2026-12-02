@@ -74,8 +74,8 @@ class MammogramImage(MutableEntity):
         Stored-frame width in pixels, the DICOM ``Columns``; same frame as
         ``height``. None means unknown. Default: None.
     frame_count : Optional[int], optional
-        Reported number of frames, normally for DBT; None means unknown.
-        Default: None.
+        Number of frames in the file, DICOM ``NumberOfFrames``; None means
+        unknown. Never read from ``ImagesInAcquisition``. Default: None.
     accession_number : Optional[str], optional
         Non-empty exam accession identifying the clinical examination. Default:
         None.
@@ -114,6 +114,35 @@ class MammogramImage(MutableEntity):
         coercion to ``view_position``; None when no view tag was supplied.
         It keeps every source view, so it is the value to give orientation
         tools such as mammo-aligner (DICOM ``ViewPosition``). Default: None.
+    images_in_acquisition : Optional[int], optional
+        DICOM ``ImagesInAcquisition`` as recorded. It is not a frame count:
+        it is 1 for GE DBT and counts slices for Siemens. Default: None.
+    pixel_spacing : Optional[Tuple[float, float]], optional
+        DICOM ``PixelSpacing`` as ``(row, column)`` mm in the stored frame;
+        None when absent. Default: None.
+    imager_pixel_spacing : Optional[Tuple[float, float]], optional
+        DICOM ``ImagerPixelSpacing``, ``(row, column)`` mm at the detector in
+        the stored frame; None when absent. Default: None.
+    breast_implant_present : Optional[bool], optional
+        DICOM ``BreastImplantPresent``. None means not recorded, never False.
+        Default: None.
+    bits_stored : Optional[int], optional
+        DICOM ``BitsStored``. Default: None.
+    series_number : Optional[int], optional
+        DICOM ``SeriesNumber`` as recorded; sources write sentinels such as
+        -1 and 999999999. Default: None.
+    instance_number : Optional[int], optional
+        DICOM ``InstanceNumber``. Default: None.
+    body_part_thickness : Optional[float], optional
+        DICOM ``BodyPartThickness``, compressed breast thickness in mm, as
+        recorded (0 occurs). Default: None.
+    compression_force : Optional[float], optional
+        DICOM ``CompressionForce`` in newtons, as recorded (0 occurs).
+        Default: None.
+    slice_thickness : Optional[float], optional
+        DICOM ``SliceThickness`` in mm. Default: None.
+    spacing_between_slices : Optional[float], optional
+        DICOM ``SpacingBetweenSlices`` in mm. Default: None.
 
     Notes
     -----
@@ -161,7 +190,7 @@ class MammogramImage(MutableEntity):
     width: Optional[int]
     """Stored-frame width (DICOM ``Columns``), not an aligned shape; None means unknown."""
     frame_count: Optional[int]
-    """Reported number of frames, normally for DBT; None means unknown. Default: None."""
+    """DICOM ``NumberOfFrames``; None means unknown. Never ``ImagesInAcquisition``."""
     accession_number: Optional[str]
     """Non-empty exam accession identifying the clinical examination. Default: None."""
     patient_id: Optional[str]
@@ -193,6 +222,28 @@ class MammogramImage(MutableEntity):
     source_view_position: Optional[str]
     """View-position text as supplied, trimmed and uppercased; None when absent.
     Pass this, not ``view_position``, to orientation tools."""
+    images_in_acquisition: Optional[int]
+    """DICOM ``ImagesInAcquisition`` as recorded; not a frame count."""
+    pixel_spacing: Optional[Tuple[float, float]]
+    """DICOM ``PixelSpacing``, ``(row, column)`` mm in the stored frame; None when absent."""
+    imager_pixel_spacing: Optional[Tuple[float, float]]
+    """DICOM ``ImagerPixelSpacing``, ``(row, column)`` mm in the stored frame; None when absent."""
+    breast_implant_present: Optional[bool]
+    """DICOM ``BreastImplantPresent``; None is not a negative determination."""
+    bits_stored: Optional[int]
+    """DICOM ``BitsStored``."""
+    series_number: Optional[int]
+    """DICOM ``SeriesNumber`` as recorded, sentinels included."""
+    instance_number: Optional[int]
+    """DICOM ``InstanceNumber``."""
+    body_part_thickness: Optional[float]
+    """DICOM ``BodyPartThickness`` in mm, as recorded."""
+    compression_force: Optional[float]
+    """DICOM ``CompressionForce`` in newtons, as recorded."""
+    slice_thickness: Optional[float]
+    """DICOM ``SliceThickness`` in mm."""
+    spacing_between_slices: Optional[float]
+    """DICOM ``SpacingBetweenSlices`` in mm."""
 
     kind = "image"
     __key_fields__ = ("image_id",)
@@ -232,6 +283,17 @@ class MammogramImage(MutableEntity):
         view_modifier: Optional[str] = None,
         spot_magnification: Optional[bool] = None,
         source_view_position: Optional[str] = None,
+        images_in_acquisition: Optional[int] = None,
+        pixel_spacing: Optional[Tuple[float, float]] = None,
+        imager_pixel_spacing: Optional[Tuple[float, float]] = None,
+        breast_implant_present: Optional[bool] = None,
+        bits_stored: Optional[int] = None,
+        series_number: Optional[int] = None,
+        instance_number: Optional[int] = None,
+        body_part_thickness: Optional[float] = None,
+        compression_force: Optional[float] = None,
+        slice_thickness: Optional[float] = None,
+        spacing_between_slices: Optional[float] = None,
     ) -> None:
         super().__init__()
         self.image_id = image_id
@@ -259,6 +321,17 @@ class MammogramImage(MutableEntity):
         self.view_modifier = view_modifier
         self.spot_magnification = spot_magnification
         self.source_view_position = source_view_position
+        self.images_in_acquisition = images_in_acquisition
+        self.pixel_spacing = pixel_spacing
+        self.imager_pixel_spacing = imager_pixel_spacing
+        self.breast_implant_present = breast_implant_present
+        self.bits_stored = bits_stored
+        self.series_number = series_number
+        self.instance_number = instance_number
+        self.body_part_thickness = body_part_thickness
+        self.compression_force = compression_force
+        self.slice_thickness = slice_thickness
+        self.spacing_between_slices = spacing_between_slices
 
     def _coerce(self, name: str, value: Any) -> Any:
         if name == "image_id":
@@ -276,8 +349,11 @@ class MammogramImage(MutableEntity):
             return _source_path_set(value)
         elif name == "metadata":
             return dict(value or {})
-        elif name == "spot_magnification" and value is not None and not isinstance(value, bool):
-            raise TypeError("spot_magnification must be a bool or None")
+        elif name in {"spot_magnification", "breast_implant_present"} and value is not None \
+                and not isinstance(value, bool):
+            raise TypeError(f"{name} must be a bool or None")
+        elif name in {"pixel_spacing", "imager_pixel_spacing"} and value is not None:
+            return _spacing_pair(name, value)
         elif name == "source_view_position" and value is not None:
             return str(value).strip().upper() or None
         return value
@@ -509,11 +585,11 @@ class MammogramImage(MutableEntity):
     def _stored_pixel_spacing(self) -> Optional[Tuple[float, float]]:
         """``(row, column)`` pixel spacing in mm in the stored frame, or None.
 
-        The seam for C8, which parses ``PixelSpacing`` and
-        ``ImagerPixelSpacing``; until then images carry no parsed spacing.
+        ``pixel_spacing`` when present, else ``imager_pixel_spacing`` (GE 2D
+        images carry only the detector spacing), else None.
         """
 
-        return None
+        return self.pixel_spacing if self.pixel_spacing is not None else self.imager_pixel_spacing
 
     @property
     def is_dbt(self) -> bool:
@@ -637,8 +713,32 @@ class MammogramImage(MutableEntity):
             "view_modifier": self.view_modifier,
             "spot_magnification": self.spot_magnification,
             "source_view_position": self.source_view_position,
+            "images_in_acquisition": self.images_in_acquisition,
+            "pixel_spacing": list(self.pixel_spacing) if self.pixel_spacing is not None else None,
+            "imager_pixel_spacing": (list(self.imager_pixel_spacing)
+                                     if self.imager_pixel_spacing is not None else None),
+            "breast_implant_present": self.breast_implant_present,
+            "bits_stored": self.bits_stored,
+            "series_number": self.series_number,
+            "instance_number": self.instance_number,
+            "body_part_thickness": self.body_part_thickness,
+            "compression_force": self.compression_force,
+            "slice_thickness": self.slice_thickness,
+            "spacing_between_slices": self.spacing_between_slices,
             "metadata": self.metadata,
         }
+
+
+def _spacing_pair(name: str, value: Any) -> Tuple[float, float]:
+    """Return ``value`` as a ``(row, column)`` pair of floats; ValueError otherwise."""
+
+    try:
+        if isinstance(value, (str, bytes)):
+            raise TypeError
+        row, column = (float(part) for part in value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be a (row, column) pair of numbers or None, not {value!r}") from None
+    return row, column
 
 
 _VIEW_WORDS = frozenset(member.value for member in ViewPosition if member is not ViewPosition.UNKNOWN)

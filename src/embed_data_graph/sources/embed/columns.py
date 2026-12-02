@@ -119,6 +119,17 @@ DEFAULT_COLUMNS: Mapping[str, ColumnMap] = MappingProxyType(
                 "dicom_image_type": "ImageType",
                 "view_modifier": "0_ViewCodeSequence_0_ViewModifierCodeSequence_CodeMeaning",
                 "spot_magnification": "spot_mag",
+                "images_in_acquisition": "ImagesInAcquisition",
+                "pixel_spacing": "PixelSpacing",
+                "imager_pixel_spacing": "ImagerPixelSpacing",
+                "breast_implant_present": "BreastImplantPresent",
+                "bits_stored": "BitsStored",
+                "series_number": "SeriesNumber",
+                "instance_number": "InstanceNumber",
+                "body_part_thickness": "BodyPartThickness",
+                "compression_force": "CompressionForce",
+                "slice_thickness": "SliceThickness",
+                "spacing_between_slices": "SpacingBetweenSlices",
             }
         ),
         "rois": MappingProxyType(

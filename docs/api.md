@@ -688,7 +688,8 @@ whose `source_modality` is `MR` have `alignment` None.
 `RealignedImage` in the target frame (default `Alignment.reference()`, chest
 wall left and superior top): `pixels` (a view of the array passed, or None),
 `rois` (detached ROI copies), `shape` and `pixel_spacing` (swapped on a
-transpose; spacing is None until it is parsed), `alignment`, `transform`
+transpose; spacing is `image.pixel_spacing`, else `image.imager_pixel_spacing`,
+else None), `alignment`, `transform`
 (`(transpose, flip_x, flip_y)`), `coordinate_frame_id` and `clipped_rois`.
 `roi.realigned(target=None, *, out_of_bounds="clip")` returns one ROI copy.
 Copies carry `coordinate_frame_id = "alignment:<chest_wall>,<superior>"`;

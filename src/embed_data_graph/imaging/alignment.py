@@ -141,7 +141,8 @@ class RealignedImage(Generic[_PixelsT]):
         unknown and no pixels were passed.
     pixel_spacing : tuple of (float, float) or None
         ``(row, column)`` spacing in mm in the target frame, swapped when the
-        realignment transposes. None while the image has no parsed spacing.
+        realignment transposes: the image's ``pixel_spacing``, else its
+        ``imager_pixel_spacing``; None when it has neither.
     alignment : mammo_aligner.Alignment
         The target alignment.
     transform : tuple of (bool, bool, bool)

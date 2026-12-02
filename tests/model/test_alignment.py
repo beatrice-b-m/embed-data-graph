@@ -137,10 +137,10 @@ def chest_wall_top_image(graph: DatasetGraph) -> MammogramImage:
     return graph.register(MammogramImage("I", laterality="L", patient_orientation=("L", "A"), height=4, width=6))
 
 
-def test_realigned_without_pixels_transposes_shape_and_spacing(monkeypatch):
+def test_realigned_without_pixels_transposes_shape_and_spacing():
     image = chest_wall_top_image(DatasetGraph())
     assert image.alignment == Alignment(Edge.TOP, Edge.RIGHT)
-    monkeypatch.setattr(MammogramImage, "_stored_pixel_spacing", lambda self: (0.07, 0.05))
+    image.update(pixel_spacing=(0.07, 0.05))
     view = image.realigned()
     assert isinstance(view, RealignedImage)
     assert view.transform == (True, False, True)
@@ -152,8 +152,13 @@ def test_realigned_without_pixels_transposes_shape_and_spacing(monkeypatch):
     assert view.image is image
 
 
-def test_pixel_spacing_is_none_until_the_image_has_parsed_spacing():
-    assert chest_wall_top_image(DatasetGraph()).realigned().pixel_spacing is None
+def test_realigned_spacing_prefers_pixel_spacing_then_imager_spacing():
+    image = chest_wall_top_image(DatasetGraph())
+    assert image.realigned().pixel_spacing is None
+    image.update(imager_pixel_spacing=(0.1, 0.2))
+    assert image.realigned().pixel_spacing == (0.2, 0.1)
+    image.update(pixel_spacing=(0.07, 0.05))
+    assert image.realigned().pixel_spacing == (0.05, 0.07)
 
 
 def test_realigned_pixels_and_rois_agree():
