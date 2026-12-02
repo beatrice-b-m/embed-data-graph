@@ -36,7 +36,7 @@ from embed_data_graph.core.source_store import Conflict, Provenance, SourceValue
 from embed_data_graph.imaging.alignment import AlignmentUnknownError, RealignedImage
 from embed_data_graph.imaging.images import MammogramImage
 from embed_data_graph.imaging.rois import Box, RegionOfInterest, embed_box
-from embed_data_graph.sources.embed import LoadReport, TableCounts, load_embed
+from embed_data_graph.sources.embed import LoadReport, TableCounts, TableInput, load_embed
 
 __all__ = [
     "AlignmentUnknownError",
@@ -73,6 +73,7 @@ __all__ = [
     "SourceValue",
     "SourceValues",
     "TableCounts",
+    "TableInput",
     "embed_box",
     "load_embed",
 ]

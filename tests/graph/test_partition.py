@@ -96,7 +96,7 @@ def test_registry_shared_across_exams_copies_with_selected_exam():
     from embed_data_graph import CancerRegistryEntry
     graph = DatasetGraph()
     a, b = graph.register(Exam("A")), graph.register(Exam("B"))
-    entry = graph.register(CancerRegistryEntry("P", "1"))
+    entry = graph.register(CancerRegistryEntry("P", "1", registry_id="1"))
     graph.set_registry_assignments(a, [("P", "1")])
     graph.set_registry_assignments(b, [("P", "1")])
     output = graph.partition(level="exam", key=lambda obj: obj.accession_number)["A"]
@@ -161,7 +161,8 @@ def test_a_link_recorded_only_outside_the_partition_stays_visible():
 def patient_scoped_graph():
     return load_embed(
         magview=[{"empi_anon": "P1", "acc_anon": "A1", "numfind": 1, "cancer_outcome_registry_id": 1}],
-        registry=[{"empi_anon": "P1", "cancer_outcome_registry_id": 1}, {"empi_anon": "P1", "cancer_outcome_registry_id": 2}],
+        registry=[{"empi_anon": "P1", "cancer_outcome_registry_id": 1, "TUMOR_RECORD_NUMBER": 1},
+                  {"empi_anon": "P1", "cancer_outcome_registry_id": 2, "TUMOR_RECORD_NUMBER": 2}],
         procedures=[{"empi_anon": "P1", "procdate_anon": "2020-01-01", "type": "B", "bside": "L"}],
     ).graph
 

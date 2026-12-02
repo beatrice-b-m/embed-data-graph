@@ -2,11 +2,12 @@
 
 Narrow ``procedures``/``pathology`` tables and wide MagView rows are grouped
 together. A procedure is identified by patient, procedure date, type and biopsy
-side. Pathology is identified by an explicit record ID or by the procedure it
-belongs to. Rows that cannot establish an identity are kept as unresolved
+side. Pathology is identified by an explicit record ID, else by the procedure
+and the finding it was reported for (the procedure alone when the row names no
+finding). Rows that cannot establish an identity are kept as unresolved
 payload snapshots; no row position, payload hash or date becomes an identity.
-Registry rows with a patient but no registry ID are the patient's unkeyed
-registry snapshot.
+Registry rows are keyed by patient and tumor record ID; rows with a patient
+but no tumor record ID are the patient's unkeyed registry snapshot.
 One call is one snapshot of every grain it addresses.
 """
 
@@ -106,7 +107,6 @@ class _PathologyRow:
     attachment: Attachment
     row: Mapping[str, Any]
     columns: ColumnMap
-    explicit: bool
 
 
 def _load_clinical(
@@ -223,6 +223,7 @@ def _collect_pathology(
     state.addressed[("clinical", "pathology", _record_attachment(attachment, row, columns))] = None
     procedure, found = normalize_procedure(row, columns)
     _report_parse_issues(state, found)
+    target = attachment[1] if attachment is not None and attachment[0] == "finding" else None
     if procedure is not None:
         # Pathology rows also establish the procedure they were reported for.
         procedure_rows[procedure.identity].append(_ProcedureRow(procedure, attachment, row, {}))
@@ -233,16 +234,17 @@ def _collect_pathology(
     if record_id is not None and patient_id is not None:
         key: Hashable = (patient_id, record_id)
     elif record_id is None and procedure is not None:
-        # The procedure tuple is the reliable identity; the provisional report
-        # date is an attribute, never part of the key.
-        key = ("procedure", procedure.identity)
+        # One result per procedure x finding (D-b): the reported finding is
+        # part of the key, as the source number. Without a finding the
+        # procedure alone keys it. The report date is an attribute only.
+        key = ("procedure", procedure.identity) if target is None else ("procedure", procedure.identity, target)
     else:
         # Neither a (patient_id, record_id) key nor a complete procedure.
         missing = (*(("record_id",) if record_id is None else ("patient_id",)), *_missing_fields(found))
         state.keep_unresolved("pathology", record_attachment, row, "incomplete_pathology_identity", columns,
                               tuple(dict.fromkeys(missing)))
         return
-    grouped[key].append(_PathologyRow(descriptors, attachment, row, columns, record_id is not None))
+    grouped[key].append(_PathologyRow(descriptors, attachment, row, columns))
 
 
 # -- applying ------------------------------------------------------------------
@@ -265,16 +267,9 @@ def _apply_procedure(state: _Snapshot, key: Hashable, group: List[_ProcedureRow]
 def _apply_pathology(state: _Snapshot, key: Hashable, group: List[_PathologyRow]) -> None:
     graph = state.graph
     slots = _descriptor_slots(group)
-    if not group[0].explicit and (any(len(values) > 1 for values in slots.values()) or _severity_differs(group)):
-        # Rows of one procedure disagree on a descriptor slot or the severity
-        # result; without a record ID there is no way to tell which report is
-        # which, so each row is kept with its own result instead of nulling it.
-        existing = graph.get("pathology", key)
-        if existing is not None and not state.merge:
-            graph.pop(existing)
-        for item in group:
-            state.keep_unresolved("pathology", item.attachment, item.row, "ambiguous_pathology_identity", item.columns)
-        return
+    # Several results can share one procedure x finding target (K1). A slot or
+    # severity they disagree on becomes unknown with conflicting_value; every
+    # row's raw value stays in the entity's source values.
     for slot, candidates in slots.items():
         if len(candidates) > 1:
             state.issues.append(
@@ -363,42 +358,39 @@ def _store_unresolved(state: _Snapshot) -> None:
 
     graph = state.graph
     for address in state.addressed:
-        incoming = state.unresolved.get(address)
-        previous = graph.unresolved_records.get(address) or ()
-        if incoming:
-            graph.unresolved_records[address] = incoming
-        elif not state.merge:
-            graph.unresolved_records.pop(address, None)
-        else:
+        incoming = state.unresolved.get(address) or []
+        if state.merge and not incoming:
             continue
+        rows = {id(entry["record"]): entry for entry in incoming}
+        previous, current = graph._replace_unresolved(
+            address, [entry["record"] for entry in incoming], merge=state.merge, append=False,
+            extra=lambda record: {"payload": rows[id(record)]["payload"],
+                                  "attachment": rows[id(record)]["attachment"]})
         # Mirror the replacement in the views of the patients the rows name.
         by_patient: Dict[str, List[UnresolvedClinicalRecord]] = defaultdict(list)
-        for entry in incoming or ():
-            record = entry["record"]
+        for record in current:
             if record.patient_id is not None:
                 by_patient[record.patient_id].append(record)
-        stale = {
-            entry["record"].patient_id
-            for entry in previous
-            if isinstance(entry, Mapping) and isinstance(entry.get("record"), UnresolvedClinicalRecord)
-        }
-        for patient_id in stale.union(by_patient).difference({None}):
+        stale = {record.patient_id for record in previous
+                 if isinstance(record, UnresolvedClinicalRecord) and record.patient_id is not None}
+        for patient_id in stale.union(by_patient):
             patient = graph.patient(patient_id)
             if patient is not None:
-                patient._set_unresolved_clinical(address, by_patient.get(patient_id, ()))
+                patient.replace_unresolved_clinical_records(address, by_patient.get(patient_id, ()))
 
 
 def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns: ColumnMap) -> None:
-    """Apply keyed registry entries and each addressed patient's unkeyed snapshot.
+    """Apply registry entries keyed by patient and tumor record, and unkeyed snapshots.
 
-    A row without a registry ID is still a registry record of its patient, so
-    it is kept as an unkeyed entry rather than dropped. Refresh replaces the
-    unkeyed snapshot of every patient the rows address, including with an
-    empty one once all of a patient's rows carry IDs; merge keeps the stored
-    snapshot because unkeyed records cannot be matched to it.
+    A row without a tumor record ID is still a registry record of its
+    patient, so it is kept as an unkeyed entry rather than dropped. Refresh
+    replaces the unkeyed snapshot of every patient the rows address,
+    including with an empty one once all of a patient's rows carry IDs;
+    merge keeps the stored snapshot because unkeyed records cannot be
+    matched to it. The registry group ID is an ordinary attribute.
     """
 
-    grouped: Dict[Union[Tuple[str, str], Tuple[str, str, str]], List[Mapping[str, Any]]] = defaultdict(list)
+    grouped: Dict[Tuple[str, str], List[Mapping[str, Any]]] = defaultdict(list)
     unkeyed: Dict[str, List[Mapping[str, Any]]] = defaultdict(list)
     for row in rows:
         patient_id = _id_at(row, columns.get("patient_id"))
@@ -409,28 +401,31 @@ def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns
                                "columns": {"patient_id": column}})
             )
             continue
-        registry_id = _id_at(row, columns.get("registry_id"))
-        if registry_id is None:
+        record_id = _id_at(row, columns.get("record_id"))
+        if record_id is None:
             unkeyed[patient_id].append(row)
         else:
-            record_id = _id_at(row, columns.get("record_id"))
-            key = (patient_id, registry_id) if record_id is None else (patient_id, registry_id, record_id)
-            grouped[key].append(row)
+            grouped[(patient_id, record_id)].append(row)
             unkeyed.setdefault(patient_id, [])
-    payload_columns = {name: column for name, column in columns.items() if name not in {"patient_id", "registry_id"}}
+    payload_columns = {name: column for name, column in columns.items() if name not in {"patient_id", "record_id"}}
     _apply_unkeyed_registry(state, unkeyed, payload_columns)
-    payload_columns = {name: column for name, column in payload_columns.items() if name != "record_id"}
     for key, group in grouped.items():
         payload, conflicts = _combine([(row, payload_columns) for row in group], state.issues, key, "registry")
+        group_id = {"registry_id": identifier(payload.pop("registry_id"))} if "registry_id" in payload else {}
         entity = state.graph.get("registry", key)
         if entity is None:
-            state.graph.register(CancerRegistryEntry(key[0], key[1], payload=payload, record_id=key[2] if len(key) == 3 else None))
+            state.graph.register(CancerRegistryEntry(key[0], key[1], payload=payload,
+                                                     registry_id=group_id.get("registry_id")))
             continue
         updates = _for_mode(payload, conflicts, state.merge)
+        group_id = _for_mode(group_id, conflicts, state.merge)
         current = dict(entity.payload)
         if state.merge:
             reconcile_merge(current, updates, grain="registry", key=key, issues=state.issues)
-        state.graph.update(entity, payload={**current, **updates})
+            reconcile_merge({"registry_id": entity.registry_id}, group_id, grain="registry", key=key,
+                            issues=state.issues)
+        changes: Dict[str, Any] = {"payload": {**current, **updates}, **group_id}
+        state.graph._apply_update(entity, changes)
 
 
 def _apply_unkeyed_registry(
@@ -441,7 +436,7 @@ def _apply_unkeyed_registry(
         if state.merge:
             if rows:
                 state.issues.append(
-                    issue("registry_merge_requires_registry_id", "Unkeyed registry merge requires registry IDs; stored records preserved", subject=("patient", patient_id), context={"patient_id": patient_id, "rows": len(rows)})
+                    issue("registry_merge_requires_record_id", "Unkeyed registry merge requires tumor record IDs; stored records preserved", subject=("patient", patient_id), context={"patient_id": patient_id, "rows": len(rows)})
                 )
             continue
         patient = state.graph.patient(patient_id)
@@ -457,7 +452,7 @@ def _apply_unkeyed_registry(
         loaded += len(entries)
     if loaded:
         state.issues.append(
-            issue("unkeyed_registry_entries", "Registry rows without a registry ID were loaded as unkeyed patient records", context={"rows": loaded})
+            issue("unkeyed_registry_entries", "Registry rows without a tumor record ID were loaded as unkeyed patient records", context={"rows": loaded})
         )
 
 
@@ -634,16 +629,6 @@ def _comparison_key(value: Any) -> Optional[str]:
     if not number.is_finite():
         return key
     return str(int(number)) if number == number.to_integral_value() else str(number.normalize())
-
-
-def _severity_differs(group: List[_PathologyRow]) -> bool:
-    supplied: Set[str] = set()
-    for item in group:
-        column = item.columns.get("severity")
-        key = _comparison_key(cell(item.row, column)) if column is not None and column in item.row else None
-        if key is not None:
-            supplied.add(key)
-    return len(supplied) > 1
 
 
 def _descriptor_slots(group: List[_PathologyRow]) -> Dict[int, List[Code]]:

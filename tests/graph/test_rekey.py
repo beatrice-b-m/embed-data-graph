@@ -76,7 +76,7 @@ def test_registry_rekey_rewrites_exam_assignments():
     exam = graph.register(Exam("A"))
     entry = exam.add_registry_entry(CancerRegistryEntry("P", "1"))
 
-    entry.rekey(registry_id="2")
+    entry.rekey(record_id="2")
 
     assert exam.registry_references == {("P", "2")} and exam.registry_entries == (entry,)
 

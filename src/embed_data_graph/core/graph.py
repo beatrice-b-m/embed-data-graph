@@ -18,7 +18,6 @@ from typing import (
     Set,
     Tuple,
     TypeVar,
-    Union,
     cast,
     overload,
 )
@@ -108,6 +107,8 @@ class DatasetGraph:
     def __init__(self, source_scope: Optional[str] = None, *, primary_space: Space = "anon") -> None:
         self._primary_space: Space = check_space(primary_space, "primary_space")
         self._read_phi = False
+        # load_embed calls into this graph; orders source-value provenance.
+        self._loads = 0
         self.source_scope = source_scope or "in-memory"
         self._entities: Dict[str, Dict[Hashable, Any]] = {kind: {} for kind in KINDS}
         self._referrers: Dict[Tuple[str, Hashable], Dict[Tuple[int, str], MutableEntity]] = defaultdict(dict)
@@ -136,6 +137,7 @@ class DatasetGraph:
             "source_scope": self.source_scope,
             "primary_space": self._primary_space,
             "read_phi": self._read_phi,
+            "loads": self._loads,
             "entities": [list(self._entities[kind].values()) for kind in KINDS],
             "context": [(entity.kind, entity.key) for kind in KINDS
                         for entity in self._entities[kind].values() if id(entity) in self._context],
@@ -146,6 +148,7 @@ class DatasetGraph:
     def __setstate__(self, state: Dict[str, Any]) -> None:
         self.__init__(state["source_scope"], primary_space=state["primary_space"])  # type: ignore[misc]
         self._read_phi = state["read_phi"]
+        self._loads = state.get("loads", 0)
         for entities in state["entities"]:
             for entity in entities:
                 self._index(entity)
@@ -411,29 +414,43 @@ class DatasetGraph:
         """Return the ROI ``(image_id, str(roi_key))``, or None."""
         return self.get("roi", (image_id, str(roi_key)))
 
-    def registry_entry(
-        self, patient_id: str, registry_id: Any, record_id: Optional[str] = None,
-    ) -> Optional[CancerRegistryEntry]:
-        """Look up one registry entry, without selecting a tumor implicitly.
+    def registry_entry(self, patient_id: str, record_id: Any) -> Optional[CancerRegistryEntry]:
+        """Look up the registry entry ``(patient_id, record_id)``, or None.
+
+        Parameters
+        ----------
+        patient_id : str
+            Patient identifier.
+        record_id : object
+            Tumor record identifier (``TUMOR_RECORD_NUMBER``), converted to text.
+
+        Returns
+        -------
+        CancerRegistryEntry or None
+            Live entry at the exact key, or None. Use ``registry_group`` for
+            the entries sharing a registry group ID.
+        """
+        return self.get("registry", (patient_id, str(record_id)))
+
+    def registry_group(self, patient_id: str, registry_id: Any) -> Tuple[CancerRegistryEntry, ...]:
+        """Return the patient's registry entries with this registry group ID.
 
         Parameters
         ----------
         patient_id : str
             Patient identifier.
         registry_id : object
-            Registry group identifier, converted to text.
-        record_id : str or None, optional
-            Tumor identifier. Default None looks up only the legacy two-part key.
+            Registry group identifier (``cancer_outcome_registry_id``),
+            converted to text.
 
         Returns
         -------
-        CancerRegistryEntry or None
-            Live entry at the exact key, or None. Use ``exam.registry_entries``
-            or ``patient.registry_entries`` to traverse multiple tumors.
+        tuple of CancerRegistryEntry
+            Live entries in registration order; empty when none is registered.
+            This is what an exam's group pointer ``(patient_id, registry_id)``
+            reaches.
         """
-        key = ((patient_id, str(registry_id)) if record_id is None
-               else (patient_id, str(registry_id), str(record_id)))
-        return self.get("registry", key)
+        return cast("Tuple[CancerRegistryEntry, ...]", self._resolve_reference("registry_group", (patient_id, str(registry_id))))
 
     def source_image(self, sop_uid: str, *, space: Optional[Space] = None) -> Optional[MammogramImage]:
         """Return the original (non-derived) image with this source SOP UID, or None.
@@ -490,10 +507,10 @@ class DatasetGraph:
         raise KeyError(field)
 
     def _resolve_reference(self, kind: str, target: Hashable) -> Tuple[MutableEntity, ...]:
-        """Resolve a stored target, expanding a registry group pair by index."""
+        """Resolve a stored target; a registry group pointer resolves to its members."""
 
-        if kind == "registry" and isinstance(target, tuple) and len(target) == 2:
-            return tuple(self._registry_groups.get(target, {}).values())
+        if kind == "registry_group":
+            return tuple(self._registry_groups.get(cast(Tuple[str, str], target), {}).values())
         entity = self._entities[kind].get(target)
         return () if entity is None else (entity,)
 
@@ -507,11 +524,12 @@ class DatasetGraph:
 
     def _referring(self, entity: MutableEntity, role: str, field: Optional[str] = None) -> List[MutableEntity]:
         found = []
-        targets = [entity.key]
-        if entity.kind == "registry" and isinstance(entity.key, tuple) and len(entity.key) == 3:
-            targets.append(entity.key[:2])
+        targets = [(entity.kind, entity.key)]
+        group = getattr(entity, "group", None) if entity.kind == "registry" else None
+        if group is not None:
+            targets.append(("registry_group", group))
         for target in targets:
-            for (_, name), referrer in self._referrers.get((entity.kind, target), {}).items():
+            for (_, name), referrer in self._referrers.get(target, {}).items():
                 if (field is None or name == field) and self._reference(referrer, name).role == role:
                     found.append(referrer)
         return found
@@ -584,8 +602,9 @@ class DatasetGraph:
         from embed_data_graph.clinical.exams import Exam
 
         self._entities[entity.kind][entity.key] = entity
-        if entity.kind == "registry" and isinstance(entity.key, tuple):
-            self._registry_groups[entity.key[:2]][id(entity)] = entity
+        group = getattr(entity, "group", None) if entity.kind == "registry" else None
+        if group is not None:
+            self._registry_groups[group][id(entity)] = entity
         object.__setattr__(entity, "_graph", self)
         for ref in entity._references:
             for target in self._targets(entity, ref):
@@ -605,8 +624,13 @@ class DatasetGraph:
     def _unindex(self, entity: MutableEntity) -> None:
         from embed_data_graph.clinical.exams import Exam
 
-        if entity.kind == "registry" and isinstance(entity.key, tuple):
-            self._registry_groups[entity.key[:2]].pop(id(entity), None)
+        group = getattr(entity, "group", None) if entity.kind == "registry" else None
+        if group is not None:
+            members = self._registry_groups.get(group)
+            if members is not None:
+                members.pop(id(entity), None)
+                if not members:
+                    del self._registry_groups[group]
         registry = self._entities[entity.kind]
         if registry.get(entity.key) is entity:
             del registry[entity.key]
@@ -696,6 +720,7 @@ class DatasetGraph:
 
         output = DatasetGraph(source_scope=self.source_scope, primary_space=self._primary_space)
         output._read_phi = self._read_phi
+        output._loads = self._loads
         return output
 
     def _require_member(self, entity: MutableEntity) -> None:
@@ -877,18 +902,16 @@ class DatasetGraph:
     def detach(self, parent: MutableEntity, child: _EntityT) -> _EntityT:
         """Remove the containment of ``child`` by ``parent``; both stay registered.
 
-        Detaching a registry tumor reached through a group pointer replaces
+        Detaching a registry entry reached through a group pointer replaces
         that pointer with exact references to the other currently registered
-        group members. Future tumors no longer join that exam automatically.
+        group members. Future entries of the group no longer join that exam.
 
         Raises
         ------
         ValueError
             An endpoint belongs elsewhere, or the reference is part of the
             child's key (a finding's accession, an ROI's image); pop the child
-            or rekey it instead. Also raised when detaching an individual tumor
-            from a group that includes a legacy entry without a tumor ID:
-            identify that legacy entry first to preserve an exact reference.
+            or rekey it instead.
         TypeError
             The pair is not a supported containment.
         """
@@ -910,14 +933,17 @@ class DatasetGraph:
             self.update(exam, asserted_patient_ids=claims, patient_id=owner, _owner_explicit=explicit)
             return child
         if ref.many:
+            group = getattr(child, "group", None) if child.kind == "registry" else None
+            if group is not None and holder is parent and group in getattr(parent, "registry_group_references", ()):
+                # The pointer reaches the whole group: keep the other members exactly.
+                members = self._resolve_reference("registry_group", group)
+                self._apply_update(parent, {
+                    "registry_group_references": set(getattr(parent, "registry_group_references")) - {group},
+                    "registry_references": {*getattr(parent, "registry_references"),
+                                            *(item.key for item in members if item is not child)} - {target},
+                })
+                return child
             targets = set(getattr(holder, ref.field))
-            if ref.kind == "registry" and isinstance(target, tuple) and target[:2] in targets:
-                group = target[:2]
-                members = self._resolve_reference("registry", group)
-                if target != group and any(item.key == group for item in members):
-                    raise ValueError("Assign a tumor ID to the legacy entry before detaching one group member")
-                targets.remove(group)
-                targets.update(item.key for item in members)
             self._apply_update(holder, {ref.field: targets - {target}})
         elif ref.field in holder.__key_fields__:
             raise ValueError(f"{holder.kind}.{ref.field} is part of its key; pop or rekey it instead")
@@ -962,19 +988,18 @@ class DatasetGraph:
         self.update(exam, linked_accessions=values)
 
     def set_registry_assignments(
-        self, exam: Exam, keys: Iterable[Union[Tuple[str, str], Tuple[str, str, str]]],
-        *, merge: bool = False,
+        self, exam: Exam, keys: Iterable[Tuple[str, str]], *, merge: bool = False,
     ) -> None:
-        """Replace or extend an exam's registry assignments.
+        """Replace or extend an exam's registry group pointers.
 
         Parameters
         ----------
         exam : Exam
-            Registered exam whose references are changed in place.
-        keys : iterable of two- or three-part string tuples
-            Patient/registry group pairs or exact patient/registry/tumor triples.
+            Registered exam whose group pointers are changed in place.
+        keys : iterable of (str, str)
+            Registry group pointers ``(patient_id, registry_id)``.
         merge : bool, optional
-            Default False replaces the set; True unions it with stored references.
+            Default False replaces the set; True unions it with stored pointers.
 
         Returns
         -------
@@ -988,14 +1013,14 @@ class DatasetGraph:
 
         Notes
         -----
-        Pairs ``(patient_id, registry_id)`` reach all tumors in the group, including
-        ones registered later. Triples append record_id and name one tumor.
-        Entries are never deleted and
-        missing entries resolve when registered.
+        Each pointer reaches every entry of that patient whose ``registry_id``
+        matches, including entries registered later; assign one entry
+        exactly with ``attach``. Entries are never deleted and missing ones
+        resolve when registered.
         """
 
-        values = set(keys) | (set(exam.registry_references) if merge else set())
-        self.update(exam, registry_references=values)
+        values = set(keys) | (set(exam.registry_group_references) if merge else set())
+        self.update(exam, registry_group_references=values)
 
     # -- mutation ------------------------------------------------------------
 
@@ -1087,12 +1112,6 @@ class DatasetGraph:
             if old == new:
                 continue
             for (referrer_id, field), referrer in list(self._referrers.get((current.kind, old), {}).items()):
-                if (current.kind == "registry" and isinstance(old, tuple) and len(old) == 2
-                        and (len(self._registry_groups.get(old, {})) > 1
-                             or isinstance(new, tuple) and new[:2] == old)):
-                    # A group pointer must not be narrowed to a newly identified
-                    # tumor, or moved away from other tumors still in that group.
-                    continue
                 referrer_changes = plan.setdefault(referrer_id, (referrer, {}))[1]
                 ref = self._reference(referrer, field)
                 base = referrer_changes.get(field, getattr(referrer, field))
@@ -1366,6 +1385,46 @@ class DatasetGraph:
                 groups.setdefault(group, []).append(obj)
         records = self._record_index()
         return {group: self._copy(selected, records) for group, selected in groups.items()}
+
+    def _replace_unresolved(
+        self, address: Hashable, records: Iterable[Any], *, merge: bool, append: bool = True,
+        extra: Optional[Callable[[Any], Mapping[str, Any]]] = None,
+    ) -> Tuple[Tuple[Any, ...], Tuple[Any, ...]]:
+        """Replace the unresolved records stored at ``address``; the one writer of the store.
+
+        Every entry has one shape, ``{"record", "reason", "kind", **extra(record)}``,
+        where ``kind`` is the record's own ``kind`` (falling back to the
+        address's first part). Refresh replaces the address's records and
+        removes the address when none remain. Merge leaves the address alone
+        when no records arrive; otherwise it appends to the stored records
+        (``append=True``) or replaces them (``append=False``, for snapshots
+        whose rows have no identity to merge by).
+
+        Returns
+        -------
+        (previous, current) : tuple of tuples of records
+            The records stored before and after, for mirroring onto entities.
+        """
+
+        incoming = list(records)
+        previous = tuple(entry["record"] for entry in self.unresolved_records.get(address, ()))
+        if merge and not incoming:
+            return previous, previous
+        if merge and append:
+            entries = [*self.unresolved_records.get(address, ())]
+        else:
+            entries = []
+        for record in incoming:
+            kind = getattr(record, "kind", None) or (address[0] if isinstance(address, tuple) else None)
+            entry: Dict[str, Any] = {"record": record, "reason": getattr(record, "reason", None), "kind": kind}
+            if extra is not None:
+                entry.update(extra(record))
+            entries.append(entry)
+        if entries:
+            self.unresolved_records[address] = entries
+        else:
+            self.unresolved_records.pop(address, None)
+        return previous, tuple(entry["record"] for entry in entries)
 
     def _unresolved_for(
         self, entities: Iterable[MutableEntity], records: Optional[Dict[Any, List[Tuple[int, Any]]]] = None,

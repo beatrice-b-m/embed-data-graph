@@ -30,6 +30,7 @@ checks it against `embed_data_graph.__all__`. Import these names from
 | `load_embed` | function | Load EMBED tables into a graph |
 | `LoadReport` | class | Result of `load_embed`: graph, issues, counts |
 | `TableCounts` | class | Rows read and skipped for one loaded table |
+| `TableInput` | type | What `load_embed` accepts per table: row mappings or a DataFrame |
 | `DatasetGraph` | class | Owns entities, lookups, projections and partitions |
 | `Selection` | class | Live entities chosen by `DatasetGraph.select` |
 | `Patient` | entity | Patient keyed by `patient_id` |
@@ -40,7 +41,7 @@ checks it against `embed_data_graph.__all__`. Import these names from
 | `ProcedureIdentity` | value | Patient, date, type and side of a procedure |
 | `Pathology` | entity | Pathology bundle |
 | `CancerRegistryEntry` | entity | Registry tumor record |
-| `UnkeyedRegistryEntry` | value | Registry row without a registry ID |
+| `UnkeyedRegistryEntry` | value | Registry row without a tumor record ID |
 | `UnresolvedClinicalRecord` | value | Procedure or pathology row with incomplete identity |
 | `MammogramImage` | entity | Image metadata keyed by `image_id` |
 | `RegionOfInterest` | entity | ROI keyed by image and ROI key |
@@ -92,7 +93,7 @@ without a migration note.
 The graph holds eight entity kinds, each keyed by its source identity:
 patient (`patient_id`), exam (`accession_number`), finding
 (`(accession_number, finding_number)`), procedure (`ProcedureIdentity`),
-pathology (`identity`), registry entry (`(patient_id, registry_id)` or `(patient_id, registry_id, record_id)`), image
+pathology (`identity`), registry entry (`(patient_id, record_id)`), image
 (`image_id`) and ROI (`(image_id, roi_key)`).
 
 Every entity reaches its parents through typed read-only properties, so
@@ -135,9 +136,15 @@ without a graph has none. Adding a child to an entity without a graph first
 registers it in a new graph.
 
 One accession has one `Exam`; its `asserted_patient_ids` retains all source
-claims. Conflicting claims leave `patient_id` unset until
-`graph.assign_patient(exam, patient_id)` chooses ownership explicitly. That choice
-persists on reload; source identities are unchanged.
+claims, kept per source table and `release=`. Conflicting claims leave
+`patient_id` unset until `graph.assign_patient(exam, patient_id)` chooses
+ownership explicitly; an exam is never moved to a later claim (K17). That
+choice persists on reload; source identities are unchanged. A load that leaves
+an exam claimed by several patients reports `exam_patient_conflict` (subject
+the exam, context `{accession_number, patient_ids, owner, owner_explicit}`),
+and one whose images put one `series_instance_uid` under several patients
+reports `series_patient_conflict` (no subject; context lists the series,
+patients and image IDs).
 
 Each entity has `graph` (zero or one owner), `update(**fields)`, and
 `rekey(**key_fields)`. `update` rejects a name the entity does not have, so a
@@ -160,8 +167,8 @@ many-valued containment and refuses one that is part of the child's key.
 Exam relationship methods: `set_patient_claims(exam, patient_ids)` replaces an
 exam's source patient claims and reconciles its owner; `assign_patient(exam,
 patient_id)` chooses an owner explicitly; `set_linked_accessions(exam,
-accessions, merge=False)` and `set_registry_assignments(exam, keys, merge=False)`
-replace, or with `merge=True` extend, an exam's links and registry references.
+accessions, merge=False)` and `set_registry_assignments(exam, groups, merge=False)`
+replace, or with `merge=True` extend, an exam's links and registry group pointers.
 
 `pop(entity)` moves the entity and everything it contains into a new graph and
 returns it (`entity.graph` is the new graph). Contained entities keep their Python
@@ -266,11 +273,12 @@ overrides it. `TABLE_SPECS` (module `sources.embed.specs`) gives each table a
 `TableSpec`: its default level, a column-to-level map (exact names, or
 `re.fullmatch` patterns such as MagView `path\d+`), the key columns of every
 level its rows reach, and the role (`patient_id`, `accession`, `date`, `age`,
-…) and identity space (`anon`, `orig`) of key, date and age columns. Specs are
-declarations: they do not yet change what a load produces, and the loader
-still keys entities through `DEFAULT_COLUMNS`. The MagView pathology key
-(procedure × finding) and the registry key `(empi_anon, TUMOR_RECORD_NUMBER)`
-are declared ahead of the loader.
+…) and identity space (`anon`, `orig`) of key, date and age columns. The
+loader keys entities through `DEFAULT_COLUMNS`; after identity is resolved,
+the level router stores every column raw on the entity of its spec level, read
+through `entity.source_values` (see "Source values" below). A spec never
+changes identity. The MagView pathology key is procedure × finding and the
+registry key `(empi_anon, TUMOR_RECORD_NUMBER)`.
 
 `resolve_columns(columns=None, *, levels=None)` is the supported resolver. It
 applies the same validation as `load_embed(columns=...)` and returns one
@@ -298,6 +306,44 @@ try:
     resolve_columns({"patients": {"empi_anon": "patient_id"}})
 except ValueError as error:
     assert "reversed" in str(error)
+```
+
+### Source values and the level router
+
+Every source column of every loaded row is stored raw on the entity of its
+spec level and read through `entity.source_values` (`SourceValues`). The value
+is the cell as read, before identifiers are rewritten to the primary space,
+with its identity space and one `Provenance(table, release, source_scope, load)`
+per contributing `(table, release)`; a null scalar (NaN) is stored as None.
+`load_embed(release=)` is a label only, and `load_embed(levels=)` moves exact
+columns for one load (forwarded to `resolve_columns(levels=)`).
+
+- `patient@exam` columns go on the exam the row names, else the patient.
+- Rows of one table that reach one entity combine per column: equal values
+  merge, a null yields to a populated value, and different populated values
+  are kept as a `Conflict` with every candidate (`raw()` raises
+  `SourceConflictError`). Typed attributes still report `conflicting_value`.
+- Refresh replaces the entity's values for `(table, release)`; merge combines
+  with them. Values from another table or release are kept alongside.
+- A row that names no entity at a column's level stores the column on the
+  nearest entity it does name: the table's default level, then its fallback
+  (MagView: the exam), then image, finding, exam and patient. MagView
+  procedure and pathology columns of a row without a procedure stay on its
+  finding; finding columns of a row without a finding number go on the exam.
+- History and body-measurement columns stay on their typed observations and
+  are not stored as source values.
+- An unlisted MagView column is stored at the default level (finding) and
+  reported once per load as INFO `default_level_columns` with context
+  `{table, level, columns}`.
+
+```python
+from embed_data_graph import load_embed
+
+row = {"empi_anon": "P", "acc_anon": "A", "numfind": 1, "tissueden": 3, "asses": "B"}
+graph = load_embed(magview=[row], release="v1c").graph
+value = graph.exam("A").source_values["tissueden"]
+assert value.value == 3 and value.provenance[0].release == "v1c"
+assert graph.finding("A", 1).source_values.raw("asses") == "B"
 ```
 
 `parents="existing"` (default `"create"`) requires `into` and loads a row only
@@ -370,6 +416,8 @@ the identifier being paired, `partner_space` the candidates.
 | `rows_outside_graph` | info | rows and tables |
 | `invalid_accession` | error | rows and tables |
 | `invalid_accession_context` | info | rows and tables |
+| `repeated_header_rows` | info | rows and tables |
+| `default_level_columns` | info | rows and tables |
 | `missing_patient_identity` | error | identity |
 | `missing_exam_identity` | error | identity |
 | `missing_finding_identity` | error | identity |
@@ -378,15 +426,16 @@ the identifier being paired, `partner_space` the candidates.
 | `missing_reported_procedure_history_identity` | error | identity |
 | `missing_cancer_history_identity` | error | identity |
 | `duplicate_finding_number` | error | identity |
+| `exam_patient_conflict` | error | identity |
+| `series_patient_conflict` | error | identity |
 | `unkeyed_merge_requires_identity` | error | identity |
 | `incomplete_procedure_identity` | error | identity |
 | `incomplete_pathology_identity` | error | identity |
-| `ambiguous_pathology_identity` | error | identity |
 | `ambiguous_finding_reference` | error | identity |
 | `incomplete_registry_identity` | error | identity |
 | `incomplete_registry_assignment` | error | identity |
 | `unkeyed_registry_entries` | info | identity |
-| `registry_merge_requires_registry_id` | warning | identity |
+| `registry_merge_requires_record_id` | warning | identity |
 | `incomplete_medication_history_identity` | error | identity |
 | `incomplete_procedure_history_identity` | error | identity |
 | `history_merge_requires_record_id` | error | identity |
@@ -454,18 +503,22 @@ negative result.
 
 A pathology bundle is keyed by a supplied patient-scoped record ID,
 `(patient_id, record_id)`, or, for MagView procedure rows without one, by the
-procedure it was reported for, `("procedure", ProcedureIdentity)`. Read the
-parts with `bundle.patient_id`, `bundle.record_id` and
-`bundle.procedure_identity` instead of unpacking the tuple. The
+procedure and the finding it was reported for,
+`("procedure", ProcedureIdentity, (accession, finding_number))`; a row with no
+finding falls back to `("procedure", ProcedureIdentity)`. The finding number is
+the source number, so a number split by side keys one bundle. Read the parts
+with `bundle.patient_id`, `bundle.record_id`, `bundle.procedure_identity` and
+`bundle.finding_key` instead of unpacking the tuple. `finding.pathology`
+includes a procedure's bundles keyed to no finding or to that finding, not those
+reported for a sibling finding of a shared procedure. The
 provisional report date (`pdate_anon`) is an attribute, never part of the key,
 and is not a diagnosis or event date. Descriptor slots belong to the bundle;
 duplicate values and order are preserved. Pathology without a complete
 procedure or record ID is kept as an unresolved record with its payload and the
 attachment the adapter could establish, never keyed by a row position. When rows
-of one procedure disagree on a descriptor slot or on the supplied severity, the
-bundle is unresolved because only a record ID could tell the reports apart; each
-row keeps its own severity. With a record ID, a conflicting value becomes
-unknown and its `conflicting_value` issue names the record. Within an addressed attachment's
+with one key disagree on a descriptor slot or on the supplied severity, that
+value becomes unknown and a `conflicting_value` issue names the bundle; the
+bundle itself still resolves. Within an addressed attachment's
 refresh, unresolved snapshots replace earlier ones; no replay ledger accumulates.
 A pathology row also addresses its own exam or finding, so a corrected row that
 now resolves clears what an earlier incomplete row left there.
@@ -637,22 +690,19 @@ Registry assignments group by accession, source patient and registry ID, indepen
 of findings. They remain confirmed when endpoints are missing. Refresh replaces
 supplied assignment/link sets; explicit null clears; absent/unbound columns preserve;
 merge unions. Refresh must contain all desired assignments for an addressed exam.
-Targets are never deleted by clearing associations. Registry keys remain
-(patient_id, registry_id), even when exam ownership differs.
+Targets are never deleted by clearing associations.
 
-Registry identity maps `patient_id` to `empi_anon` and `registry_id` to
-`cancer_outcome_registry_id`, the same columns as the MagView assignment pointer.
-The optional `record_id` binds to `TUMOR_RECORD_NUMBER`. When present, it adds a
-third component to the registry key, preserving each tumor's facts. Null, absent,
-or unbound record IDs keep the legacy pair and its usual conflict behavior.
-`graph.registry_entry(patient_id, registry_id, record_id=None)` is an exact
-lookup: omitting the tumor ID does not select an arbitrary tumor. The two-part
-MagView pointer and two-part `Exam.registry_references` entries reach every
-registered tumor in that patient/registry group, including later additions.
-Explicit three-part references name one tumor. Mixed rows with and without tumor
-IDs remain separate entries; the loader does not guess which tumor a missing ID
-belongs to. `CancerRegistryEntry.record_id` is optional text and participates in
-rekeying, copying and serialization.
+Registry identity maps `patient_id` to `empi_anon` and the required `record_id`
+to `TUMOR_RECORD_NUMBER`; an entry's key is `(patient_id, record_id)`. The
+optional `registry_id` binds `cancer_outcome_registry_id`, the column MagView's
+pointer names, and is a nullable attribute (D-a). A row with no tumor record ID
+is an unkeyed patient record. `graph.registry_entry(patient_id, record_id)` is an
+exact lookup; `graph.registry_group(patient_id, registry_id)` lists the entries a
+MagView pointer reaches. `Exam.registry_group_references` holds those
+`(patient_id, registry_id)` pointers, each reaching every registered tumor of
+the group, including later additions; `Exam.registry_references` holds exact
+`(patient_id, record_id)` keys. `CancerRegistryEntry.registry_id` participates
+in copying and serialization, and changing it moves the entry between groups.
 
 The connected catalog describes registry groups but does not document the
 physical tumor-number columns. The default follows the supplied registry example;
@@ -687,7 +737,7 @@ call by the INFO issue `unkeyed_registry_entries` with the row count. Unkeyed
 records are values on the patient, not graph entities: no exam is assigned to
 them and none is matched to a keyed entry. Refresh replaces the unkeyed records
 of every patient the rows address, so they clear once all of a patient's rows
-carry IDs; merge preserves them and reports a `registry_merge_requires_registry_id`
+carry IDs; merge preserves them and reports a `registry_merge_requires_record_id`
 warning. A row without a patient remains `incomplete_registry_identity`.
 
 ## Validation
@@ -721,6 +771,14 @@ Incomplete source rows are available through `Exam.unkeyed_findings` and
 `embed_data_graph.clinical.incomplete`. Use `Patient.claimed_exams` to include
 contested contacts and `Exam.contested` to identify them. See the incomplete
 contacts contract for snapshot, partition and invalid-accession behavior.
+Each snapshot has one replace method, the one the loader uses:
+`Exam.replace_unkeyed_findings(table, records)`,
+`Patient.replace_invalid_accession_records(table, records)` and
+`Patient.replace_unresolved_clinical_records(address, records)`. Each replaces
+one table's (or address's) records on that entity only and an empty iterable
+clears them; `graph.unresolved_records` is kept in step by `load_embed`, not by
+these methods. Every `graph.unresolved_records` entry has the keys `record`,
+`reason` and `kind`; clinical entries add `payload` and `attachment`.
 
 `DatasetGraph` and `Selection` expose `records(name)`, `table(name)`, `tables()`
 and `table_schema(name)`. `TableSchema` and the scalar cell alias `Scalar` live in

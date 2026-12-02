@@ -8,11 +8,11 @@ the shipped specs; ``TableSpec.with_levels`` returns a copy with columns moved
 to other levels, and ``columns.resolve_columns(levels=...)`` applies such
 overrides per call.
 
-Specs are declarations. The loader keys entities and binds typed fields
-through ``DEFAULT_COLUMNS``; storing every raw column at its spec level is the
-level router's job. Until the router lands, a spec does not change what a load
-produces. The MagView pathology key (procedure x finding) and the registry
-key ``(empi_anon, TUMOR_RECORD_NUMBER)`` are declared here ahead of the loader.
+The loader keys entities and binds typed fields through ``DEFAULT_COLUMNS``;
+after identity is resolved, the level router stores every raw column on the
+entity of the level its spec gives (``entity.source_values``). A spec never
+changes identity. The MagView pathology key is procedure x finding and the
+registry key is ``(empi_anon, TUMOR_RECORD_NUMBER)``.
 
 Original-space partners of ``*_anon`` columns (for example MagView ``empi``)
 are not listed: they take their partner's level and role through the identity

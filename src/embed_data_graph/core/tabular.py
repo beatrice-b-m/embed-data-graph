@@ -77,7 +77,7 @@ _FIELDS = {
     "findings": "accession_number finding_number patient_id laterality finding_type record_type quadrant_ml quadrant_si depth clock_hour location_category distance_from_nipple_cm",
     "procedures": "patient_id performed_date laterality",
     "pathology": "patient_id record_id performed_date laterality diagnosis result_category malignant severity raw_severity report_documented_date",
-    "registry": "patient_id registry_id diagnosis_date laterality source_laterality histology behavior icdo3 primary_site t_stage n_stage m_stage stage_group vital_status",
+    "registry": "patient_id record_id registry_id diagnosis_date laterality source_laterality histology behavior icdo3 primary_site t_stage n_stage m_stage stage_group vital_status",
     "images": "image_id accession_number patient_id source_sop_instance_uid derived_from laterality view_position modality source_modality derived_image_type height width frame_count study_instance_uid series_instance_uid coordinate_frame_id manufacturer series_description view_modifier spot_magnification source_view_position alignment_chest_wall alignment_superior",
     "rois": "image_id roi_key accession_number patient_id source_path collection_position annotation_source confidence coordinate_frame_id source_coordinate_convention frame_provenance frame_derivation_method y_min x_min y_stop x_stop source_y_min source_x_min source_y_max source_x_max",
 }
@@ -115,8 +115,6 @@ def table_schema(name: str) -> TableSchema:
             columns.update({field: "string", field + "_meaning": "string"})
         if name == "findings":
             columns.update(source_finding_number="string")
-        if name == "registry":
-            columns.update(record_id="string")
         key = ("entity_key",)
     elif name in _LINKS:
         columns = {"source_key": "string", "target_key": "string"}
@@ -132,7 +130,8 @@ def table_schema(name: str) -> TableSchema:
                    "procedure_type_meaning": "string", "laterality": "string", "severity": "scalar",
                    "report_documented_date": "datetime"}
         columns.update(finding_number="string", reported_laterality="string")
-        columns.update({field: _type(field) for field in _FIELDS["registry"].split()})
+        # record_id keeps its later appended position in this table.
+        columns.update({field: _type(field) for field in _FIELDS["registry"].split() if field != "record_id"})
         for field in _CODES["registry"]:
             columns.update({field: "string", field + "_meaning": "string"})
         # Later additions are appended so earlier column positions stay stable.
@@ -240,7 +239,7 @@ def _entity_row(entity: Any, table: str, exam_at: Callable[[str], Any]) -> Dict[
     row.update(entity_key=_encode(entity.key), incomplete=False)
     if table in {"procedures", "pathology"}:
         identity = entity.identity
-        if table == "pathology" and isinstance(identity, tuple) and len(identity) == 2 and identity[0] == "procedure":
+        if table == "pathology" and isinstance(identity, tuple) and len(identity) in (2, 3) and identity[0] == "procedure":
             identity = identity[1]
         if hasattr(identity, "patient_id"):
             for name in ("patient_id", "performed_date", "procedure_type", "laterality"):
@@ -265,7 +264,6 @@ def _entity_row(entity: Any, table: str, exam_at: Callable[[str], Any]) -> Dict[
         if alignment is not None:
             row.update(alignment_chest_wall=alignment.chest_wall.value, alignment_superior=alignment.superior.value)
     if table == "registry":
-        row["record_id"] = entity.record_id
         row["diagnosis_date"] = entity.payload.get("diagnosis_date")
     if table == "findings":
         row["source_finding_number"] = entity.source_finding_number
@@ -400,7 +398,8 @@ def project(
             if "values" not in wanted:
                 continue
             data = entity._to_dict_data()
-            omitted = {"metadata", "source", "sources", "unkeyed_findings", "invalid_accession_records", "unresolved_clinical_records", "unkeyed_registry_entries"}
+            omitted = {"metadata", "source", "sources", "unkeyed_findings", "invalid_accession_records", "unresolved_clinical_records", "unkeyed_registry_entries",
+                       "registry_group_references"}
             omitted.update(field for source, field, _ in _LINKS.values() if source == kind)
             for field, value in _leaves({k: v for k, v in data.items() if k not in omitted}):
                 output["values"].append(dict(kind=kind, entity_key=key, field=field, value=value))
@@ -412,11 +411,10 @@ def project(
                 continue
             targets = set(getattr(entity, field))
             if table == "exam_registry":
-                # A pair names a tumor group; list member tumors, else keep the pair.
-                resolved = {target: [item for item in graph._resolve_reference("registry", target) if included(item)]
-                            for target in targets}
-                targets = {item.key for items in resolved.values() for item in items} | {
-                    target for target, items in resolved.items() if not items}
+                # A group pointer lists its member entries, else stays as the pointer.
+                for group in entity.registry_group_references:
+                    members = [item.key for item in graph._resolve_reference("registry_group", group) if included(item)]
+                    targets.update(members or (group,))
             for target in targets:
                 output[table].append(dict(source_key=_encode(entity.key), target_key=_encode(target)))
 
@@ -485,7 +483,7 @@ def project(
             # Match keyed registry projection: parse the original date rather
             # than the date property's truncated text; use typed code facts.
             row["diagnosis_date"] = record.payload.get("diagnosis_date")
-            row["record_id"] = record.payload.get("record_id")
+            row["registry_id"] = record.payload.get("registry_id")
             for field in _CODES["registry"]:
                 _code_fields(row, field, getattr(record, field))
         if isinstance(record, UnkeyedFinding):

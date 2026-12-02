@@ -8,7 +8,7 @@ from typing import get_args
 from embed_data_graph.sources.embed.issue_codes import ISSUE_SEVERITY, IssueCode
 
 ROOT = Path(__file__).resolve().parents[2]
-ADAPTER = sorted((ROOT / "src/embed_data_graph/sources/embed").glob("*.py")) + [ROOT / "src/embed_data_graph/core/tables.py"]
+ADAPTER = sorted((ROOT / "src/embed_data_graph/sources/embed").glob("*.py"))
 # Callables whose first argument or ``code=`` keyword is an issue code, directly or after forwarding.
 EMITTERS = {"issue", "registered", "_issue", "TableIssue", "TableNormalizationError", "MagViewNormalizationWarning"}
 # f-string families, expanded over every value the adapter passes.

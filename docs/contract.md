@@ -22,7 +22,7 @@ and updates use patient and semantic indexes to avoid scanning unrelated objects
 Linked exams and registry assignments preserve source-supplied relationships.
 A registry entry is patient-scoped and may be assigned to multiple exams; a
 patient reaches its entries whether or not any exam is assigned to them. A
-registry row without a registry ID is kept as an unkeyed record of its patient,
+registry row without a tumor record ID is kept as an unkeyed record of its patient,
 never matched to a keyed entry or given an inferred identity. Registry fields
 are kept as reported: an unspecified side is unknown rather than dropped, and
 no severity or outcome is derived from histology, stage or receptors. Missing
@@ -39,11 +39,14 @@ extraction, visualization, and scientific interpretation belong to consumers.
 Clinical identity comes from mapped source identifiers, never DataFrame indexes
 or row order. One accession identifies one exam. Conflicting source patient claims
 remain in `asserted_patient_ids`; ownership stays unset until explicitly assigned
-with `graph.assign_patient`. Explicit ownership persists across reloads. Claims
-are kept per source table: refresh replaces the claims a table supplied before
-with the claims it supplies now, so reloading a corrected table corrects its
-claim, while claims from other tables and claims added outside the loader
-remain. Merge adds claims. `graph.attach(patient, exam)` and `patient.add_exam(exam)`
+with `graph.assign_patient`, and an exam is never moved to another patient by a
+later claim. Explicit ownership persists across reloads. Claims are kept per
+source table and release: refresh replaces the claims a table of the same
+release supplied before with the claims it supplies now, so reloading a
+corrected table corrects its claim, while claims from other tables, other
+releases and claims added outside the loader remain. An exam left with several
+claimed patients raises `exam_patient_conflict`; an image series spanning two
+patients raises `series_patient_conflict`. Merge adds claims. `graph.attach(patient, exam)` and `patient.add_exam(exam)`
 add that patient's claim the same way and reconcile, so they never take over a
 contested exam; `graph.detach(patient, exam)` removes the claim and reconciles.
 The claims an exam asserts therefore do not depend
@@ -88,10 +91,12 @@ to the intended split finding after reviewing the source.
 
 Procedure identity requires patient, performed date, procedure type, and laterality.
 Pathology uses an explicit patient-scoped record ID or, for MagView rows, the
-identity of the procedure it belongs to. The provisional pathology report date is
-an attribute, never identity. Pathology without a complete procedure or record ID,
-and procedure pathology whose descriptor slots or supplied severities disagree
-across rows, remain unresolved records, so no report's result is silently nulled. Unresolved records stay reachable from the patient their row
+identity of the procedure it belongs to plus the finding it was reported for
+(`(empi_anon, procdate_anon, type, bside, acc_anon, numfind)`); a row without a
+finding keys by the procedure alone. The provisional pathology report date is
+an attribute, never identity. Rows with one key that disagree on a descriptor
+slot or a supplied severity make that value unknown with `conflicting_value`.
+Pathology without a complete procedure or record ID remains an unresolved record. Unresolved records stay reachable from the patient their row
 names, keep what the row reported, and never take a missing procedure side from
 the finding side.
 Unkeyed histories are patient-scoped reported facts, without inferred event identity.
@@ -292,22 +297,24 @@ patient-scoped pathology record ID; finding ambiguity does not supply one.
 
 ## Registry tumor identity
 
-Registry rows with `TUMOR_RECORD_NUMBER` are keyed by patient, registry ID and
-that tumor record ID. Rows without a tumor ID retain the patient/registry pair
-and ordinary same-key conflict rules. Missing IDs are never matched to a known
-tumor. A group pointer `(patient_id, registry_id)` reaches every registered entry
-in the group, so MagView does not discard or pick among multiple tumors. Exact
-triples select one tumor. Pointer resolution is independent of load order and
-updates when tumors arrive, move, or are removed. Unmatched pointers stay visible.
+Registry entries are tumor records keyed by `(patient_id, record_id)`, the
+patient and `TUMOR_RECORD_NUMBER`, which is unique per patient. The registry
+group ID `cancer_outcome_registry_id` is a nullable attribute, never part of the
+key: it is often missing, and several tumors can share it. A row without a
+tumor record ID is an unkeyed record of its patient and is never matched to a
+keyed entry. Rows sharing a key are one entry; their disagreeing values become
+`conflicting_value`, never a second entry.
 
-`registry_entry(patient_id, registry_id, record_id=None)` always performs an exact
-lookup. Use the exam's or patient's registry collection to traverse all tumors.
-Rekeying a tumor updates exact references while a group pointer continues to name
-its group. Adding a tumor ID to a legacy entry preserves its group pointer;
-rekeying a sole legacy entry to a different group retains the prior reference
-propagation behavior. Detaching one tumor from a group replaces that pointer with
-exact references to the remaining current tumors. If the group contains a
-legacy entry without a tumor ID, identify that entry before detaching an
-individual tumor; otherwise the operation raises ValueError without mutation.
-Copies preserve the reference
+MagView's pointer is a group pointer `(patient_id, registry_id)` stored in
+`Exam.registry_group_references`. It reaches every registered entry of that
+patient with that group ID, so MagView does not discard or pick among multiple
+tumors. Exact entry keys live in `Exam.registry_references`. Pointer
+resolution is independent of load order and updates when tumors arrive, change
+group, or are removed. Unmatched pointers stay visible.
+
+`registry_entry(patient_id, record_id)` is an exact lookup and
+`registry_group(patient_id, registry_id)` lists a group. Rekeying a tumor
+updates exact references; a group pointer follows the group ID. Detaching one
+tumor reached through a group pointer replaces that pointer with exact
+references to the group's other current tumors. Copies preserve the reference
 form and independently copy tumor facts and consumer state.

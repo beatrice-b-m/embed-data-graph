@@ -1,6 +1,6 @@
 """Static consumer journey: checked by mypy, not executed by pytest."""
 from datetime import date
-from typing import Dict, List, Literal, Mapping, Optional, Tuple, Union
+from typing import Dict, List, Literal, Mapping, Optional, Set, Tuple
 from typing_extensions import assert_type
 
 from mammo_aligner import Alignment, Edge
@@ -9,7 +9,7 @@ from embed_data_graph import (
     DbtForm, ViewModification, ViewPosition,
     DatasetGraph, Exam, Finding, Laterality, LoadReport,
     CancerRegistryEntry, MammogramImage, Patient, Pathology, RegionOfInterest,
-    Provenance, Selection, SourceValues, UnkeyedRegistryEntry, UnresolvedClinicalRecord, load_embed,
+    Provenance, Selection, SourceValues, TableInput, UnkeyedRegistryEntry, UnresolvedClinicalRecord, load_embed,
 )
 from embed_data_graph.core.tabular import TABLE_NAMES, Scalar, TableName, TableSchema
 from embed_data_graph.sources.embed.columns import ResolvedTable, resolve_columns
@@ -54,8 +54,12 @@ parts = graph.partition(level="finding", key=lambda finding: finding.laterality)
 assert_type(parts[Laterality.LEFT], DatasetGraph)
 assert_type(graph.partition_by_validation(level="exam"), Tuple[DatasetGraph, DatasetGraph])
 assert_type(load_embed(patients=[{"empi_anon": "P"}], mode="merge"), LoadReport)
+assert_type(load_embed(magview=[{"acc_anon": "A"}], levels={"magview": {"loc": "procedure"}}, release="v1c"),
+            LoadReport)
 assert_type(load_embed(exams=({"acc_anon": str(i)} for i in range(2))), LoadReport)
 assert_type(load_embed(images=[{"acc_anon": "A"}], into=DatasetGraph(), parents="existing"), LoadReport)
+rows: TableInput = [{"acc_anon": "A"}]
+assert_type(load_embed(exams=rows), LoadReport)
 assert_type(Pathology(patient_id="P", record_id="R"), Pathology)
 assert_type(RegionOfInterest.from_embed_coordinates((0, 0, 9, 9), image_id="I", roi_key="0"), RegionOfInterest)
 
@@ -97,18 +101,25 @@ assert_type(selected.table_schema("exams"), TableSchema)
 assert_type(patient.claimed_exams, Tuple[Exam, ...])
 assert_type(patient.invalid_accession_records, Tuple[InvalidAccessionRecord, ...])
 assert_type(Exam("D").unkeyed_findings, Tuple[UnkeyedFinding, ...])
+assert_type(Exam("D").replace_unkeyed_findings("findings", ()), None)
+assert_type(Patient("P").replace_invalid_accession_records("magview", ()), None)
+assert_type(Patient("P").replace_unresolved_clinical_records(("clinical", "pathology", None), ()), None)
 assert_type(load_embed(invalid_accessions={"999", "invalid"}), LoadReport)
 
 assert_type(UnresolvedClinicalRecord("pathology", "incomplete").accession_number, Optional[str])
 assert_type(UnresolvedClinicalRecord("pathology", "incomplete").finding_number, Optional[str])
 assert_type(Exam("E").unkeyed_findings[0].reported_laterality, Laterality)
 
-registry_tumor = CancerRegistryEntry("P", "R", record_id="1")
-assert_type(registry_tumor.record_id, Optional[str])
-assert_type(registry_tumor.identity, Union[Tuple[str, str], Tuple[str, str, str]])
+registry_tumor = CancerRegistryEntry("P", "1", registry_id="R")
+assert_type(registry_tumor.record_id, str)
+assert_type(registry_tumor.registry_id, Optional[str])
+assert_type(registry_tumor.identity, Tuple[str, str])
+assert_type(registry_tumor.group, Optional[Tuple[str, str]])
 assert_type(registry_tumor.exams, Tuple[Exam, ...])
-assert_type(graph.registry_entry("P", "R", "1"), Optional[CancerRegistryEntry])
-assert_type(Exam("A", registry_references=[("P", "R", "1")]).registry_entries, Tuple[CancerRegistryEntry, ...])
+assert_type(graph.registry_entry("P", "1"), Optional[CancerRegistryEntry])
+assert_type(graph.registry_group("P", "R"), Tuple[CancerRegistryEntry, ...])
+assert_type(Exam("A", registry_references=[("P", "1")]).registry_entries, Tuple[CancerRegistryEntry, ...])
+assert_type(Exam("A", registry_group_references=[("P", "R")]).registry_group_references, Set[Tuple[str, str]])
 
 identity = ProcedureIdentity("P", "2020-01-01", "B", "L")
 assert_type(identity.procedure_type, Code)
@@ -121,6 +132,7 @@ assert_type(image.exam, Optional[Exam])
 assert_type(image.patient, Optional[Patient])
 assert_type(RegionOfInterest((0, 0, 1, 1), "I", "0").image, Optional[MammogramImage])
 assert_type(Pathology(patient_id="P", record_id="r").exams, Tuple[Exam, ...])
+assert_type(Pathology(patient_id="P", record_id="r").finding_key, Optional[Tuple[str, str]])
 assert_type(Finding("A", "1", laterality="L").patient, Optional[Patient])
 
 assert_type(TABLE_NAMES, Tuple[TableName, ...])

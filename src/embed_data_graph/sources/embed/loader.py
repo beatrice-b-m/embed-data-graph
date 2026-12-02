@@ -38,7 +38,7 @@ from embed_data_graph.core.graph import DatasetGraph
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.source import Issue, SourceRef
 from embed_data_graph.sources.embed.issue_codes import issue, registered
-from embed_data_graph.core.tables import TableNormalizationError, TableRecord, _TableInput, iter_records
+from embed_data_graph.sources.embed._rows import TableInput, TableNormalizationError, TableRecord, iter_records
 from embed_data_graph.sources.embed._values import (
     cell,
     code,
@@ -56,6 +56,8 @@ from embed_data_graph.sources.embed import vocabulary
 from embed_data_graph.sources.embed.columns import resolve_columns
 from embed_data_graph.sources.embed._identity import apply_space_pairs, requested_spaces, resolve_spaces
 from embed_data_graph.sources.embed.spaces import TableVersion
+from embed_data_graph.sources.embed.specs import ColumnLevel
+from embed_data_graph.sources.embed._router import route_values
 from embed_data_graph.core.identity import Space
 from embed_data_graph.sources.embed._histories import (
     normalize_cancer_history,
@@ -153,19 +155,19 @@ class _InputRow:
 
 def load_embed(
     *,
-    patients: Optional[_TableInput] = None,
-    exams: Optional[_TableInput] = None,
-    findings: Optional[_TableInput] = None,
-    images: Optional[_TableInput] = None,
-    rois: Optional[_TableInput] = None,
-    hormone_history: Optional[_TableInput] = None,
-    procedure_history: Optional[_TableInput] = None,
-    body_measurements: Optional[_TableInput] = None,
-    cancer_history: Optional[_TableInput] = None,
-    procedures: Optional[_TableInput] = None,
-    pathology: Optional[_TableInput] = None,
-    magview: Optional[_TableInput] = None,
-    registry: Optional[_TableInput] = None,
+    patients: Optional[TableInput] = None,
+    exams: Optional[TableInput] = None,
+    findings: Optional[TableInput] = None,
+    images: Optional[TableInput] = None,
+    rois: Optional[TableInput] = None,
+    hormone_history: Optional[TableInput] = None,
+    procedure_history: Optional[TableInput] = None,
+    body_measurements: Optional[TableInput] = None,
+    cancer_history: Optional[TableInput] = None,
+    procedures: Optional[TableInput] = None,
+    pathology: Optional[TableInput] = None,
+    magview: Optional[TableInput] = None,
+    registry: Optional[TableInput] = None,
     into: Optional[DatasetGraph] = None,
     source_scope: Optional[str] = None,
     source_keys: Optional[Mapping[str, SourceKeySelector]] = None,
@@ -176,6 +178,8 @@ def load_embed(
     spaces: Optional[Iterable[Space]] = None,
     table_versions: Optional[Mapping[str, TableVersion]] = None,
     phi_pairs: Optional[Mapping[str, Mapping[str, Optional[str]]]] = None,
+    levels: Optional[Mapping[str, Mapping[str, ColumnLevel]]] = None,
+    release: Optional[str] = None,
 ) -> LoadReport:
     """Load any supported subset of EMBED tables into a mutable graph.
 
@@ -238,16 +242,15 @@ def load_embed(
         extract with renamed columns is bound by overriding those narrow
         tables, which then applies to their own inputs in the same call too.
     registry : iterable of mappings or DataFrame-like, optional
-        Patient-scoped registry entries keyed by patient and registry ID,
-        plus tumor record ID when present. Defaults bind ``empi_anon``,
-        ``cancer_outcome_registry_id`` and ``TUMOR_RECORD_NUMBER``. Missing tumor
-        IDs retain two-part keys and ordinary conflict handling. MagView's
-        two-part pointer reaches every tumor in that patient/registry group,
-        regardless of load order. Default None. A row with a patient but
-        no registry ID is kept as an ``UnkeyedRegistryEntry`` of that patient
-        with an INFO ``unkeyed_registry_entries`` issue; refresh replaces each
-        addressed patient's unkeyed records and merge preserves them with a
-        ``registry_merge_requires_registry_id`` warning. Registry fact columns
+        Registry tumor records keyed by patient and tumor record ID (defaults
+        ``empi_anon`` and ``TUMOR_RECORD_NUMBER``). The group ID
+        ``cancer_outcome_registry_id`` is a nullable attribute; MagView's
+        pointer reaches every entry of its patient/group, regardless of load
+        order. Default None. A row with a patient but no tumor record ID is
+        kept as an ``UnkeyedRegistryEntry`` of that patient with an INFO
+        ``unkeyed_registry_entries`` issue; refresh replaces each addressed
+        patient's unkeyed records and merge preserves them with a
+        ``registry_merge_requires_record_id`` warning. Registry fact columns
         have default bindings; use ``columns`` to override them or bind
         ``record_id`` to a documented alternative.
     into : DatasetGraph or None, optional
@@ -321,6 +324,17 @@ def load_embed(
         Per-load pairing overrides; None as a value means "no original
         partner". They beat ``sources.embed.spaces.PHI_EXCEPTIONS`` and the
         strip-``_anon`` rule. See ``sources.embed.spaces.classify_columns``.
+    levels : mapping of table name to ``{column: level}``, optional
+        Per-load moves of exact columns to other levels of the table's
+        ``TableSpec`` (``sources.embed.specs``), forwarded to
+        ``resolve_columns(levels=)``. Changes only where the raw value is
+        stored, never identity. Default None keeps the shipped specs.
+    release : str, optional
+        Release label recorded in the provenance of every source value this
+        load stores, such as ``"v1c"``. A label only: releases are not ranked.
+        Values from different releases are kept side by side; a reload of the
+        same ``(table, release)`` replaces (refresh) or combines with (merge)
+        that table's earlier values. Default None.
 
     Returns
     -------
@@ -332,7 +346,7 @@ def load_embed(
     Raises
     ------
     TypeError
-        Invalid into, source_keys, columns, spaces, table_versions or
+        Invalid into, source_keys, columns, levels, spaces, table_versions or
         phi_pairs shape.
     ValueError
         Invalid mode or parents, ``parents="existing"`` without ``into``, or
@@ -340,10 +354,24 @@ def load_embed(
         without the graph's primary space; a ``phi`` table without ``"orig"``
         requested; an unknown table or version in ``table_versions``; a
         ``phi_pairs`` entry naming a column its table does not have or pairing
-        with a site MRN; or an identity field bound to a site MRN.
+        with a site MRN; an identity field bound to a site MRN; a blank
+        ``release``; or a ``levels`` entry naming an unknown or unreachable
+        level, or moving a key column.
 
     Notes
     -----
+    Every source column of every loaded row is stored raw on the entity of
+    its level (``entity.source_values``), after identity is resolved: the cell
+    as read, before identifiers are rewritten to the primary space, with its
+    identity space and a ``Provenance(table, release, source_scope, load)``.
+    Rows of one table that reach one entity combine per column; different
+    populated values are kept as a ``Conflict``. A row that does not name an
+    entity at a column's level stores it on the nearest entity it does name
+    (MagView finding columns of a row without a finding number go on the
+    exam). History and body-measurement columns stay on their typed
+    observations. Unlisted MagView columns are reported once per load as
+    INFO ``default_level_columns``.
+
     One invocation is one complete grouped snapshot. Assemble complete semantic
     objects across stream chunks before refresh. The call is synchronous, has no
     cancellation control, and may partially mutate the graph before an exception.
@@ -373,6 +401,10 @@ def load_embed(
     (``field="ids.<space>.<role>"``). An explicit
     ``columns`` binding is trusted as the primary-space column and pairs
     nothing.
+
+    A row whose every cell equals its own column name (a CSV header repeated
+    inside the data) is skipped with one INFO ``repeated_header_rows`` per
+    table; it is counted in ``TableCounts.rows``.
 
     ROI input replaces the complete addressed collection in either mode, including
     manual annotations. Save/pop manual ROIs before replacement if needed.
@@ -427,6 +459,8 @@ def load_embed(
         not isinstance(source_scope, str) or not source_scope.strip()
     ):
         raise ValueError("source_scope must be a non-empty string or None")
+    if release is not None and (not isinstance(release, str) or not release.strip()):
+        raise ValueError("release must be a non-empty string or None")
 
     inputs = (
         ("patients", patients), ("exams", exams), ("findings", findings), ("images", images), ("rois", rois),
@@ -436,15 +470,16 @@ def load_embed(
     )
     for table, value in inputs:
         _check_table_input(table, value)
-    column_maps = resolve_columns(columns)
+    column_maps = resolve_columns(columns, levels=levels)
     selectors = _resolve_source_keys(source_keys)
     graph = into or DatasetGraph(source_scope=source_scope)
     requested = requested_spaces(spaces, graph.primary_space)
     resolved_scope = source_scope or graph.source_scope
     issues: list[Issue] = []
 
+    headers: dict[str, int] = {}
     materialized = {
-        table: _materialize(value, table, selectors[table], resolved_scope, issues)
+        table: _materialize(value, table, selectors[table], resolved_scope, issues, headers)
         for table, value in inputs
     }
     materialized, space_plan = resolve_spaces(materialized, graph, column_maps, columns or {}, requested,
@@ -452,10 +487,11 @@ def load_embed(
     invalid = {identifier(value) for value in invalid_accessions}
     materialized = _retain_invalid_accessions(materialized, graph, column_maps, invalid, mode, parents, issues)
     supplied = [table for table, value in inputs if value is not None]
-    read = {table: len(materialized[table]) for table in supplied}
+    read = {table: len(materialized[table]) + headers.get(table, 0) for table in supplied}
     if parents == "existing":
         materialized = _keep_existing_parents(materialized, graph, column_maps, issues)
-    counts = MappingProxyType({table: TableCounts(read[table], read[table] - len(materialized[table]))
+    counts = MappingProxyType({table: TableCounts(read[table], read[table] - headers.get(table, 0)
+                                                  - len(materialized[table]))
                                for table in supplied})
 
     magview_rows = materialized["magview"]
@@ -530,8 +566,13 @@ def load_embed(
         create_images=parents == "create",
     )
     apply_space_pairs(graph, space_plan, mode, issues)
-    _apply_patient_claims(graph, claims, mode)
+    _apply_patient_claims(graph, claims, mode, release)
+    _report_patient_conflicts(graph, claims, materialized["images"], column_maps["images"], issues)
     _report_history_anchors(graph, history_patients, issues)
+    graph._loads += 1
+    route_values(graph, column_maps, materialized, space_plan.raw_rows, space_plan.table_spaces,
+                 release=release, source_scope=resolved_scope, load=graph._loads, merge=mode == "merge",
+                 issues=issues)
 
     if issues:
         graph.load_issues = tuple(dict.fromkeys((*graph.load_issues, *issues)))
@@ -598,26 +639,15 @@ def _retain_invalid_accessions(
                 if not records:
                     continue
                 issues.append(issue("unkeyed_merge_requires_identity", "Incoming invalid-accession rows appended without identity matching", subject=("patient", patient_id), context={"patient_id": patient_id, "table": table}))
-                previous = graph.unresolved_records.get(address, ())
-                records = [entry["record"] for entry in previous] + records
+            _, stored = graph._replace_unresolved(address, records, merge=mode == "merge",
+                                                  extra=lambda _record: {"kind": table})
             if patient is not None:
-                patient._invalid_accessions[table] = tuple(records)
-            if records:
-                graph.unresolved_records[address] = [{"record": r, "reason": r.reason, "kind": table} for r in records]
-            else:
-                graph.unresolved_records.pop(address, None)
+                patient.replace_invalid_accession_records(table, stored)
             clinical_address = ("invalid_accession_clinical", table, ("patient", patient_id))
-            clinical_records = clinical_snapshots.get(patient_id, [])
-            if mode == "merge":
-                clinical_records = [entry["record"] for entry in graph.unresolved_records.get(clinical_address, ())] + clinical_records
+            _, clinical_stored = graph._replace_unresolved(clinical_address, clinical_snapshots.get(patient_id, []),
+                                                           merge=mode == "merge")
             if patient is not None:
-                patient._set_unresolved_clinical(clinical_address, clinical_records)
-            if clinical_records:
-                graph.unresolved_records[clinical_address] = [
-                    {"record": r, "reason": r.reason, "kind": r.kind} for r in clinical_records
-                ]
-            else:
-                graph.unresolved_records.pop(clinical_address, None)
+                patient.replace_unresolved_clinical_records(clinical_address, clinical_stored)
     return result
 
 
@@ -661,13 +691,10 @@ def _retain_unkeyed_findings(
             if not records:
                 continue
             issues.append(issue("unkeyed_merge_requires_identity", "Incoming unkeyed assessments appended without identity matching", subject=("exam", accession), context={"accession_number": accession}))
-            records = [*exam._unkeyed_findings.get(table, ()), *records]
-        exam._unkeyed_findings[table] = tuple(records)
         address = ("unkeyed_finding", table, ("exam", accession))
-        if records:
-            graph.unresolved_records[address] = [{"record": r, "reason": r.reason, "kind": "finding"} for r in records]
-        else:
-            graph.unresolved_records.pop(address, None)
+        _, stored = graph._replace_unresolved(address, records, merge=mode == "merge",
+                                              extra=lambda _record: {"kind": "finding"})
+        exam.replace_unkeyed_findings(table, stored)
     return keyed
 
 
@@ -727,12 +754,14 @@ def _materialize(
     source_key: Optional[SourceKeySelector],
     source_scope: str,
     issues: list[Issue],
+    headers: dict[str, int],
 ) -> list[_InputRow]:
     if table is None:
         return []
     try:
         records = iter_records(table, key=source_key)
         result: list[_InputRow] = []
+        skipped: list[int] = []
         for record in records:
             source = _record_source(record, source_scope, table_name)
             for table_issue in record.issues:
@@ -744,6 +773,9 @@ def _materialize(
                             "raw_key": table_issue.raw_key,
                         })
                 )
+            if _is_header_row(record.mapping):
+                skipped.append(record.ordinal)
+                continue
             result.append(
                 _InputRow(
                     table=table_name,
@@ -752,12 +784,27 @@ def _materialize(
                     ordinal=record.ordinal,
                 )
             )
+        if skipped:
+            headers[table_name] = len(skipped)
+            issues.append(issue("repeated_header_rows", "Rows repeating the column names were skipped",
+                                context={"table": table_name, "rows": len(skipped), "ordinals": tuple(skipped)}))
         return result
     except TableNormalizationError as error:
         issues.append(
             issue(registered(error.code), str(error), context={"table": table_name, "ordinal": error.ordinal})
         )
         return []
+
+
+def _is_header_row(row: Mapping[str, Any]) -> bool:
+    """Whether every cell of ``row`` is its own column name: a CSV header repeated in the data.
+
+    Such a row carries no values, only names, so loading it would invent an
+    image or exam keyed by a column name (``anon_dicom_path``, ``acc_anon``).
+    """
+
+    return bool(row) and all(isinstance(value, str) and value.strip() == str(name).strip()
+                             for name, value in row.items())
 
 
 def _record_source(
@@ -1114,7 +1161,8 @@ def _split_finding_groups(
         sides = set(buckets) | set(siblings)
         if existing is not None and existing.laterality is not Laterality.UNKNOWN:
             sides.add(existing.laterality)
-        issues.append(issue("duplicate_finding_number", "Finding number is shared by different sides", context={"grain": "finding", "key": key, "accession": accession,
+        issues.append(issue("duplicate_finding_number", "Finding number is shared by different sides",
+                            subject=("exam", accession), context={"grain": "finding", "key": key, "accession": accession,
                      "finding_number": number,
                      "sides": sorted(side.value for side in sides)}))
         if existing is not None:
@@ -1447,20 +1495,24 @@ def _apply_patient_claims(
     graph: DatasetGraph,
     claims: Claims,
     mode: str,
+    release: Optional[str] = None,
 ) -> None:
     """Apply the patient claims one invocation supplied for each exam.
 
-    Claims are kept per source table. Refresh replaces the claims a table
-    supplied before with the ones it supplies now, so reloading a corrected
-    table corrects its claim; claims from other tables, and claims added
-    outside the loader, remain. Merge adds to the table's claims. The exam's
-    ``asserted_patient_ids`` is their union, so the result does not depend on
-    the order in which tables are loaded.
+    Claims are kept per source table and release. Refresh replaces the claims
+    a table (of the same release) supplied before with the ones it supplies
+    now, so reloading a corrected table corrects its claim; claims from other
+    tables or releases, and claims added outside the loader, remain. Merge
+    adds to the table's claims. The exam's ``asserted_patient_ids`` is their
+    union, so the result does not depend on the order in which tables are
+    loaded, and an exam two sources give to different patients is left
+    without an owner rather than moved to the later one (K17).
     """
 
     for accession, by_table in claims.items():
         exam = graph.exam(accession)
-        supplied = {table: ids for table, ids in by_table.items() if ids}
+        supplied = {(table if release is None else f"{table}@{release}"): ids
+                    for table, ids in by_table.items() if ids}
         if exam is None or not supplied:
             continue
         current = set(exam.asserted_patient_ids)
@@ -1471,6 +1523,49 @@ def _apply_patient_claims(
             sources[table] = set(ids) if mode == "refresh" else sources.get(table, set()) | ids
         graph.set_patient_claims(exam, untracked.union(*sources.values()))
         graph.update(exam, _claim_sources={table: frozenset(ids) for table, ids in sources.items() if ids})
+
+
+def _report_patient_conflicts(
+    graph: DatasetGraph, claims: Claims, image_rows: Sequence[_InputRow],
+    image_columns: Mapping[str, Optional[str]], issues: list[Issue],
+) -> None:
+    """Report exams and image series this load touched that meet two patients.
+
+    Neither is re-parented: an exam with several claimed patients has no
+    owner until one is assigned, and images keep their own patient.
+    """
+
+    for accession in sorted(claims):
+        exam = graph.exam(accession)
+        if exam is not None and len(exam.asserted_patient_ids) > 1:
+            patients = tuple(sorted(exam.asserted_patient_ids))
+            issues.append(issue(
+                "exam_patient_conflict", "Exam is claimed by more than one patient; it is not re-parented",
+                subject=("exam", accession),
+                context={"accession_number": accession, "patient_ids": patients,
+                         "owner": exam.patient_id, "owner_explicit": exam.owner_explicit}))
+    path_column = image_columns.get("source_path")
+    touched: set[str] = set()
+    for row in image_rows if path_column is not None else ():
+        path = identifier(row.mapping.get(path_column)) if path_column is not None else None
+        image = graph.image_at_path(path) if path is not None else None
+        if image is not None and image.series_instance_uid is not None:
+            touched.add(image.series_instance_uid)
+    if not touched:
+        return
+    series: dict[str, dict[str, list[str]]] = {}
+    for image in graph.images:
+        uid = image.series_instance_uid
+        if uid in touched and image.patient_id is not None:
+            series.setdefault(uid, {}).setdefault(image.patient_id, []).append(image.image_id)
+    for uid in sorted(series):
+        by_patient = series[uid]
+        if len(by_patient) > 1:
+            issues.append(issue(
+                "series_patient_conflict", "Image series spans more than one patient",
+                subject=None,  # A series is not a graph entity; its images are listed.
+                context={"series_instance_uid": uid, "patient_ids": tuple(sorted(by_patient)),
+                         "image_ids": tuple(sorted(i for ids in by_patient.values() for i in ids))}))
 
 
 def _group_rows(
@@ -1658,7 +1753,8 @@ def _finding_anatomy(
             )
         for warning in normalized.warnings:
             issues.append(
-                issue(registered(warning.code), warning.message, source=source, context={"identity": key})
+                issue(registered(warning.code), warning.message, source=source, subject=("finding", key),
+                      context={"identity": key})
             )
     distance: Optional[float] = None
     if distance_raw is not None:

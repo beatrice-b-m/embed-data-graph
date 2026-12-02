@@ -1,4 +1,8 @@
-"""Registry groups retain individual tumors and fan out source exam pointers."""
+"""Registry entries are tumor records keyed by patient and TUMOR_RECORD_NUMBER (D-a).
+
+The registry group ID (``cancer_outcome_registry_id``) is a nullable attribute;
+MagView exams point at it, and the pointer reaches every tumor of the group.
+"""
 
 from itertools import permutations
 
@@ -31,65 +35,79 @@ def test_tumors_keep_distinct_facts_and_exam_links_independent_of_load_order(ord
             load_embed(**first, into=graph)
             report = load_embed(**second, into=graph)
         assert not any(issue.code == "conflicting_value" for issue in report.issues)
-        left = graph.registry_entry("P", "R", "1")
-        right = graph.registry_entry("P", "R", "2")
-        assert left.identity == ("P", "R", "1") and right.identity == ("P", "R", "2")
+        left, right = graph.registry_entry("P", "1"), graph.registry_entry("P", 2)
+        assert left.identity == ("P", "1") and right.identity == ("P", "2")
+        assert left.registry_id == right.registry_id == "R" and left.group == ("P", "R")
         assert (left.laterality, left.icdo3, left.primary_site) == (Laterality.LEFT, "8500/3", "C504")
         assert (right.laterality, right.icdo3, right.primary_site) == (Laterality.RIGHT, "8500/2", "C501")
-        assert graph.registry_entry("P", "R") is None
+        assert set(graph.registry_group("P", "R")) == {left, right}
         assert set(graph.exam("A").registry_entries) == {left, right}
+        assert graph.exam("A").registry_group_references == {("P", "R")}
         assert left.exams == right.exams == (graph.exam("A"),)
         assert len(graph.records("exam_registry")) == 2
-        assert not [ref for ref in graph.unresolved_references if ref.target_kind == "registry"]
+        assert not graph.unresolved_references
 
 
 @pytest.mark.parametrize("mode", ["refresh", "merge"])
 def test_partial_refresh_preserves_other_tumor_and_conflicts_stay_within_identity(mode):
     graph = load_embed(registry=ROWS, magview=[POINTER]).graph
-    first = graph.registry_entry("P", "R", "1")
-    second = graph.registry_entry("P", "R", "2")
+    first, second = graph.registry_entry("P", "1"), graph.registry_entry("P", "2")
     first.metadata["consumer"] = "keep"
     report = load_embed(registry=[ROWS[0], {**ROWS[0], "PRIMARY_SITE": "C500"}], into=graph, mode=mode)
-    assert graph.registry_entry("P", "R", "1") is first
+    assert graph.registry_entry("P", "1") is first
     assert first.primary_site is None and first.metadata == {"consumer": "keep"}
-    assert graph.registry_entry("P", "R", "2") is second and second.primary_site == "C501"
+    assert graph.registry_entry("P", "2") is second and second.primary_site == "C501"
     conflict = next(issue for issue in report.issues if issue.code == "conflicting_value")
-    assert conflict.context["identity"] == ("P", "R", "1")
+    assert conflict.context["identity"] == ("P", "1")
     assert len(graph.exam("A").registry_entries) == 2
 
 
-@pytest.mark.parametrize("missing", ["absent", "null", "unbound"])
-def test_missing_tumor_id_keeps_legacy_grouping_and_conflict_issues(missing):
+@pytest.mark.parametrize("missing", ["absent", "null"])
+def test_rows_without_a_tumor_record_id_are_unkeyed_patient_records(missing):
     rows = [{key: value for key, value in row.items() if key != "TUMOR_RECORD_NUMBER"} for row in ROWS]
     if missing == "null":
         rows = [{**row, "TUMOR_RECORD_NUMBER": None} for row in rows]
-    options = {"columns": {"registry": {"record_id": None}}} if missing == "unbound" else {}
-    report = load_embed(registry=ROWS if missing == "unbound" else rows, **options)
-    (entry,) = report.graph.registry_entries
-    assert entry.identity == ("P", "R") and entry.record_id is None
-    assert entry.laterality is Laterality.UNKNOWN
-    assert entry.behavior is None and entry.primary_site is None
-    assert any(issue.code == "conflicting_value" for issue in report.issues)
+    report = load_embed(registry=rows, magview=[POINTER])
+    graph = report.graph
+    assert graph.registry_entries == ()
+    unkeyed = graph.patient("P").unkeyed_registry_entries
+    assert [entry.payload["registry_id"] for entry in unkeyed] == ["R", "R"]
+    assert [entry.laterality for entry in unkeyed] == [Laterality.LEFT, Laterality.RIGHT]
+    assert any(issue.code == "unkeyed_registry_entries" for issue in report.issues)
+    assert graph.exam("A").registry_entries == ()
+
+
+def test_tumor_record_id_is_required_and_the_group_id_optional():
+    with pytest.raises(ValueError):
+        load_embed(registry=ROWS, columns={"registry": {"record_id": None}})
+    graph = load_embed(registry=ROWS, magview=[POINTER], columns={"registry": {"registry_id": None}}).graph
+    assert {entry.registry_id for entry in graph.registry_entries} == {None}
+    assert graph.exam("A").registry_entries == ()
+
+
+def test_entries_without_a_group_id_are_reached_only_exactly():
+    graph = load_embed(registry=[{**ROWS[0], "cancer_outcome_registry_id": None}], magview=[POINTER]).graph
+    entry = graph.registry_entry("P", "1")
+    assert entry.registry_id is None and entry.group is None
+    assert graph.exam("A").registry_entries == ()
+    graph.attach(graph.exam("A"), entry)
+    assert graph.exam("A").registry_references == {("P", "1")}
+    assert entry.exams == (graph.exam("A"),)
 
 
 def test_explicit_sequence_number_mapping_and_patient_scope():
     rows = [{**{key: value for key, value in row.items() if key != "TUMOR_RECORD_NUMBER"},
              "SEQUENCE_NUMBER": row["TUMOR_RECORD_NUMBER"]} for row in ROWS]
-    assert len(load_embed(registry=rows).graph.registry_entries) == 1
     rows.append({**rows[0], "empi_anon": "Q"})
     graph = load_embed(registry=rows, magview=[POINTER], columns={"registry": {"record_id": "SEQUENCE_NUMBER"}}).graph
     assert len(graph.registry_entries) == 3
     assert len(graph.exam("A").registry_entries) == 2
-    assert graph.registry_entry("Q", "R", "1").exams == ()
-    unkeyed = load_embed(registry=[{**ROWS[0], "cancer_outcome_registry_id": None}]).graph
-    (record,) = unkeyed.records("unresolved")
-    assert record["record_id"] == "1"
-    assert not unkeyed.registry_entries
+    assert graph.registry_entry("Q", "1").exams == ()
 
 
 def test_group_pointer_reaches_later_tumors_and_refresh_can_clear_it():
     graph = load_embed(magview=[POINTER]).graph
-    assert len(graph.records("exam_registry")) == 1  # Retained missing group reference.
+    assert len(graph.records("exam_registry")) == 1  # Retained missing group pointer.
     load_embed(registry=[ROWS[0]], into=graph)
     load_embed(registry=[ROWS[1]], into=graph)
     assert len(graph.exam("A").registry_entries) == 2
@@ -98,37 +116,47 @@ def test_group_pointer_reaches_later_tumors_and_refresh_can_clear_it():
     assert len(graph.registry_entries) == 2
 
 
+def test_changing_the_group_id_moves_the_entry_between_groups():
+    graph = load_embed(registry=ROWS, magview=[POINTER]).graph
+    one = graph.registry_entry("P", "1")
+    one.registry_id = "OTHER"
+    assert graph.exam("A").registry_entries == (graph.registry_entry("P", "2"),)
+    assert graph.registry_group("P", "OTHER") == (one,)
+    load_embed(registry=[ROWS[0]], into=graph)
+    assert one.registry_id == "R" and len(graph.exam("A").registry_entries) == 2
+
+
 def test_exact_references_rekey_and_group_detachment():
     graph = load_embed(registry=ROWS, magview=[POINTER]).graph
-    one, two = (graph.registry_entry("P", "R", str(number)) for number in (1, 2))
+    one, two = graph.registry_entry("P", "1"), graph.registry_entry("P", "2")
     exact = graph.register(Exam("EXACT", registry_references=[one.identity]))
     graph.rekey(one, record_id="3")
-    assert exact.registry_references == {("P", "R", "3")}
-    assert graph.registry_entry("P", "R", "1") is None
+    assert exact.registry_references == {("P", "3")}
+    assert graph.registry_entry("P", "1") is None
     assert set(graph.exam("A").registry_entries) == {one, two}
     graph.detach(graph.exam("A"), one)
     assert graph.exam("A").registry_entries == (two,)
+    assert graph.exam("A").registry_group_references == set()
+    assert graph.exam("A").registry_references == {("P", "2")}
     assert one.exams == (exact,)
     graph.remove(two)
     assert graph.exam("A").registry_entries == ()
 
 
-def test_group_pointer_survives_adding_tumor_identity_to_legacy_entry():
+def test_constructed_entries_join_group_pointers():
     graph = DatasetGraph()
-    exam = graph.register(Exam("A", registry_references=[("P", "R")]))
-    entry = graph.register(CancerRegistryEntry("P", "R"))
-    entry.record_id = "1"
-    graph.register(CancerRegistryEntry("P", "R", record_id="2"))
-    assert exam.registry_references == {("P", "R")}
-    assert len(exam.registry_entries) == 2
+    exam = graph.register(Exam("A", registry_group_references=[("P", "R")]))
+    graph.register(CancerRegistryEntry("P", "1", registry_id="R"))
+    graph.register(CancerRegistryEntry("P", "2", registry_id="R"))
+    graph.register(CancerRegistryEntry("P", "3"))
+    assert {entry.record_id for entry in exam.registry_entries} == {"1", "2"}
     with pytest.raises(ValueError):
-        entry.record_id = "2"
-    assert entry.record_id == "1" and len(exam.registry_entries) == 2
+        CancerRegistryEntry("P", "")
 
 
 def test_registry_projection_copies_selections_and_graph_transfer_keep_tumors():
     graph = load_embed(registry=ROWS, magview=[POINTER]).graph
-    assert {item["record_id"] for item in graph.records("registry")} == {"1", "2"}
+    assert {(item["record_id"], item["registry_id"]) for item in graph.records("registry")} == {("1", "R"), ("2", "R")}
     assert {item["record_id"] for item in graph.to_dict()["registry"]} == {"1", "2"}
     selected = graph.select(level="exam", predicate=lambda exam: True)
     assert len(selected.records("exam_registry")) == 2
@@ -141,32 +169,3 @@ def test_registry_projection_copies_selections_and_graph_transfer_keep_tumors():
     destination = DatasetGraph()
     destination.register(graph.exam("A"))
     assert len(destination.registry_entries) == 2 and not graph.registry_entries
-
-
-def test_mixed_missing_and_populated_tumor_ids_remain_separate():
-    graph = load_embed(registry=[*ROWS, {**ROWS[0], "TUMOR_RECORD_NUMBER": None}], magview=[POINTER]).graph
-    assert len(graph.registry_entries) == 3
-    assert graph.registry_entry("P", "R") is not None
-    assert len(graph.exam("A").registry_entries) == 3
-
-
-
-def test_detaching_from_mixed_group_requires_identifying_legacy_entry_first():
-    graph = load_embed(registry=[*ROWS, {**ROWS[0], "TUMOR_RECORD_NUMBER": None}], magview=[POINTER]).graph
-    exam = graph.exam("A")
-    one = graph.registry_entry("P", "R", "1")
-    with pytest.raises(ValueError):
-        graph.detach(exam, one)
-    assert len(exam.registry_entries) == 3
-    graph.registry_entry("P", "R").record_id = "3"
-    graph.detach(exam, one)
-    assert {entry.record_id for entry in exam.registry_entries} == {"2", "3"}
-
-
-def test_rekeying_legacy_member_does_not_move_group_pointer_away_from_siblings():
-    graph = load_embed(registry=[*ROWS, {**ROWS[0], "TUMOR_RECORD_NUMBER": None}], magview=[POINTER]).graph
-    legacy = graph.registry_entry("P", "R")
-    graph.rekey(legacy, registry_id="OTHER")
-    assert graph.exam("A").registry_references == {("P", "R")}
-    assert len(graph.exam("A").registry_entries) == 2
-    assert legacy.exams == ()

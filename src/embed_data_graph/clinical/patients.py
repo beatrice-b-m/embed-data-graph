@@ -51,7 +51,7 @@ class Patient(MutableEntity):
     source : SourceRef or None, optional
         Row the patient was read from. Anything else raises TypeError.
     unkeyed_registry_entries : iterable of UnkeyedRegistryEntry, optional
-        Registry records of this patient that have no registry ID.
+        Registry records of this patient that have no tumor record ID.
 
     cohort_number : str or None, optional
         Opaque source cohort number; default None.
@@ -211,7 +211,7 @@ class Patient(MutableEntity):
         Entries whose key names this patient come first, in registration
         order, whether or not any exam is assigned to them. Entries of another
         patient that are assigned to this patient's exams follow. A patient
-        without a graph has none. Registry rows without a registry ID are in
+        without a graph has none. Registry rows without a tumor record ID are in
         ``unkeyed_registry_entries``.
         """
 
@@ -245,8 +245,43 @@ class Patient(MutableEntity):
 
         return tuple(record for records in self._unresolved_clinical.values() for record in records)
 
-    def _set_unresolved_clinical(self, address: Any, records: Iterable[UnresolvedClinicalRecord]) -> None:
-        """Replace this patient's records at one unresolved-record address; used by loaders."""
+    def replace_invalid_accession_records(self, table: str, records: Iterable[InvalidAccessionRecord]) -> None:
+        """Replace this patient's invalid-accession snapshot from one source table.
+
+        Parameters
+        ----------
+        table : str
+            The ``load_embed`` table the rows came from.
+        records : iterable of InvalidAccessionRecord
+            The complete new snapshot; empty clears the table's records.
+
+        Notes
+        -----
+        Mutates this patient only. ``load_embed`` keeps
+        ``graph.unresolved_records`` in step; a caller editing a loaded
+        patient by hand owns that consistency.
+        """
+
+        stored = tuple(records)
+        if stored:
+            self._invalid_accessions[table] = stored
+        else:
+            self._invalid_accessions.pop(table, None)
+
+    def replace_unresolved_clinical_records(self, address: Any, records: Iterable[UnresolvedClinicalRecord]) -> None:
+        """Replace this patient's unresolved clinical records at one attachment address.
+
+        Parameters
+        ----------
+        address : hashable
+            The ``graph.unresolved_records`` address the records were stored under.
+        records : iterable of UnresolvedClinicalRecord
+            The complete new snapshot; empty clears the address.
+
+        Notes
+        -----
+        Mutates this patient only, as ``replace_invalid_accession_records``.
+        """
 
         stored = list(records)
         if stored:
@@ -256,7 +291,7 @@ class Patient(MutableEntity):
 
     @property
     def unkeyed_registry_entries(self) -> Tuple[UnkeyedRegistryEntry, ...]:
-        """Registry records of this patient without a registry ID, in stored order.
+        """Registry records of this patient without a tumor record ID, in stored order.
 
         They are the latest snapshot loaded for this patient. No exam is
         assigned to them and none is the same record as a keyed entry.

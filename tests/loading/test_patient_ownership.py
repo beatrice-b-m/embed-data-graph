@@ -109,3 +109,52 @@ def test_patient_column_that_disagrees_with_the_path_is_reported():
 
     assert "source_patient_path_mismatch" in {issue.code for issue in report.issues}
     assert claims(report.graph) == ({"P1"}, "P1")
+
+
+def conflicts(report, code="exam_patient_conflict"):
+    return [issue for issue in report.issues if issue.code == code]
+
+
+def test_an_exam_meeting_two_patients_raises_an_identity_issue_and_is_not_reparented():
+    report = load_embed(magview=[{"empi_anon": "P1", "acc_anon": "A1", "numfind": 1},
+                                 {"empi_anon": "P2", "acc_anon": "A1", "numfind": 2}])
+    (found,) = conflicts(report)
+    assert found.subject == ("exam", "A1") and found.severity.value == "error"
+    assert found.context["patient_ids"] == ("P1", "P2") and found.context["owner"] is None
+    assert report.graph.exam("A1").patient_id is None
+    assert not conflicts(load_embed(magview=MAGVIEW))
+
+
+def test_a_later_release_claiming_another_patient_does_not_move_the_exam():
+    graph = load_embed(exams=[{"acc_anon": "A1", "empi_anon": "P1"}], release="v1").graph
+    report = load_embed(exams=[{"acc_anon": "A1", "empi_anon": "P2"}], into=graph, release="v2")
+    exam = graph.exam("A1")
+    assert exam.asserted_patient_ids == {"P1", "P2"} and exam.patient_id is None
+    assert exam not in graph.patient("P2").exams
+    assert conflicts(report)[0].context["patient_ids"] == ("P1", "P2")
+    # The same release refreshed is a correction of that table's claim.
+    load_embed(exams=[{"acc_anon": "A1", "empi_anon": "P1"}], into=graph, release="v2")
+    assert claims(graph) == ({"P1"}, "P1")
+
+
+def test_an_explicit_owner_is_reported_but_kept():
+    graph = load_embed(exams=[{"acc_anon": "A1", "empi_anon": "P1"}]).graph
+    graph.assign_patient(graph.exam("A1"), "P1")
+    report = load_embed(images=IMAGE_ON_P2_PATH, into=graph)
+    (found,) = conflicts(report)
+    assert found.context["owner"] == "P1" and found.context["owner_explicit"] is True
+    assert graph.exam("A1").patient_id == "P1"
+
+
+def test_an_image_series_spanning_two_patients_is_reported():
+    rows = [{"acc_anon": "A1", "anon_dicom_path": "cohort1/P1/S/SE/U1.dcm"},
+            {"acc_anon": "A2", "anon_dicom_path": "cohort1/P2/S/SE/U2.dcm"}]
+    report = load_embed(images=rows)
+    (found,) = conflicts(report, "series_patient_conflict")
+    assert found.subject is None
+    assert found.context == {"series_instance_uid": "SE", "patient_ids": ("P1", "P2"),
+                             "image_ids": ("U1", "U2")}
+    assert [image.patient_id for image in sorted(report.graph.images, key=lambda i: i.image_id)] == ["P1", "P2"]
+    # Loaded separately, the second load still sees the first patient's image.
+    graph = load_embed(images=rows[:1]).graph
+    assert conflicts(load_embed(images=rows[1:], into=graph), "series_patient_conflict")

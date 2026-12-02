@@ -362,11 +362,11 @@ The supported default map is:
 | `images` | source path `anon_dicom_path`; patient/accession `empi_anon`/`acc_anon`; laterality/view `ImageLateralityFinal`/`ViewPosition`; modality `Modality`; derived type `FinalImageType`; dimensions `Rows`/`Columns`; frames `ImagesInAcquisition` (DBT images only); study/series UIDs from the path; `manufacturer <- Manufacturer`; `series_description <- SeriesDescription`; `dicom_image_type <- ImageType`; `view_modifier <- 0_ViewCodeSequence_0_ViewModifierCodeSequence_CodeMeaning`; `spot_magnification <- spot_mag` |
 | `rois` | source path `anon_dicom_path`; coordinates `ROI_coords`; frame facts `ROI_frames`; depth flag `ROI_depth_derived` |
 | `procedures` | identity `(empi_anon, procdate_anon, type, bside)`; optional accession/finding `(acc_anon, numfind)` |
-| `pathology` | optional record ID, otherwise the procedure `(empi_anon, procdate_anon, type, bside)`; attachment `(acc_anon, numfind)`; procedure date `procdate_anon`; report date `pdate_anon`; severity `path_severity`; descriptors `path1` through `path10`; `diagnosis`, `result_category` and `malignant` unbound |
+| `pathology` | optional record ID, otherwise the procedure `(empi_anon, procdate_anon, type, bside)` plus the finding `(acc_anon, numfind)`; procedure date `procdate_anon`; report date `pdate_anon`; severity `path_severity`; descriptors `path1` through `path10`; `diagnosis`, `result_category` and `malignant` unbound |
 | `hormone_history` | patient `empi_anon`; category/code `type`/`code`; accession `acc_anon`; timing `first_age`, `mfirst`, `yfirst`, `last_age`, `mlast`, `ylast` |
 | `procedure_history` | patient `empi_anon`; category/procedure `type`/`pcode`; accession `acc_anon`; laterality `side`; result `result` |
 | `cancer_history` | patient `empi_anon`; accession `acc_anon`; subject `patient` (1 patient, 0 relative); relationship `rel`; category/code `type`/`cancercode` (source codes, no meanings); raw text `side`, `bilat`, `premen`, `diag_age`, `month`, `year`, `curr_age`, `brca1`, `brca2`, `comment` |
-| `registry` | patient/entry identity `empi_anon`/`cancer_outcome_registry_id` (a row without the entry ID is an unkeyed patient record); payload `DATE_OF_DIAGNOSIS_ANON`, `LATERALITY`, `HISTOLOGY_ICDO3`, `BEHAVIOR_ICDO3`, `PRIMARY_SITE`, `T_Stage`, `N_Stage`, `M_Stage`, `STAGE_GRP`, `ESTROGEN_RECEPTOR`, `PROGESTERONE_RECEPTOR`, `HER2`, `VITAL_STATUS`, read through typed entry properties |
+| `registry` | entry identity `(empi_anon, TUMOR_RECORD_NUMBER)` (a row without the tumor record ID is an unkeyed patient record); group ID `cancer_outcome_registry_id` (nullable, what MagView points at); payload `DATE_OF_DIAGNOSIS_ANON`, `LATERALITY`, `HISTOLOGY_ICDO3`, `BEHAVIOR_ICDO3`, `PRIMARY_SITE`, `T_Stage`, `N_Stage`, `M_Stage`, `STAGE_GRP`, `ESTROGEN_RECEPTOR`, `PROGESTERONE_RECEPTOR`, `HER2`, `VITAL_STATUS`, read through typed entry properties |
 | `magview` | patient/accession/finding `empi_anon`/`acc_anon`/`numfind`; registry assignment `cancer_outcome_registry_id`; linked accession `linkedaccession_anon` |
 
 `DEFAULT_COLUMNS` is the authoritative mapping object; the table above is a
@@ -432,11 +432,11 @@ graph = load_embed(
             "linkedaccession_anon": "B-001",
         }
     ],
-    registry=[{"empi_anon": "P-001", "cancer_outcome_registry_id": 7}],
+    registry=[{"empi_anon": "P-001", "cancer_outcome_registry_id": 7, "TUMOR_RECORD_NUMBER": 1}],
 ).graph
 
 exam = graph.exam("A-001")
-entry = graph.registry_entry("P-001", "7")
+entry = graph.registry_entry("P-001", "1")
 assert exam is not None and entry is not None
 assert exam.registry_entries == (entry,)
 assert graph.unresolved_references
@@ -445,15 +445,21 @@ load_embed(exams=[{"acc_anon": "B-001"}], into=graph)
 assert graph.exam("B-001") in exam.linked_exams
 ```
 
+MagView's `cancer_outcome_registry_id` is a group pointer: it is stored in
+`exam.registry_group_references` as `(patient_id, registry_id)` and reaches
+every registry entry of that patient with that group ID, including entries
+loaded later (`graph.registry_group(patient_id, registry_id)` lists them).
+`exam.registry_references` holds exact entry keys `(patient_id, record_id)`,
+which `graph.attach(exam, entry)` adds.
 `graph.set_linked_accessions(exam, values)` and
-`graph.set_registry_assignments(exam, keys)` replace the addressed collection;
+`graph.set_registry_assignments(exam, groups)` replace the addressed collection;
 pass `merge=True` to union it. In source-table refresh, an absent or unbound
 association preserves the existing set, a null clears it, and a supplied set
 replaces it. A registry entry is patient-scoped and can be assigned to several
 exams. A registry ID by itself does not create a diagnosis.
 
 Every registry row is a registry record of its patient, including rows that no
-MagView pointer reaches and rows without a registry ID:
+MagView pointer reaches and rows without a tumor record ID:
 
 ```python
 from embed_data_graph import load_embed
@@ -461,19 +467,19 @@ from embed_data_graph import load_embed
 
 graph = load_embed(
     registry=[
-        {"empi_anon": "P-002", "cancer_outcome_registry_id": 3},
-        {"empi_anon": "P-002", "cancer_outcome_registry_id": None},
+        {"empi_anon": "P-002", "cancer_outcome_registry_id": 3, "TUMOR_RECORD_NUMBER": 1},
+        {"empi_anon": "P-002", "cancer_outcome_registry_id": 3, "TUMOR_RECORD_NUMBER": None},
     ],
 ).graph
 
 patient = graph.patient("P-002")
 assert patient is not None
-assert patient.registry_entries == (graph.registry_entry("P-002", "3"),)
+assert patient.registry_entries == (graph.registry_entry("P-002", "1"),)
 assert len(patient.unkeyed_registry_entries) == 1
 ```
 
 `patient.registry_entries` lists the keyed entries that name the patient
-whether or not an exam is assigned to them. Rows without a registry ID are
+whether or not an exam is assigned to them. Rows without a tumor record ID are
 `UnkeyedRegistryEntry` values in `patient.unkeyed_registry_entries`: no exam is
 assigned to them, and refresh replaces the patient's unkeyed records while merge
 preserves them.
@@ -503,9 +509,11 @@ assert patient is not None
 assert pathology.severity is not None and pathology.severity.name == "INVASIVE_BREAST_CANCER"
 assert pathology.laterality.value == "UNKNOWN"  # never the finding side
 ```
-Pathology prefers a supplied patient-scoped record ID. Without one, the
-documented attachment plus report-documentation-date fallback is used; an
-ambiguous or insufficient key remains unresolved. Descriptor slots retain
+Pathology prefers a supplied patient-scoped record ID. Without one, MagView
+pathology is keyed by the procedure and the finding it was reported for
+(`bundle.finding_key`), or by the procedure alone when the row names no finding;
+rows with one key that disagree on a value make it unknown with
+`conflicting_value`, and an insufficient key remains unresolved. Descriptor slots retain
 order and duplicate values. A report date is not substituted for the procedure
 date or a diagnosis event date.
 
@@ -964,9 +972,10 @@ patient-scoped pathology record ID; finding ambiguity does not supply one.
 
 ## Multiple tumors under one registry ID
 
-Registry tumor numbers separate facts that would otherwise conflict. The exam's
-source pointer reaches every tumor in its patient/registry group, whether the
-pointer or the tumors are loaded first.
+Registry entries are keyed by patient and tumor record number, and several
+tumors can share one registry group ID. The exam's source pointer reaches every
+tumor in its patient/registry group, whether the pointer or the tumors are
+loaded first.
 
 ```python
 from embed_data_graph import load_embed
@@ -981,14 +990,14 @@ report = load_embed(
     ],
 )
 assert len(report.graph.exam("A").registry_entries) == 2
-assert report.graph.registry_entry("P", "R", "1").icdo3 == "8500/3"
-assert report.graph.registry_entry("P", "R", "2").icdo3 == "8500/2"
-assert report.graph.registry_entry("P", "R") is None
+assert report.graph.registry_entry("P", "1").icdo3 == "8500/3"
+assert report.graph.registry_entry("P", "2").icdo3 == "8500/2"
+assert len(report.graph.registry_group("P", "R")) == 2
 assert len(report.graph.records("exam_registry")) == 2
 ```
 
 For a file whose documented tumor key is `SEQUENCE_NUMBER`, explicitly bind
 `columns={"registry": {"record_id": "SEQUENCE_NUMBER"}}`. Neither diagnosis dates
-nor row positions become identities. Without a tumor ID, the legacy grouping and
-conflict diagnostics remain. Mixed keyed and missing-tumor-ID rows remain
-separate so missing identity is not silently imputed.
+nor row positions become identities. A row without a tumor ID is an unkeyed
+patient record; its group ID is kept in its payload, and no identity is
+imputed for it.

@@ -56,6 +56,11 @@ class SpacePlan:
     learn: bool
     pairs: dict[str, dict[str, set[str]]] = field(default_factory=lambda: {kind: {} for kind in _ROLE})
     image_patients: dict[str, set[str]] = field(default_factory=dict)
+    # For the level router: each row as read (after the unrequested-space
+    # drop, before the rewrite) by ordinal, and each table's column spaces
+    # with its original-to-anonymized partner names.
+    raw_rows: dict[str, dict[int, Any]] = field(default_factory=dict)
+    table_spaces: dict[str, tuple[Mapping[str, Optional[str]], dict[str, str]]] = field(default_factory=dict)
 
     def reverse(self, kind: str) -> dict[str, set[str]]:
         result: dict[str, set[str]] = {}
@@ -132,6 +137,10 @@ def resolve_spaces(
         if dropped:
             rows = [replace(row, mapping={k: v for k, v in row.mapping.items() if k not in dropped}) for row in rows]
         _learn(rows, slots, plan)
+        plan.raw_rows[table] = {row.ordinal: row.mapping for row in rows}
+        partners = {original: anonymized for anonymized, original in spaces.pairs.items()}
+        partners.update(spaces.reverse)
+        plan.table_spaces[table] = (spaces.spaces, partners)
         result[table] = rows
         table_slots[table] = slots
     if read_phi:
