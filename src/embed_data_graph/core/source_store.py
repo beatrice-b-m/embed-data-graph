@@ -197,6 +197,20 @@ class Segment:
             if value is not ABSENT:
                 yield slot, value
 
+    def without_space(self, space: str, pool: Optional["LayoutPool"] = None) -> "Segment":
+        """Return this segment without the slots of identity space ``space``.
+
+        Returns ``self`` when no slot is in ``space``. The new layout is
+        interned through ``pool`` when given.
+        """
+
+        if all(slot[1] != space for slot in self.layout):
+            return self
+        kept = [(slot, value) for slot, value in zip(self.layout, self.values) if slot[1] != space]
+        layout = tuple(slot for slot, _ in kept)
+        return Segment(self.provenance, pool.layout(layout) if pool is not None else layout,
+                       tuple(value for _, value in kept))
+
     def __getstate__(self) -> Tuple[Provenance, Layout, Tuple[Any, ...]]:
         return self.provenance, self.layout, self.values
 
