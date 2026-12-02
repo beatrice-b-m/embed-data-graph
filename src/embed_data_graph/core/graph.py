@@ -74,8 +74,8 @@ class DatasetGraph:
     ----------
     load_issues : tuple of Issue
         Deduplicated diagnostics from loads into this graph. Historical issues
-        remain after corrections; projections add current date diagnostics
-        without mutating this tuple. Partitions retain entity-addressed issues.
+        remain after corrections; the ``issues`` table projects exactly these.
+        Partitions retain entity-addressed issues.
     unresolved_records : dict
         Source payload snapshots whose clinical identity could not be resolved,
         keyed by the attachment the adapter could establish. They are not

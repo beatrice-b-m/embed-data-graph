@@ -115,21 +115,23 @@ def test_unknown_schema_rejected_and_schemas_cannot_be_mutated():
         graph.table_schema("exams").columns["new"] = "string"
 
 
-@pytest.mark.parametrize("value, expected", [
-    ("2020-01-02T03:00:00+03:00", datetime(2020, 1, 2)),
-    ("01/02/2020", datetime(2020, 1, 2)),
-    ("2020-01-02garbage", None),
-    ("1500-01-01", None),
-    (None, None),
+@pytest.mark.parametrize("value, expected, reported", [
+    ("2020-01-02T03:00:00+03:00", datetime(2020, 1, 2), False),
+    ("01/02/2020", datetime(2020, 1, 2), False),
+    ("2020-01-02garbage", None, True),
+    # A readable day outside the nanosecond range projects as null; the entity keeps it.
+    ("1500-01-01", None, False),
+    (None, None, False),
 ])
-def test_date_contract_is_shared_by_records_and_frames(value, expected):
+def test_date_contract_is_shared_by_records_and_frames(value, expected, reported):
     graph = load_embed(registry=[{"empi_anon": "P", "TUMOR_RECORD_NUMBER": "1", "DATE_OF_DIAGNOSIS_ANON": value}]).graph
     row, = graph.records("registry")
     assert row["diagnosis_date"] == expected
     frame_value = graph.table("registry").diagnosis_date.iloc[0]
     assert pd.isna(frame_value) if expected is None else frame_value == pd.Timestamp(expected)
     diagnostics = graph.records("issues")
-    assert any(r["entity_key"] == row["entity_key"] and r["field"] == "diagnosis_date" for r in diagnostics) == (expected is None)
+    found = [r["code"] for r in diagnostics if r["entity_key"] == row["entity_key"] and r["field"] == "diagnosis_date"]
+    assert found == (["value_parse"] if reported else [])
 
 
 def test_issue_history_is_deduplicated_and_subset_addressed():

@@ -362,47 +362,29 @@ def project(
             address_key = _encode(issue.context["unresolved_address"])
             record_marker = _encode(issue.context["unresolved_record"])
             unresolved_issues.setdefault(address_key, {}).setdefault(record_marker, []).append(issue)
-    # When an entity table was not requested, only its date fields can
-    # contribute diagnostics. Other normalized cells would be discarded.
-    date_columns = {name: {k: v for k, v in schema.columns.items() if v == "datetime"}
-                    for name, schema in schemas.items()}
-
-    def normalize(
-        row: Dict[str, Any], table: str, kind: str, key: str,
-        applicable_dates: Optional[Tuple[str, ...]] = None,
-    ) -> Dict[str, Scalar]:
+    def normalize(row: Dict[str, Any], table: str, applicable_dates: Optional[Tuple[str, ...]] = None) -> Dict[str, Scalar]:
+        # Projection only converts cells; unreadable dates were reported at
+        # load (value_parse) and project as null.
         normalized: Dict[str, Scalar] = {}
-        columns = schemas[table].columns if table in wanted else date_columns[table]
-        for name, dtype in columns.items():
+        for name, dtype in schemas[table].columns.items():
             value = row.get(name)
             if dtype == "datetime":
-                if applicable_dates is not None and name not in applicable_dates:
-                    normalized[name] = None
-                    continue
-                parsed = _date(value)
-                if parsed is None and "issues" in wanted:
-                    issue = Issue("missing_date" if value is None or value == "" else "invalid_date",
-                                  "Date is missing or cannot be represented as a datetime",
-                                  context={"field": name, "value": _scalar(value)})
-                    diagnostics.append(_issue_row(issue, kind, key))
-                normalized[name] = parsed
+                applicable = applicable_dates is None or name in applicable_dates
+                normalized[name] = _date(value) if applicable else None
             else:
                 cell = _scalar(value)
                 normalized[name] = str(cell) if dtype == "string" and cell is not None else cell
         return normalized
 
     for table, kind in _GRAINS.items():
-        project_rows = table in wanted or ("issues" in wanted and bool(date_columns[table]))
-        if not project_rows and "values" not in wanted:
+        if table not in wanted and "values" not in wanted:
             continue
         for entity in graph._values(kind):
             if not included(entity):
                 continue
             key = _encode(entity.key)
-            if project_rows:
-                grain_row = normalize(_entity_row(entity, table, exam_at), table, kind, key)
-                if table in wanted:
-                    output[table].append(grain_row)
+            if table in wanted:
+                output[table].append(normalize(_entity_row(entity, table, exam_at), table))
             if "values" not in wanted:
                 continue
             data = entity._to_dict_data()
@@ -462,7 +444,7 @@ def project(
         if markers and hasattr(record, "to_dict"):
             for issue in markers.get(_encode(record.to_dict()), ()):
                 diagnostics.append(_issue_row(issue, kind, key))
-        if "unresolved" not in wanted and not isinstance(record, (UnresolvedClinicalRecord, UnkeyedRegistryEntry)):
+        if "unresolved" not in wanted:
             continue
         row = {name: getattr(record, name, None) for name in schemas["unresolved"].columns}
         row.update(record_key=key, address=address_key, kind=kind, reason=reason, incomplete=True)
@@ -506,9 +488,7 @@ def project(
         for name in ("assessment", "recommendation"):
             _code_fields(row, name, getattr(interpretation, name, None))
         _code_fields(row, "procedure_type", getattr(record, "procedure_type", None))
-        normalized = normalize(row, "unresolved", kind, key, applicable_dates)
-        if "unresolved" in wanted:
-            output["unresolved"].append(normalized)
+        output["unresolved"].append(normalize(row, "unresolved", applicable_dates))
     output["issues"] = list({row["issue_key"]: row for row in diagnostics}.values())
     output = {name: rows for name, rows in output.items() if name in wanted}
     for name, rows in output.items():

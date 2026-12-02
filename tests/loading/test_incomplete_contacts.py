@@ -135,7 +135,7 @@ def test_invalid_clinical_records_obey_maps_subset_admission_and_missing_values(
     typed = [r for r in graph.records("unresolved") if r["procedure_type"] == "BX"]
     assert len(typed) == 2 and all(r["performed_date"] is None and r["laterality"] == "UNKNOWN" for r in typed)
     for r in typed:
-        assert any(i["code"] == "invalid_date" and i["entity_key"] == r["record_key"] for i in graph.records("issues"))
+        assert any(i["code"] == "value_parse" and i["entity_key"] == r["record_key"] for i in graph.records("issues"))
     anonymous = load_embed(pathology=[{k: v for k, v in row.items() if k != "p"}], columns=columns, invalid_accessions={"invalid"}).graph
     assert anonymous.patients == () and len(anonymous.records("unresolved")) == 3
 

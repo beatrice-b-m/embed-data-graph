@@ -1413,56 +1413,6 @@
     "severity": "error"
    },
    {
-    "code": "missing_date",
-    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"exam_date\"]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"NoneType\",null]]]]",
-    "entity_key": "[\"str\",\"A4\"]",
-    "field": "exam_date",
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"missing_date\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"exam_date\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"NoneType\\\",null]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"str\\\",\\\"A4\\\"]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"exam_date\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"exam\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Date is missing or cannot be represented as a datetime\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
-    "kind": "exam",
-    "message": "Date is missing or cannot be represented as a datetime",
-    "severity": "error"
-   },
-   {
-    "code": "missing_date",
-    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"exam_date\"]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"NoneType\",null]]]]",
-    "entity_key": "[\"str\",\"A5\"]",
-    "field": "exam_date",
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"missing_date\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"exam_date\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"NoneType\\\",null]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"str\\\",\\\"A5\\\"]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"exam_date\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"exam\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Date is missing or cannot be represented as a datetime\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
-    "kind": "exam",
-    "message": "Date is missing or cannot be represented as a datetime",
-    "severity": "error"
-   },
-   {
-    "code": "missing_date",
-    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"performed_date\"]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"NoneType\",null]]]]",
-    "entity_key": "5a440942f7a8548003b5423e855bac00:0",
-    "field": "performed_date",
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"missing_date\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"performed_date\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"NoneType\\\",null]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"5a440942f7a8548003b5423e855bac00:0\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"performed_date\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"pathology\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Date is missing or cannot be represented as a datetime\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
-    "kind": "pathology",
-    "message": "Date is missing or cannot be represented as a datetime",
-    "severity": "error"
-   },
-   {
-    "code": "missing_date",
-    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"performed_date\"]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"NoneType\",null]]]]",
-    "entity_key": "f2ecf3df0ddb6d0b480085f7e8921f56:0",
-    "field": "performed_date",
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"missing_date\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"performed_date\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"NoneType\\\",null]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"f2ecf3df0ddb6d0b480085f7e8921f56:0\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"performed_date\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"procedure\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Date is missing or cannot be represented as a datetime\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
-    "kind": "procedure",
-    "message": "Date is missing or cannot be represented as a datetime",
-    "severity": "error"
-   },
-   {
-    "code": "missing_date",
-    "context": "[\"map\",[[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"report_documented_date\"]],[\"[\\\"str\\\",\\\"value\\\"]\",[\"NoneType\",null]]]]",
-    "entity_key": "5a440942f7a8548003b5423e855bac00:0",
-    "field": "report_documented_date",
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"missing_date\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"field\\\\\\\"]\\\",[\\\"str\\\",\\\"report_documented_date\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"value\\\\\\\"]\\\",[\\\"NoneType\\\",null]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"5a440942f7a8548003b5423e855bac00:0\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"str\",\"report_documented_date\"]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"pathology\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Date is missing or cannot be represented as a datetime\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
-    "kind": "pathology",
-    "message": "Date is missing or cannot be represented as a datetime",
-    "severity": "error"
-   },
-   {
     "code": "missing_finding_identity",
     "context": "[\"map\",[[\"[\\\"str\\\",\\\"accession_number\\\"]\",[\"str\",\"A3\"]],[\"[\\\"str\\\",\\\"columns\\\"]\",[\"map\",[[\"[\\\"str\\\",\\\"finding_number\\\"]\",[\"str\",\"numfind\"]]]]],[\"[\\\"str\\\",\\\"missing_fields\\\"]\",[\"tuple\",[[\"str\",\"finding_number\"]]]]]]",
     "entity_key": "[\"str\",\"A3\"]",

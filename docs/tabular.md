@@ -120,30 +120,31 @@ Date columns use the library's clinical date grammar: ISO dates/timestamps
 (including UTC offsets), `YYYYMMDD` text or integers, and US `MM/DD/YYYY`,
 normalized to naive UTC. Other text, such as ISO week dates, is not a date. Supported range is 1678-01-01 inclusive
 through 2262-01-01 exclusive, so records and nanosecond DataFrames agree.
-Unparseable, out-of-range and missing dates become null and produce `invalid_date`
-or `missing_date` rows in `issues`. An unparseable `exam_date` is already
-caught at load (`value_parse`), so the exam holds None and its source text
-stays in `exam.source_values`. For the shared `unresolved` schema, only
-applicable fields are checked: registry diagnosis date; procedure performed
-date; pathology performed and report-documented dates. Unkeyed findings and
-raw invalid-accession wrappers have no applicable date columns. Their typed
-clinical records use the ordinary procedure/pathology date checks. Other date columns
-remain null without emitting diagnostics. Source date text is still retained in the
-supplementary values table for audit. No ambiguous formats are guessed.
+Unparseable, out-of-range and missing dates project as null. Projection
+reports nothing: dates are checked when they load, and a populated date
+outside the grammar is a WARNING `value_parse` naming the entity, field and
+raw value (exam date, procedure date, pathology report date, registry
+diagnosis date, and the dates of unresolved clinical records, whose issue
+appears on their `unresolved` row). The entity holds None and the source text
+stays in its `source_values`. A missing date is not an issue. A readable day
+outside the supported range keeps its value on the entity and projects as
+null. For the shared `unresolved` schema, only applicable date columns are
+filled: registry diagnosis date; procedure performed date; pathology performed
+and report-documented dates. No ambiguous formats are guessed.
 
 Coded fields become strings and companion `<field>_meaning` columns; absent
 codes and unknown meanings are null. Multi-code strings use sorted unique tokens
 joined with commas. Meanings retain the vocabulary's supplied text/order.
 Enums become their values, including numeric pathology severity.
 
-`issues` combines deduplicated historical `graph.load_issues` and current date
-projection diagnostics. Entity-addressed issues carry `kind` and `entity_key`,
+`issues` holds the deduplicated `graph.load_issues`, one row each; projection
+adds none. Entity-addressed issues carry `kind` and `entity_key`,
 including `conflicting_value` on the procedure, pathology or registry
 record whose value the conflict nulled;
-unresolved-date issues use the snapshot record_key. Unaddressed batch issues
-have null keys. `context` is canonical JSON text. Corrections do not erase load
-history; current projection diagnostics are recomputed without mutating the
-graph. Subsets retain load diagnostics addressed to included entities; global
+issues about an unresolved clinical record use its snapshot record_key.
+Unaddressed batch issues have null keys. `context` is canonical JSON text.
+Corrections do not erase load history. Subsets retain load diagnostics
+addressed to included entities; global
 batch diagnostics remain on the full graph.
 
 ROI `y_min`, `x_min`, `y_stop`, `x_stop` are pixel coordinates with exclusive
