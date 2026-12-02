@@ -1,6 +1,6 @@
 """Static consumer journey: checked by mypy, not executed by pytest."""
 from datetime import date
-from typing import Dict, List, Literal, Mapping, Optional, Set, Tuple
+from typing import Any, Dict, List, Literal, Mapping, Optional, Set, Tuple
 from typing_extensions import assert_type
 
 from mammo_aligner import Alignment, Edge
@@ -171,6 +171,10 @@ assert_type(table_spaces.version, Optional[TableVersion])
 assert_type(table_spaces.space_of("PatientID"), Optional[Space])
 assert_type(table_spaces.partner("anon_dicom_path"), Optional[str])
 assert_type(PHI_EXCEPTIONS["images"]["anon_dicom_path"], Tuple[str, ...])
+
+# C11: space-aware projection and sharing.
+assert_type(values.to_dict(spaces=("anon", "orig")), Dict[str, Any])
+assert_type(DatasetGraph().without_space("orig"), DatasetGraph)
 
 # C10: alignment through mammo-aligner.
 
