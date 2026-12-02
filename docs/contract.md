@@ -88,10 +88,12 @@ to the intended split finding after reviewing the source.
 
 Procedure identity requires patient, performed date, procedure type, and laterality.
 Pathology uses an explicit patient-scoped record ID or, for MagView rows, the
-identity of the procedure it belongs to. The provisional pathology report date is
-an attribute, never identity. Pathology without a complete procedure or record ID,
-and procedure pathology whose descriptor slots or supplied severities disagree
-across rows, remain unresolved records, so no report's result is silently nulled. Unresolved records stay reachable from the patient their row
+identity of the procedure it belongs to plus the finding it was reported for
+(`(empi_anon, procdate_anon, type, bside, acc_anon, numfind)`); a row without a
+finding keys by the procedure alone. The provisional pathology report date is
+an attribute, never identity. Rows with one key that disagree on a descriptor
+slot or a supplied severity make that value unknown with `conflicting_value`.
+Pathology without a complete procedure or record ID remains an unresolved record. Unresolved records stay reachable from the patient their row
 names, keep what the row reported, and never take a missing procedure side from
 the finding side.
 Unkeyed histories are patient-scoped reported facts, without inferred event identity.

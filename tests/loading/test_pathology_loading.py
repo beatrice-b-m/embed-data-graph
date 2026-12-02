@@ -42,12 +42,25 @@ def test_report_date_is_an_attribute_not_part_of_pathology_identity():
     assert pathology.report_documented_date == "2020-01-06"
 
 
-def test_one_procedure_on_several_findings_has_one_pathology_bundle():
+def test_one_procedure_on_several_findings_has_one_pathology_bundle_per_finding():
     graph = load_embed(magview=[procedure_row(), procedure_row(numfind=2)]).graph
 
     (procedure,) = graph.procedures
+    assert len(graph.pathology) == 2
+    for pathology in graph.pathology:
+        (finding,) = [f for f in graph.findings if pathology in f.pathology]
+        assert pathology.finding_key == (finding.accession_number, finding.finding_number)
+        assert pathology.procedure_identity == procedure.identity
+
+
+def test_pathology_without_a_finding_falls_back_to_the_procedure_key():
+    row = {key: value for key, value in procedure_row().items() if key != "numfind"}
+    graph = load_embed(magview=[row]).graph
+
+    (procedure,) = graph.procedures
     (pathology,) = graph.pathology
-    assert {f.finding_number for f in graph.findings if pathology in f.pathology} == {"1", "2"}
+    assert pathology.finding_key is None
+    assert pathology.identity == ("procedure", procedure.identity)
 
 
 def test_pathology_without_a_complete_procedure_stays_unresolved():

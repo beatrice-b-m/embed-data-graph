@@ -239,7 +239,7 @@ def _entity_row(entity: Any, table: str, exam_at: Callable[[str], Any]) -> Dict[
     row.update(entity_key=_encode(entity.key), incomplete=False)
     if table in {"procedures", "pathology"}:
         identity = entity.identity
-        if table == "pathology" and isinstance(identity, tuple) and len(identity) == 2 and identity[0] == "procedure":
+        if table == "pathology" and isinstance(identity, tuple) and len(identity) in (2, 3) and identity[0] == "procedure":
             identity = identity[1]
         if hasattr(identity, "patient_id"):
             for name in ("patient_id", "performed_date", "procedure_type", "laterality"):

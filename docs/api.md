@@ -381,7 +381,6 @@ the identifier being paired, `partner_space` the candidates.
 | `unkeyed_merge_requires_identity` | error | identity |
 | `incomplete_procedure_identity` | error | identity |
 | `incomplete_pathology_identity` | error | identity |
-| `ambiguous_pathology_identity` | error | identity |
 | `ambiguous_finding_reference` | error | identity |
 | `incomplete_registry_identity` | error | identity |
 | `incomplete_registry_assignment` | error | identity |
@@ -454,18 +453,22 @@ negative result.
 
 A pathology bundle is keyed by a supplied patient-scoped record ID,
 `(patient_id, record_id)`, or, for MagView procedure rows without one, by the
-procedure it was reported for, `("procedure", ProcedureIdentity)`. Read the
-parts with `bundle.patient_id`, `bundle.record_id` and
-`bundle.procedure_identity` instead of unpacking the tuple. The
+procedure and the finding it was reported for,
+`("procedure", ProcedureIdentity, (accession, finding_number))`; a row with no
+finding falls back to `("procedure", ProcedureIdentity)`. The finding number is
+the source number, so a number split by side keys one bundle. Read the parts
+with `bundle.patient_id`, `bundle.record_id`, `bundle.procedure_identity` and
+`bundle.finding_key` instead of unpacking the tuple. `finding.pathology`
+includes a procedure's bundles keyed to no finding or to that finding, not those
+reported for a sibling finding of a shared procedure. The
 provisional report date (`pdate_anon`) is an attribute, never part of the key,
 and is not a diagnosis or event date. Descriptor slots belong to the bundle;
 duplicate values and order are preserved. Pathology without a complete
 procedure or record ID is kept as an unresolved record with its payload and the
 attachment the adapter could establish, never keyed by a row position. When rows
-of one procedure disagree on a descriptor slot or on the supplied severity, the
-bundle is unresolved because only a record ID could tell the reports apart; each
-row keeps its own severity. With a record ID, a conflicting value becomes
-unknown and its `conflicting_value` issue names the record. Within an addressed attachment's
+with one key disagree on a descriptor slot or on the supplied severity, that
+value becomes unknown and a `conflicting_value` issue names the bundle; the
+bundle itself still resolves. Within an addressed attachment's
 refresh, unresolved snapshots replace earlier ones; no replay ledger accumulates.
 A pathology row also addresses its own exam or finding, so a corrected row that
 now resolves clears what an earlier incomplete row left there.

@@ -98,10 +98,12 @@ class PathologyObservation:
 class Pathology(MutableEntity):
     """A pathology bundle: reported diagnosis fields and descriptor slots.
 
-    MagView pathology belongs to the procedure it was reported for and is
-    keyed ``("procedure", ProcedureIdentity)``; an explicitly keyed record is
-    keyed ``(patient_id, record_id)``. The identity is never derived from a
-    row position, report date or diagnosis text.
+    MagView pathology is one result per procedure and finding, keyed
+    ``("procedure", ProcedureIdentity, (accession, finding_number))`` with the
+    finding number as reported; a row that names no finding is keyed by the
+    procedure alone, ``("procedure", ProcedureIdentity)``. An explicitly keyed
+    record is keyed ``(patient_id, record_id)``. The identity is never derived
+    from a row position, report date or diagnosis text.
 
     Parameters
     ----------
@@ -142,9 +144,11 @@ class Pathology(MutableEntity):
 
     Notes
     -----
-    ``patient_id``, ``procedure_identity`` and ``record_id`` are read-only views
-    of the key. Each documented key shape sets exactly one of the last two; any
-    other explicit identity leaves all three None.
+    ``patient_id``, ``procedure_identity``, ``finding_key`` and ``record_id``
+    are read-only views of the key. A procedure-keyed bundle sets
+    ``procedure_identity`` (and ``finding_key`` when the key names a finding);
+    a record-keyed one sets ``record_id``; any other explicit identity leaves
+    them all None.
 
     Examples
     --------
@@ -274,7 +278,7 @@ class Pathology(MutableEntity):
 
     @property
     def procedure_identity(self) -> Optional["ProcedureIdentity"]:
-        """The procedure a ``("procedure", ProcedureIdentity)`` key names, else None.
+        """The procedure a ``("procedure", ProcedureIdentity, ...)`` key names, else None.
 
         Present for MagView pathology, which belongs to the procedure it was
         reported for. The procedure entity itself may be missing from the
@@ -282,8 +286,22 @@ class Pathology(MutableEntity):
         """
 
         identity = self.identity
-        if isinstance(identity, tuple) and len(identity) == 2 and identity[0] == "procedure":
+        if isinstance(identity, tuple) and len(identity) in (2, 3) and identity[0] == "procedure":
             return identity[1]
+        return None
+
+    @property
+    def finding_key(self) -> Optional[Tuple[str, str]]:
+        """``(accession, finding_number)`` of a procedure x finding key, else None.
+
+        The finding number is the source number, so it stays the same when a
+        repeated number is split into findings by side; the finding itself
+        may be missing from the graph or split.
+        """
+
+        identity = self.identity
+        if isinstance(identity, tuple) and len(identity) == 3 and identity[0] == "procedure":
+            return identity[2]
         return None
 
     @property
@@ -329,14 +347,12 @@ class Pathology(MutableEntity):
         return graph.patient(patient_id) if graph is not None and patient_id else None
 
     def _scope_patient_id(self) -> Optional[str]:
-        # Identity is (patient_id, record_id) or ("procedure", ProcedureIdentity).
+        # Identity is (patient_id, record_id) or ("procedure", ProcedureIdentity[, finding]).
         identity = self.identity
-        if isinstance(identity, tuple) and len(identity) == 2:
-            owner, detail = identity
-            if owner == "procedure":
-                return getattr(detail, "patient_id", None)
-            if isinstance(owner, str):
-                return owner
+        if isinstance(identity, tuple) and len(identity) in (2, 3) and identity[0] == "procedure":
+            return getattr(identity[1], "patient_id", None)
+        if isinstance(identity, tuple) and len(identity) == 2 and isinstance(identity[0], str):
+            return identity[0]
         return None
 
     def _to_dict_data(self) -> Dict[str, Any]:

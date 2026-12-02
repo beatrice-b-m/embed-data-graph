@@ -123,6 +123,7 @@ assert_type(image.exam, Optional[Exam])
 assert_type(image.patient, Optional[Patient])
 assert_type(RegionOfInterest((0, 0, 1, 1), "I", "0").image, Optional[MammogramImage])
 assert_type(Pathology(patient_id="P", record_id="r").exams, Tuple[Exam, ...])
+assert_type(Pathology(patient_id="P", record_id="r").finding_key, Optional[Tuple[str, str]])
 assert_type(Finding("A", "1", laterality="L").patient, Optional[Patient])
 
 assert_type(TABLE_NAMES, Tuple[TableName, ...])

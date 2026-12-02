@@ -427,7 +427,11 @@
         "BIOPSY"
        ]
       }
-     }
+     },
+     [
+      "A1",
+      "1"
+     ]
     ],
     "malignant": null,
     "metadata": {},
@@ -1518,7 +1522,7 @@
     "descriptor_9": null,
     "descriptor_9_meaning": null,
     "diagnosis": null,
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "incomplete": false,
     "laterality": "L",
     "malignant": null,
@@ -1537,7 +1541,7 @@
   "pathology_findings": [],
   "pathology_procedures": [
    {
-    "source_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "source_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "target_key": "[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]"
    }
   ],
@@ -3556,97 +3560,109 @@
     "value": 1996
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/descriptors/0/descriptor",
     "kind": "pathology",
     "value": "IDC"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/descriptors/0/descriptor_meaning",
     "kind": "pathology",
     "value": "Invasive ductal adenocarcinoma"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/descriptors/0/source_ordinal",
     "kind": "pathology",
     "value": 1
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/descriptors/0/source_slot",
     "kind": "pathology",
     "value": "path1"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/diagnosis",
     "kind": "pathology",
     "value": null
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/identity/0",
     "kind": "pathology",
     "value": "procedure"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/identity/1/laterality",
     "kind": "pathology",
     "value": "L"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/identity/1/patient_id",
     "kind": "pathology",
     "value": "P1"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/identity/1/performed_date",
     "kind": "pathology",
     "value": "2020-01-10"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/identity/1/procedure_type",
     "kind": "pathology",
     "value": "BIOPSY"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/identity/1/procedure_type_meaning",
     "kind": "pathology",
     "value": null
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
+    "field": "/identity/2/0",
+    "kind": "pathology",
+    "value": "A1"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
+    "field": "/identity/2/1",
+    "kind": "pathology",
+    "value": "1"
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/malignant",
     "kind": "pathology",
     "value": null
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/raw_severity",
     "kind": "pathology",
     "value": "0"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/report_documented_date",
     "kind": "pathology",
     "value": "2020-01-12"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/result_category",
     "kind": "pathology",
     "value": null
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
     "field": "/severity",
     "kind": "pathology",
     "value": 0

@@ -72,6 +72,10 @@ the table is compiled at release.
 - kind: behavior | old: `columns={"registry": {"record_id": None}}` kept the two-part key; `registry_id` was required | new: `record_id` is required and `registry_id` optional | action: bind `record_id` to the per-tumor column | silent: no
 - kind: schema | old: `registry` columns `patient_id registry_id … record_id` (record_id appended) | new: `patient_id record_id registry_id …`; `unresolved.registry_id` carries an unkeyed row's group ID | action: select columns by name | silent: yes
 - kind: rename | old: `registry_merge_requires_registry_id` | new: `registry_merge_requires_record_id` | action: update issue filters | silent: no
+- kind: identity | old: MagView pathology without a record ID keyed `("procedure", ProcedureIdentity)`, one bundle per procedure shared by its findings | new: `("procedure", ProcedureIdentity, (accession, finding_number))`, one bundle per procedure × finding (D-b); a row without a finding keeps the procedure-only key | action: expect more pathology bundles; read `bundle.finding_key` instead of unpacking | silent: yes
+- kind: removed | old: rows of one procedure that disagreed on a descriptor slot or severity became unresolved with `ambiguous_pathology_identity` | new: one bundle per key; each disagreeing value becomes unknown with `conflicting_value` (K1) | action: filter `conflicting_value` instead of `ambiguous_pathology_identity` | silent: no
+- kind: behavior | old: `finding.pathology` included every bundle of its procedures | new: only a procedure's bundles keyed to no finding or to this finding's source number | action: none; use `procedure.pathology` for all of a procedure's bundles | silent: yes
+- kind: added | old: none | new: `Pathology.finding_key` | action: optional | silent: no
 
 ### Faster graph loading and tabular projection
 

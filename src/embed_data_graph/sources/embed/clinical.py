@@ -2,8 +2,9 @@
 
 Narrow ``procedures``/``pathology`` tables and wide MagView rows are grouped
 together. A procedure is identified by patient, procedure date, type and biopsy
-side. Pathology is identified by an explicit record ID or by the procedure it
-belongs to. Rows that cannot establish an identity are kept as unresolved
+side. Pathology is identified by an explicit record ID, else by the procedure
+and the finding it was reported for (the procedure alone when the row names no
+finding). Rows that cannot establish an identity are kept as unresolved
 payload snapshots; no row position, payload hash or date becomes an identity.
 Registry rows are keyed by patient and tumor record ID; rows with a patient
 but no tumor record ID are the patient's unkeyed registry snapshot.
@@ -106,7 +107,6 @@ class _PathologyRow:
     attachment: Attachment
     row: Mapping[str, Any]
     columns: ColumnMap
-    explicit: bool
 
 
 def _load_clinical(
@@ -223,6 +223,7 @@ def _collect_pathology(
     state.addressed[("clinical", "pathology", _record_attachment(attachment, row, columns))] = None
     procedure, found = normalize_procedure(row, columns)
     _report_parse_issues(state, found)
+    target = attachment[1] if attachment is not None and attachment[0] == "finding" else None
     if procedure is not None:
         # Pathology rows also establish the procedure they were reported for.
         procedure_rows[procedure.identity].append(_ProcedureRow(procedure, attachment, row, {}))
@@ -233,16 +234,17 @@ def _collect_pathology(
     if record_id is not None and patient_id is not None:
         key: Hashable = (patient_id, record_id)
     elif record_id is None and procedure is not None:
-        # The procedure tuple is the reliable identity; the provisional report
-        # date is an attribute, never part of the key.
-        key = ("procedure", procedure.identity)
+        # One result per procedure x finding (D-b): the reported finding is
+        # part of the key, as the source number. Without a finding the
+        # procedure alone keys it. The report date is an attribute only.
+        key = ("procedure", procedure.identity) if target is None else ("procedure", procedure.identity, target)
     else:
         # Neither a (patient_id, record_id) key nor a complete procedure.
         missing = (*(("record_id",) if record_id is None else ("patient_id",)), *_missing_fields(found))
         state.keep_unresolved("pathology", record_attachment, row, "incomplete_pathology_identity", columns,
                               tuple(dict.fromkeys(missing)))
         return
-    grouped[key].append(_PathologyRow(descriptors, attachment, row, columns, record_id is not None))
+    grouped[key].append(_PathologyRow(descriptors, attachment, row, columns))
 
 
 # -- applying ------------------------------------------------------------------
@@ -265,16 +267,9 @@ def _apply_procedure(state: _Snapshot, key: Hashable, group: List[_ProcedureRow]
 def _apply_pathology(state: _Snapshot, key: Hashable, group: List[_PathologyRow]) -> None:
     graph = state.graph
     slots = _descriptor_slots(group)
-    if not group[0].explicit and (any(len(values) > 1 for values in slots.values()) or _severity_differs(group)):
-        # Rows of one procedure disagree on a descriptor slot or the severity
-        # result; without a record ID there is no way to tell which report is
-        # which, so each row is kept with its own result instead of nulling it.
-        existing = graph.get("pathology", key)
-        if existing is not None and not state.merge:
-            graph.pop(existing)
-        for item in group:
-            state.keep_unresolved("pathology", item.attachment, item.row, "ambiguous_pathology_identity", item.columns)
-        return
+    # Several results can share one procedure x finding target (K1). A slot or
+    # severity they disagree on becomes unknown with conflicting_value; every
+    # row's raw value stays in the entity's source values.
     for slot, candidates in slots.items():
         if len(candidates) > 1:
             state.issues.append(
@@ -638,16 +633,6 @@ def _comparison_key(value: Any) -> Optional[str]:
     if not number.is_finite():
         return key
     return str(int(number)) if number == number.to_integral_value() else str(number.normalize())
-
-
-def _severity_differs(group: List[_PathologyRow]) -> bool:
-    supplied: Set[str] = set()
-    for item in group:
-        column = item.columns.get("severity")
-        key = _comparison_key(cell(item.row, column)) if column is not None and column in item.row else None
-        if key is not None:
-            supplied.add(key)
-    return len(supplied) > 1
 
 
 def _descriptor_slots(group: List[_PathologyRow]) -> Dict[int, List[Code]]:
