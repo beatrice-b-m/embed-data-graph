@@ -195,6 +195,8 @@ Each commit carries its golden diff and one draft migration line.
 | C1 | `fc86da9` |
 | C2 | `eec869c` (`TableSpec` per table, `sources.embed.specs`), `2c084f9` (spec structure tests), `4dd9bc9` (public `resolve_columns(columns=, *, levels=)` → `ResolvedTable`; reversed-map errors), `d5cf917` (docs), `0714117` (typing). Golden unchanged. |
 | C3 | `3721aaf` |
+| C7 | Branch `claude/c7-views-7b8995`: `94eee87` (`source_code` in parsers; `YYYYMMDD.0`), `db5ed6a` (registry decimal codes; NAACCR laterality), `c2bc4cc` (views for exam and image attributes; lenient enums; `CLINICAL_DAY`), `ef41dc7` (zero life-event ages missing), `a0d5990`, `5c65102` (location warnings as issues; depth grid codes) ◆, `f167ca4`, `1125353` (`unexpected_finding_number`), `33036be` (multi-release compare by meaning), `1eb43b8` (every parse failure is `value_parse`) ◆, `c9dd4fc`. |
+| C11 | Branch `claude/c11-projection-5dbc16`: `7ba16cc` (`SourceValues.to_dict(spaces=)`, `core.identity.projection_spaces`), `a4052fa`/`cfe01b6` (`DatasetGraph.without_space`), `5df1c1f` (`primary_space`/`contains_phi` in `repr`), `121209d`, `f4f6ab3` (reduced ID-2 tests), `38b0795`, `3969c44`, `1013c91`. Golden unchanged. Conflicts with C7 only in `core/source_store.py`. |
 | C6 | `7226cd0` (one public `TableInput`), `5e5274e` (repeated CSV header rows skipped, INFO), `569c1c5` (D-a registry key) ◆, `4cb7cf1` (D-b pathology key) ◆, `82d8b1d` (level router, `load_embed(levels=, release=)`), `d1cbdff` (K17 `exam_patient_conflict`/`series_patient_conflict`), `b71cad0` (LOAD-8), `983a367` (issue subjects), `5d3cdc2`. Retained memory about 3.3 GB per million images, inside the 4 GB budget. |
 | C10 | Branch `claude/c10-alignment-42f3ec`: `aecccce` (mammo-aligner `v0.4.0` dependency), `c5ca6db` (`image.alignment`, `realigned`, `AlignmentUnknownError`), `37ae837` (alignment columns) ◆, `d4779b2`, `c29427c`, `b91fa03`. Merges after C6 (conflicts in `CHANGELOG.md` and `core/tabular.py`; its strict-xfail load test flips once C6's raw columns land). |
 | C4 | `10a0dba` (codes), `5e82ab3` (`primary_space`, `ids[space]`, per-space indexes, `space=` lookups), `32c4684` (`sources.embed.spaces`: pairing, exceptions, version detection), `8f4a880` (`load_embed(spaces=, table_versions=, phi_pairs=)`), `732ab77`, `6b8b0da` (◆ last-four path parse), `bb3ff6b`, `ccd38ac`, `4ce6de8`, `d686cb4`, `7479375`, `5df44b7`, `bf2b8b1`, `cd98667` (ambiguous pairs both ways). Golden unchanged. |
@@ -219,8 +221,30 @@ Waiting:
     blocked (imaging adapter; after C10 merges).
   - `loader.py` was not split further (LOAD-7).
   - C7/C9/C11 inherit the notes in the C6 hand-over (outside git).
-- **C10 open item:** an ROI box outside the image makes `realigned()`
-  raise `ValueError` rather than clip (Q-A2, maintainer to confirm). Pixel
+- **C7 open items (2026-12-03):**
+  - Views cover exam and image attributes only. Findings, patients,
+    procedures, pathology and registry keep adapter parsing: their
+    grouping keys are not in the raw store.
+  - C9 must move pathology report-date and registry diagnosis-date checks
+    to load time before it deletes the projection-time date checks.
+  - The history flag written `"1"` reports `value_parse`. A server check
+    should show whether EMBED writes 1/0 for these flags before the parser
+    accepts them.
+  - A registry ID read as text `"1.0"` would not match MagView's `1`
+    (S4-006). Parquet loads read it as a float, which normalizes; CSV
+    text does not yet.
+  - Multigrain loads are about 8% slower than after C6; memory per image
+    is unchanged.
+- **C11 notes:** `spaces=` lives on `SourceValues.to_dict`, and C9's
+  `src.*` columns must call `projection_spaces`. `without_space` also
+  drops issue entries and unresolved-record columns that name the removed
+  space, so `contains_phi=False` holds. It works on a copy and rewrites no
+  value. Graphs keyed by original IDs through `columns=` keep
+  `contains_phi=True`.
+- **C10, Q-A2 decided (maintainer, 2026-12-02):** out-of-bounds ROIs are
+  common and must not be rejected by default. `realigned()` takes
+  `out_of_bounds="clip"` (default, clipped ROIs listed) or `"raise"`; the
+  stored ROI is never changed. Pixel
   spacing stays `None` until C8 plugs into `_stored_pixel_spacing()`.
 - **C4 → C6/C11 hand-off:** the router must store raw columns from the
   pre-rewrite row (C4's identity pre-pass rewrites bound columns to the

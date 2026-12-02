@@ -169,3 +169,13 @@ def test_registry_projection_copies_selections_and_graph_transfer_keep_tumors():
     destination = DatasetGraph()
     destination.register(graph.exam("A"))
     assert len(destination.registry_entries) == 2 and not graph.registry_entries
+
+
+def test_decimal_code_text_reads_as_integer_codes():
+    """S4-007 / S3-021: registry codes written ``"1.0"`` read as ``"1"``; laterality is NAACCR."""
+
+    row = {"empi_anon": "P", "TUMOR_RECORD_NUMBER": 1.0, "LATERALITY": "2.0", "HISTOLOGY_ICDO3": "8500.0",
+           "ESTROGEN_RECEPTOR": "1.0", "HER2": "30.0", "T_Stage": "T1c"}
+    entry = load_embed(registry=[row]).graph.registry_entry("P", "1")
+    assert (entry.source_laterality, entry.laterality) == ("2", Laterality.LEFT)
+    assert (entry.histology, entry.estrogen_receptor.code, entry.her2.code, entry.t_stage) == ("8500", "1", "30", "T1c")

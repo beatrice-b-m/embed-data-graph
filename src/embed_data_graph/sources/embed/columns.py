@@ -45,6 +45,7 @@ DEFAULT_COLUMNS: Mapping[str, ColumnMap] = MappingProxyType(
                 "cohort_number": "cohort_num",
                 "menarche_age": "menarcheage_anon",
                 "menopause_age": "menopauseage_anon",
+                "pregnancy_age": "pregnancyage_anon",
                 "live_births": "livebirths",
             }
         ),

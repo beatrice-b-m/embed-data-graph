@@ -24,5 +24,5 @@ def test_image_issues_name_the_image():
         {"anon_dicom_path": "/x/U2.dcm", "SOPInstanceUID": "U3"},
     ], columns={"images": {"source_sop_instance_uid": "SOPInstanceUID"}})
     assert subjects(report, "source_patient_path_mismatch") == [("image", "U1")]
-    assert subjects(report, "image_numeric_parse") == [("image", "U1")]
+    assert subjects(report, "value_parse") == [("image", "U1")]
     assert subjects(report, "source_sop_path_mismatch") == [("image", "U3")]

@@ -30,7 +30,7 @@ from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.source import Issue
 from embed_data_graph.sources.embed.issue_codes import issue, registered
 from embed_data_graph.sources.embed._reconcile import combine, for_mode, reconcile_merge
-from embed_data_graph.sources.embed._values import Claims, cell, code, identifier, record_claims, text
+from embed_data_graph.sources.embed._values import Claims, cell, identifier, record_claims, source_code, text
 from embed_data_graph.sources.embed._procedures_pathology import (
     canonical_procedure_date,
     normalize_pathology,
@@ -570,7 +570,7 @@ def _unresolved_record(
         finding_number=_id_at(payload, columns.get("finding_number")),
         laterality=Laterality.coerce(text(cell(payload, columns.get("laterality")))),
         performed_date=canonical_procedure_date(cell(payload, columns.get("performed_date", columns.get("procedure_date"))))[0],
-        procedure_type=PROCEDURE_TYPE.decode(code(cell(payload, columns.get("procedure_type")))),
+        procedure_type=PROCEDURE_TYPE.decode(source_code(cell(payload, columns.get("procedure_type")))),
         severity=pathology.get("severity"),
         raw_severity=pathology.get("raw_severity"),
         report_documented_date=pathology.get("report_documented_date"),

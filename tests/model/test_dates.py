@@ -8,7 +8,7 @@ from embed_data_graph.core.dates import parse_clinical_date, parse_clinical_day
 
 
 @pytest.mark.parametrize("value", [
-    "2020-03-04", " 2020-03-04 ", "20200304", 20200304, 20200304.0, "03/04/2020", "3/4/2020",
+    "2020-03-04", " 2020-03-04 ", "20200304", "20200304.0", 20200304, 20200304.0, "03/04/2020", "3/4/2020",
     date(2020, 3, 4), datetime(2020, 3, 4, 13, 5), "2020-03-04T13:05:00", "2020-03-04 13:05",
 ])
 def test_every_supported_form_reports_the_same_day(value):

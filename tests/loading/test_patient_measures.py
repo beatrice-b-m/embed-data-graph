@@ -36,7 +36,8 @@ def test_non_numeric_measurements_are_dropped_and_reported():
     report = load_embed(body_measurements=[measure_row(bmi="n/a")])
 
     assert report.graph.patient("P1").attribute_history("bmi") == ()
-    assert "body_measurement_numeric_parse" in {issue.code for issue in report.issues}
+    (parse,) = [issue for issue in report.issues if issue.code == "value_parse"]
+    assert (parse.context["grain"], parse.context["field"], parse.context["value"]) == ("body_measurement", "bmi", "n/a")
 
 
 def test_refresh_replaces_the_series_and_merge_adds_dates():

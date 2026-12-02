@@ -71,18 +71,19 @@ module of their own:
 | Module | Contents |
 |---|---|
 | `embed_data_graph.clinical.attributes` | Patient attribute observations and resolution |
-| `embed_data_graph.clinical.findings` | Finding normalization evidence and warnings, record types |
+| `embed_data_graph.clinical.findings` | Finding record types |
 | `embed_data_graph.clinical.histories` | Reported medication, procedure and cancer history |
 | `embed_data_graph.clinical.incomplete` | Records kept without a complete identity |
 | `embed_data_graph.core.anatomy` | Anatomical position, quadrant and clock values |
 | `embed_data_graph.core.identity` | `SpaceIds` (what `entity.ids` holds), the `Space` type and `SPACES` |
 | `embed_data_graph.core.parsers` | `Parser`, `ParseError`, scalar parsers and plausibility ranges |
-| `embed_data_graph.core.source_store` | `SourceConflictError` and the segment types behind `source_values` |
+| `embed_data_graph.core.source_store` | `SourceConflictError`, `raw_values_agree` and the segment types behind `source_values` |
 | `embed_data_graph.sources.embed.issue_codes` | `ISSUE_SEVERITY` and the `IssueCode` type |
 | `embed_data_graph.core.tabular` | `TableSchema`, `TableName`, `TABLE_NAMES`, `Scalar` |
 | `embed_data_graph.sources.embed.columns` | `DEFAULT_COLUMNS`, the `resolve_columns` resolver and `ResolvedTable` |
 | `embed_data_graph.sources.embed.spaces` | `classify_columns`, `TableSpaces`, `PHI_EXCEPTIONS`, `TableVersion` and the original-only name sets |
 | `embed_data_graph.sources.embed.specs` | `TableSpec`, `ColumnRule`, `TABLE_SPECS` and the level, role and space types |
+| `embed_data_graph.sources.embed.views` | `View` and `VIEWS`: the parser that types each exam and image attribute from its source field |
 | `embed_data_graph.sources.embed.vocabulary` | EMBED code vocabularies |
 
 Other modules, and every underscored name, are internal and may change
@@ -323,6 +324,10 @@ columns for one load (forwarded to `resolve_columns(levels=)`).
   merge, a null yields to a populated value, and different populated values
   are kept as a `Conflict` with every candidate (`raw()` raises
   `SourceConflictError`). Typed attributes still report `conflicting_value`.
+  Spellings of one value are equal here and across releases
+  (`core.source_store.raw_values_agree`): `2153`, `2153.0` and `"2153.0"`; list
+  text and tuples (`"[[1, 2, 3, 4]]"`, `((1, 2, 3, 4),)`); `ContentTime` with
+  and without fractional seconds. Leading zeros and case still count.
 - Refresh replaces the entity's values for `(table, release)`; merge combines
   with them. Values from another table or release are kept alongside.
 - A row that names no entity at a column's level stores the column on the
@@ -364,13 +369,14 @@ dated by `collection_date_anon`. Refresh replaces an addressed patient's series
 for each supplied measure; merge adds dates and turns a value that disagrees
 with the stored one into None with `conflicting_body_measurement`, as it does
 for same-day disagreement. Non-numeric values are dropped with
-`body_measurement_numeric_parse`. `Patient.replace_attribute_history` replaces
+`value_parse` (`grain="body_measurement"`, `field` the measure). `Patient.replace_attribute_history` replaces
 one attribute's observations directly. MagView height and weight are not bound.
 
 Managed fields by grain (bound mapped fields only): patient sex/birth_year, recorded
 per exam context as attribute observations (a row without the date column
-addresses its accession's one dated context), plus menarche_age, menopause_age and
-live_births as attribute observations without a patient scalar;
+addresses its accession's one dated context), plus menarche_age, menopause_age,
+pregnancy_age (0 is not reported and reads as None) and live_births (0 is a
+real count) as attribute observations without a patient scalar;
 exam exam_date/description/location_id (an opaque identifier); finding laterality/finding_type/interpretation/anatomy,
 source anatomy codes/descriptors/record_type; image laterality/view/modality,
 source modality/derived type, dimensions/frame_count, study/series IDs and coordinate
@@ -402,6 +408,9 @@ other space (subject the entity; `grain`, `identity`, `field`, `candidates`);
 and a row identifier that pairs with several entities (`table`, `ordinal`,
 `column`, `grain`, `candidates`). The last two name both spaces: `space` holds
 the identifier being paired, `partner_space` the candidates.
+`unexpected_finding_number` flags a finding loaded from MagView `numfind` 0,
+which is probably not a valid finding number; the finding loads like any
+other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 
 | Code | Severity | Group |
 |---|---|---|
@@ -426,6 +435,7 @@ the identifier being paired, `partner_space` the candidates.
 | `missing_reported_procedure_history_identity` | error | identity |
 | `missing_cancer_history_identity` | error | identity |
 | `duplicate_finding_number` | error | identity |
+| `unexpected_finding_number` | warning | identity |
 | `exam_patient_conflict` | error | identity |
 | `series_patient_conflict` | error | identity |
 | `unkeyed_merge_requires_identity` | error | identity |
@@ -446,10 +456,7 @@ the identifier being paired, `partner_space` the candidates.
 | `value_parse` | warning | values |
 | `conflicting_value` | warning | values |
 | `conflicting_history_field` | error | values |
-| `body_measurement_numeric_parse` | warning | values |
 | `conflicting_body_measurement` | warning | values |
-| `unrecognized_history_flag` | warning | values |
-| `invalid_history_time_component` | warning | values |
 | `history_known_on_unresolved` | warning | values |
 | `unknown_medication_history_category` | warning | values |
 | `unknown_procedure_history_category` | warning | values |
@@ -457,7 +464,6 @@ the identifier being paired, `partner_space` the candidates.
 | `unknown_procedure_history_code` | warning | values |
 | `unknown_procedure_history_result` | warning | values |
 | `unknown_cancer_history_subject` | warning | values |
-| `invalid_finding_distance` | warning | values |
 | `exceptional_finding_distance` | warning | values |
 | `unsupported_laterality` | warning | MagView location |
 | `unknown_location_code` | warning | MagView location |
@@ -474,8 +480,6 @@ the identifier being paired, `partner_space` the candidates.
 | `unresolved_image_identity` | error | images and ROIs |
 | `source_sop_path_mismatch` | error | images and ROIs |
 | `source_patient_path_mismatch` | error | images and ROIs |
-| `image_flag_parse` | error | images and ROIs |
-| `image_numeric_parse` | error | images and ROIs |
 | `invalid_roi_collection` | error | images and ROIs |
 | `conflicting_roi_collections` | error | images and ROIs |
 | `unresolved_roi_identity` | error | images and ROIs |
@@ -612,11 +616,12 @@ UID and derivation state together, including a derivative becoming an original.
 Image rows also load `manufacturer` (`Manufacturer`), `series_description`
 (`SeriesDescription`), `dicom_image_type` (`ImageType`, serialized as recorded),
 `view_modifier` (the first view-modifier code meaning) and `spot_magnification`
-(`spot_mag`: 1 is True and 0 False; anything else is None with an
-`image_flag_parse` issue; None is not a negative determination). The supplied
-view text is kept, trimmed and uppercased, as `source_view_position`; coercion to
-`view_position` is unchanged and a null `ImageLateralityFinal` still loads as
-UNKNOWN. Three properties are derived on access:
+(`spot_mag`: 1 is True and 0 False; anything else is None with a
+`value_parse` issue; None is not a negative determination). The supplied
+view text is kept, trimmed and uppercased, as `source_view_position`; a view
+code outside `ViewPosition` (`XCCM`, `AT`, `SPECIMEN` ...) reads as UNKNOWN
+without an issue, `FinalImageType` codes such as `ROI_SSC` or `other` stay in
+`derived_image_type`, and a null or `U` `ImageLateralityFinal` loads as UNKNOWN. Three properties are derived on access:
 
 - `dbt_form` is `DbtForm.PROJECTION` or `RECONSTRUCTION` for a DBT image when
   the series-description words or ImageType tokens name exactly one form (for
@@ -764,7 +769,10 @@ its output is JSON-ready only when those metadata values already are.
 
 MagView normalization recognizes its source codes, such as `W` for upper outer,
 `OU` for outer and `IN` for inner. The earlier quickstart's `UOQ` was unrecognized;
-examples now use `W` and assert that finding normalization emits no warnings.
+examples now use `W` and assert that loading emits no issues. Location, depth
+and laterality warnings are load issues whose subject is the finding, with the
+source `field` and raw `value` in their context; digits 1–9 in `depth` are the
+catalog's grid codes and set no depth third.
 
 Incomplete source rows are available through `Exam.unkeyed_findings` and
 `Patient.invalid_accession_records`; their typed records are documented in

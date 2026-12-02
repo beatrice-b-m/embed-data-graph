@@ -1,7 +1,8 @@
 """One clinical date grammar shared by loading, validation and projection.
 
 EMBED tables write dates as ISO text (optionally with a time and UTC offset),
-as eight-digit ``YYYYMMDD`` text or integers, or as US ``MM/DD/YYYY`` text.
+as eight-digit ``YYYYMMDD`` text or integers (also ``YYYYMMDD.0``, the
+text of a float-read cell), or as US ``MM/DD/YYYY`` text.
 Typed inputs (``date``, ``datetime``, pandas ``Timestamp``) are accepted too.
 The grammar is explicit: other ``fromisoformat`` extensions such as ISO week
 dates are not dates here, so results are identical on every supported Python.
@@ -25,6 +26,8 @@ datetime.date(2020, 1, 2)
 datetime.datetime(2020, 1, 3, 4, 30)
 >>> parse_clinical_day("03/04/2020"), parse_clinical_day(20200304)
 (datetime.date(2020, 3, 4), datetime.date(2020, 3, 4))
+>>> parse_clinical_day("20200304.0")
+datetime.date(2020, 3, 4)
 >>> parse_clinical_day("2020-W01-1") is None
 True
 """
@@ -42,7 +45,8 @@ _ISO = re.compile(
     r"(?:[T ](?P<H>\d{2}):(?P<M>\d{2})(?::(?P<S>\d{2})(?:\.(?P<f>\d{1,6}))?)?"
     r"(?P<tz>Z|[+-]\d{2}:?\d{2})?)?"
 )
-_COMPACT = re.compile(r"(?P<y>\d{4})(?P<m>\d{2})(?P<d>\d{2})")
+# A trailing ".0" is the text of a float-read YYYYMMDD cell (S3-012).
+_COMPACT = re.compile(r"(?P<y>\d{4})(?P<m>\d{2})(?P<d>\d{2})(?:\.0+)?")
 _US = re.compile(r"(?P<m>\d{1,2})/(?P<d>\d{1,2})/(?P<y>\d{4})")
 
 
@@ -101,7 +105,8 @@ def parse_clinical_day(value: Any) -> Optional[date]:
     ----------
     value : Any
         A date, datetime, pandas ``Timestamp``, ISO text (optionally with time
-        and offset), ``YYYYMMDD`` text or integer, or ``MM/DD/YYYY`` text.
+        and offset), ``YYYYMMDD`` text (optionally ``YYYYMMDD.0``) or
+        integer, or ``MM/DD/YYYY`` text.
 
     Returns
     -------

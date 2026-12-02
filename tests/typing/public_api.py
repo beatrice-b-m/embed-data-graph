@@ -1,6 +1,6 @@
 """Static consumer journey: checked by mypy, not executed by pytest."""
 from datetime import date
-from typing import Dict, List, Literal, Mapping, Optional, Set, Tuple
+from typing import Any, Dict, List, Literal, Mapping, Optional, Set, Tuple
 from typing_extensions import assert_type
 
 from mammo_aligner import Alignment, Edge
@@ -14,6 +14,8 @@ from embed_data_graph import (
 from embed_data_graph.core.tabular import TABLE_NAMES, Scalar, TableName, TableSchema
 from embed_data_graph.sources.embed.columns import ResolvedTable, resolve_columns
 from embed_data_graph.sources.embed.specs import TABLE_SPECS, ColumnLevel, ColumnRule, EmbedTable, TableSpec
+from embed_data_graph.sources.embed.views import VIEWS, View
+from embed_data_graph.core.parsers import Parser
 from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding
 from embed_data_graph.clinical.attributes import AttributeResolution
 from embed_data_graph.clinical.histories import CancerHistoryObservation, PatientHistoryObservation
@@ -207,3 +209,7 @@ assert_type(unknown_alignment.conflicting, Tuple[str, ...])
 assert_type(unknown_alignment.reason, Optional[str])
 assert_type(unknown_alignment.image_id, str)
 assert isinstance(unknown_alignment, ValueError)
+
+exam_views: Tuple[View, ...] = VIEWS["exam"]
+assert_type(exam_views[0].parser, Parser[Any])
+assert_type(exam_views[0].attribute, str)

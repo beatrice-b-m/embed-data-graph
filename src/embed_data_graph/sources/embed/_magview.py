@@ -20,6 +20,7 @@ from embed_data_graph.core.anatomy import (
     Quadrant,
     SuperiorInferiorAxis,
 )
+from embed_data_graph.core.parsers import source_code
 from embed_data_graph.core.primitives import Laterality
 
 
@@ -246,7 +247,8 @@ def normalize_magview_location(
     location_code, depth_code : object, optional
         Source codes, delimited strings or iterables; defaults None mean absent.
         Location examples include OU, IN and clock hours 1–12; depth accepts
-        A/M/P. Unknown/conflicting codes are retained in warnings/evidence.
+        A/M/P, and the grid codes 1–9, which set no depth third and give no
+        warning. Unknown/conflicting codes are retained in warnings/evidence.
 
     Returns
     -------
@@ -355,6 +357,11 @@ def normalize_magview_location(
     )
 
 
+# Digits 1-9 are the catalog's breast-depth grid codes 1A to 3C. They are
+# valid codes that name no anterior/middle/posterior third.
+_GRID_DEPTH_CODES = frozenset("123456789")
+
+
 def _parse_depth_codes(
     value: Any,
     evidence: list[MagViewSourceEvidence],
@@ -363,6 +370,9 @@ def _parse_depth_codes(
     depth = DepthThird.UNKNOWN
     for raw_code in _iter_codes(value):
         code = _normalize_code(raw_code)
+        if code in _GRID_DEPTH_CODES or source_code(raw_code) in _GRID_DEPTH_CODES:
+            # A catalog grid code (1A-3C, S4-008): known, but not a depth third.
+            continue
         candidate = _DEPTH_CODES.get(code)
         if candidate is None:
             warnings.append(

@@ -18,8 +18,6 @@ from embed_data_graph.clinical.exams import Exam
 from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding, UnresolvedClinicalRecord
 from embed_data_graph.clinical.findings import (
     Finding,
-    FindingNormalizationEvidence,
-    FindingNormalizationWarning,
     FindingRecordType,
 )
 from embed_data_graph.clinical.histories import (
@@ -41,7 +39,6 @@ from embed_data_graph.sources.embed.issue_codes import issue, registered
 from embed_data_graph.sources.embed._rows import TableInput, TableNormalizationError, TableRecord, iter_records
 from embed_data_graph.sources.embed._values import (
     cell,
-    code,
     identifier,
     Claims,
     is_missing,
@@ -50,14 +47,15 @@ from embed_data_graph.sources.embed._values import (
     scalar,
     text,
 )
-from embed_data_graph.core.parsers import number
-from embed_data_graph.sources.embed._reconcile import combine, for_mode, reconcile_merge, same as _same
+from embed_data_graph.core.parsers import LIFE_EVENT_AGE, NUMBER, number, vocabulary_parser
+from embed_data_graph.sources.embed._reconcile import Converter, combine, for_mode, reconcile_merge, same as _same
 from embed_data_graph.sources.embed import vocabulary
 from embed_data_graph.sources.embed.columns import resolve_columns
 from embed_data_graph.sources.embed._identity import apply_space_pairs, requested_spaces, resolve_spaces
 from embed_data_graph.sources.embed.spaces import TableVersion
 from embed_data_graph.sources.embed.specs import ColumnLevel
 from embed_data_graph.sources.embed._router import route_values
+from embed_data_graph.sources.embed._views import materialize_views
 from embed_data_graph.core.identity import Space
 from embed_data_graph.sources.embed._histories import (
     normalize_cancer_history,
@@ -223,7 +221,7 @@ def load_embed(
         merge adds dates and turns a disagreeing value into unknown with an
         issue. Same-day disagreeing values become unknown with
         ``conflicting_body_measurement``; non-numeric values are dropped with
-        ``body_measurement_numeric_parse``.
+        ``value_parse``.
     cancer_history : iterable of mappings or DataFrame-like, optional
         Reported cancer history (CancerHist) about the patient or a relative,
         loaded as ``CancerHistoryObservation`` values with the same snapshot
@@ -567,12 +565,14 @@ def load_embed(
     )
     apply_space_pairs(graph, space_plan, mode, issues)
     _apply_patient_claims(graph, claims, mode, release)
+    graph._loads += 1
+    touched = route_values(graph, column_maps, materialized, space_plan.raw_rows, space_plan.table_spaces,
+                           release=release, source_scope=resolved_scope, load=graph._loads, merge=mode == "merge",
+                           issues=issues)
+    materialize_views(graph, touched, column_maps, space_plan.read_columns, merge=mode == "merge", issues=issues)
+    # Exam dates and series UIDs are typed by the views, so checks reading them run after.
     _report_patient_conflicts(graph, claims, materialized["images"], column_maps["images"], issues)
     _report_history_anchors(graph, history_patients, issues)
-    graph._loads += 1
-    route_values(graph, column_maps, materialized, space_plan.raw_rows, space_plan.table_spaces,
-                 release=release, source_scope=resolved_scope, load=graph._loads, merge=mode == "merge",
-                 issues=issues)
 
     if issues:
         graph.load_issues = tuple(dict.fromkeys((*graph.load_issues, *issues)))
@@ -929,15 +929,17 @@ def _load_patients(
     undated correction replaces that observation instead of adding another.
     """
 
-    converters = {
+    converters: dict[str, Converter] = {
         "cohort_number": identifier,
         "sex": text,
         "race": text,
         "ethnicity": text,
         "birth_year": _birth_year_value,
-        "menarche_age": number,
-        "menopause_age": number,
-        "live_births": number,
+        # A life-event age of 0 means not reported (K7); a live-birth count of 0 is a real 0.
+        "menarche_age": LIFE_EVENT_AGE,
+        "menopause_age": LIFE_EVENT_AGE,
+        "pregnancy_age": LIFE_EVENT_AGE,
+        "live_births": NUMBER,
     }
     groups = _group_rows(rows, columns, ("patient_id",), "patient", issues)
     for key in sorted(groups, key=repr):
@@ -1023,7 +1025,9 @@ def _load_body_measurements(
                 value = number(raw)
                 if value is None and not is_missing(scalar(raw)):
                     issues.append(
-                        issue("body_measurement_numeric_parse", "Body measurement is not a number and is dropped", subject=("patient", key), context={"patient_id": key, "measure": measure, "value": raw}, source=row.source)
+                        issue("value_parse", "Body measurement is not a number and is dropped", subject=("patient", key),
+                              context={"grain": "body_measurement", "identity": key, "field": measure, "value": raw,
+                                       "parser": NUMBER.name}, source=row.source)
                     )
                 values = by_date.setdefault(measured, [])
                 if value is not None and value not in values:
@@ -1062,41 +1066,16 @@ def _load_exams(
     issues: list[Issue],
     claims: Claims,
 ) -> None:
+    """Register each addressed exam and record its patient claims.
+
+    The exam's typed attributes are set after routing, from the raw values
+    the load stored on it (``views.VIEWS["exam"]``, ``_views``).
+    """
+
     groups = _group_rows(rows, columns, ("accession",), "exam", issues)
     for key in sorted(groups, key=repr):
-        group = groups[key]
         exam = _ensure_exam(graph, key)
-        fields, conflicts = _combine_fields(
-            group,
-            columns,
-            {
-                "exam_date": text,
-                "accession_type": text,
-                "total_left_findings": number,
-                "total_right_findings": number,
-                "exam_description": text,
-                "density": _decoder(vocabulary.DENSITY),
-                "exam_type": _decoder(vocabulary.EXAM_TYPE, uppercase=False),
-                "visit_type": _decoder(vocabulary.VISIT_TYPE),
-                "modality": _decoder(vocabulary.EXAM_MODALITY),
-                "patient_age": number,
-                "location_id": identifier,
-            },
-            "exam",
-            key,
-            issues,
-        )
-        renamed = {"exam_description": "description"}
-        updates = _updates_for_mode(
-            {renamed.get(name, name): value for name, value in fields.items()},
-            {renamed.get(name, name): value for name, value in conflicts.items()},
-            mode,
-        )
-        if mode == "merge":
-            reconcile_merge(_current(exam, updates), updates, grain="exam", key=key, issues=issues)
-        if updates:
-            graph.update(exam, **updates)
-        _claim_exam_from_rows(graph, exam, group, columns, claims)
+        _claim_exam_from_rows(graph, exam, groups[key], columns, claims)
 
 
 def _split_finding_groups(
@@ -1235,7 +1214,15 @@ def _load_findings(
             # A supplied null side is a populated bilateral fact, so merge
             # applies it like any other supplied value.
             fields["laterality"] = laterality
-        record_type = _finding_record_type(fields.get("record_type"), source_numbers.get(key, finding_number))
+        source_number = source_numbers.get(key, finding_number)
+        record_type = _finding_record_type(fields.get("record_type"), source_number)
+        if source_number == "0":
+            # Probably not a valid finding number, but unconfirmed: load it
+            # like any finding and flag it so users can filter (maintainer, C0).
+            issues.append(issue("unexpected_finding_number", "Finding number 0 is not a known EMBED finding number",
+                                subject=("finding", key), source=_semantic_source(group),
+                                context={"grain": "finding", "identity": key, "field": "finding_number",
+                                         "value": source_number}))
         interpretation = _interpretation(
             fields.get("assessment"),
             fields.get("recommendation"),
@@ -1253,8 +1240,6 @@ def _load_findings(
             issues,
         )
         source = _semantic_source(group)
-        evidence = anatomy["evidence"]
-        warnings = anatomy["warnings"]
         updates = {
             "laterality": laterality,
             "finding_type": fields.get("finding_type"),
@@ -1263,15 +1248,11 @@ def _load_findings(
             "source_location_codes": anatomy["location_codes"],
             "source_depth_codes": anatomy["depth_codes"],
             "source_distance_codes": anatomy["distance_codes"],
-            "normalization_evidence": evidence,
-            "normalization_warnings": warnings,
             "record_type": record_type,
         }
         dependencies = {
             "interpretation": ("assessment", "recommendation"),
             "anatomical_position": ("laterality", "location", "depth", "distance"),
-            "normalization_evidence": ("laterality", "location", "depth", "distance"),
-            "normalization_warnings": ("laterality", "location", "depth", "distance"),
         }
         managed_updates = {}
         for name, value in updates.items():
@@ -1313,9 +1294,7 @@ def _load_findings(
                 source_location_codes=updates.get("source_location_codes", {}),
                 source_depth_codes=updates.get("source_depth_codes", {}),
                 source_distance_codes=updates.get("source_distance_codes", {}),
-                normalization_evidence=updates.get("normalization_evidence", ()),
                 descriptors=updates.get("descriptors", {}),
-                normalization_warnings=updates.get("normalization_warnings", ()),
                 record_type=updates.get("record_type", record_type),
                 source=source,
             )
@@ -1605,7 +1584,7 @@ def _semantic_key(
 def _combine_fields(
     rows: Sequence[_InputRow],
     columns: Mapping[str, Optional[str]],
-    converters: Mapping[str, Callable[[Any], Any]],
+    converters: Mapping[str, Converter],
     grain: str,
     key: Any,
     issues: list[Issue],
@@ -1710,8 +1689,6 @@ def _finding_anatomy(
     distance_codes = {"distance": distance_raw} if distance_raw is not None else {}
     has_anatomy = any(value is not None for value in (location, depth, distance_raw))
     position: Optional[AnatomicalPosition] = None
-    evidence: list[FindingNormalizationEvidence] = []
-    warnings: list[FindingNormalizationWarning] = []
     source = _semantic_source(rows)
     if has_anatomy:
         normalized = normalize_magview_location(
@@ -1720,41 +1697,14 @@ def _finding_anatomy(
             depth_code=depth,
         )
         position = normalized.position
-        source_fields = {
-            "location_code": ("location", location),
-            "depth_code": ("depth", depth),
-            "laterality": ("laterality", laterality.value),
-        }
-        for item in normalized.evidence:
-            source_field, raw_value = source_fields.get(
-                item.field, (item.field, item.raw_value)
-            )
-            evidence.append(
-                FindingNormalizationEvidence(
-                    source=source,
-                    source_field=source_field,
-                    raw_value=raw_value,
-                    normalized_kind=item.normalized_kind,
-                    normalized_value=item.normalized_value,
-                )
-            )
-        for warning in normalized.warnings:
-            source_field, raw_value = source_fields.get(
-                warning.field or "", (warning.field or "location", warning.raw_value)
-            )
-            warnings.append(
-                FindingNormalizationWarning(
-                    source=source,
-                    source_field=source_field,
-                    raw_value=raw_value,
-                    code=warning.code,
-                    message=warning.message,
-                )
-            )
+        # MODEL-10: normalization warnings are load issues about the finding;
+        # the raw codes stay in source_*_codes and source_values.
+        source_fields = {"location_code": "location", "depth_code": "depth", "laterality": "laterality"}
         for warning in normalized.warnings:
             issues.append(
                 issue(registered(warning.code), warning.message, source=source, subject=("finding", key),
-                      context={"identity": key})
+                      context={"identity": key, "field": source_fields.get(warning.field or "", warning.field),
+                               "value": warning.raw_value})
             )
     distance: Optional[float] = None
     if distance_raw is not None:
@@ -1764,7 +1714,9 @@ def _finding_anatomy(
                 raise ValueError
         except (TypeError, ValueError, OverflowError):
             issues.append(
-                issue("invalid_finding_distance", "finding distance could not be parsed as a finite number", source=source, subject=("finding", key), context={"identity": key, "value": distance_raw})
+                issue("value_parse", "finding distance could not be parsed as a finite number", source=source,
+                      subject=("finding", key), context={"grain": "finding", "identity": key, "field": "distance",
+                                                         "value": distance_raw, "parser": "number"})
             )
         if distance is not None and distance < 0:
             # EMBED uses negative values such as -2 and -99 as undocumented
@@ -1792,8 +1744,6 @@ def _finding_anatomy(
         "location_codes": location_codes,
         "depth_codes": depth_codes,
         "distance_codes": distance_codes,
-        "evidence": tuple(evidence),
-        "warnings": tuple(warnings),
     }
 
 
@@ -1828,23 +1778,10 @@ FINDING_DESCRIPTORS: Mapping[str, Vocabulary] = {
 """Finding descriptors loaded into ``Finding.descriptors``, with the vocabulary decoding each."""
 
 
-def _source_code(value: Any) -> Optional[str]:
-    """Return a source code as text: whole numbers as ``"2"``, other text trimmed and uppercased."""
-
-    number = scalar(value)
-    if isinstance(number, Real) and not isinstance(number, bool) and float(number).is_integer():
-        return str(int(float(number)))
-    return code(number)
-
-
 def _decoder(table: Vocabulary, *, uppercase: bool = True) -> Callable[[Any], Optional[Code]]:
-    """Return a converter that decodes a source value with ``table``.
+    """Return a converter that decodes a source value with ``table`` (``vocabulary_parser``)."""
 
-    ``uppercase=False`` keeps the source case, for label-like codes such as the
-    exam type ``"screening and diagnostic"``; the lookup ignores case either way.
-    """
-
-    return lambda value: table.decode(_source_code(value) if uppercase else text(value))
+    return vocabulary_parser(table, uppercase=uppercase).parse
 
 
 def _finding_descriptors(
@@ -1926,8 +1863,6 @@ def _finding_field(name: str) -> str:
         "source_location_codes": "location",
         "source_depth_codes": "depth",
         "source_distance_codes": "distance",
-        "normalization_evidence": "location",
-        "normalization_warnings": "location",
         "record_type": "record_type",
     }.get(name, name)
 

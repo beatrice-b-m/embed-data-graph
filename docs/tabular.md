@@ -53,7 +53,7 @@ direction; the graph's symmetric linked-exam accessor is a different view.
 Nested records and collections also appear in `values`, one scalar leaf per
 `(kind, entity_key, field)`. `field` is a JSON Pointer path: `/` and `~` inside
 names are escaped; sequence positions are zero-based, and sets are sorted by
-canonical value first. This includes anatomy evidence, pathology descriptors,
+canonical value first. This includes source anatomy codes, pathology descriptors,
 patient history/attribute observations, registry payload, image paths,
 and ROI frame indices. Codes have companion `_meaning` paths. Empty collections
 contribute no leaves. The main grain columns expose common scalar facts;
@@ -114,7 +114,9 @@ Date columns use the library's clinical date grammar: ISO dates/timestamps
 normalized to naive UTC. Other text, such as ISO week dates, is not a date. Supported range is 1678-01-01 inclusive
 through 2262-01-01 exclusive, so records and nanosecond DataFrames agree.
 Unparseable, out-of-range and missing dates become null and produce `invalid_date`
-or `missing_date` rows in `issues`. For the shared `unresolved` schema, only
+or `missing_date` rows in `issues`. An unparseable `exam_date` is already
+caught at load (`value_parse`), so the exam holds None and its source text
+stays in `exam.source_values`. For the shared `unresolved` schema, only
 applicable fields are checked: registry diagnosis date; procedure performed
 date; pathology performed and report-documented dates. Unkeyed findings and
 raw invalid-accession wrappers have no applicable date columns. Their typed

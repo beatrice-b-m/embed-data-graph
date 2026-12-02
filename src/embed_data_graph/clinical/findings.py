@@ -1,16 +1,21 @@
-"""Imaging findings and the evidence behind their normalized anatomy."""
+"""Imaging findings and their record types.
+
+Anatomy normalization warnings are load issues (``unknown_location_code`` and
+the other MagView location codes), with the finding as their subject; the raw
+codes stay in ``source_location_codes``/``source_depth_codes`` and
+``source_values``.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Tuple, Union
 
 from embed_data_graph.clinical.interpretations import ImagingInterpretation
 from embed_data_graph.core.anatomy import AnatomicalPosition
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.identity import Space, SpaceIds
-from embed_data_graph.core.entity import MutableEntity, Reference, plain_value
+from embed_data_graph.core.entity import MutableEntity, Reference
 from embed_data_graph.core.graph import _ensure_graph
 from embed_data_graph.core.source import SourceRef, optional_source
 
@@ -32,120 +37,6 @@ class FindingRecordType(str, Enum):
 
     FINDING = "finding"
     SYNTHETIC_CONTRALATERAL_NEGATIVE = "synthetic_contralateral_negative"
-
-
-@dataclass(frozen=True)
-class FindingNormalizationEvidence:
-    """Source-scoped evidence supporting one normalized finding attribute.
-
-    Attributes
-    ----------
-    source : SourceRef or None
-        Physical row provenance when the load supplied source keys, else None.
-        It identifies evidence, not a clinical event.
-    source_field : str
-        Source column/slot that supplied the normalized evidence.
-    raw_value : Any
-        Original unnormalized value retained as source evidence; not a semantic
-        identity.
-    normalized_kind : str
-        Non-empty label describing the normalized concept.
-    normalized_value : Any
-        Normalized value retained alongside source evidence. Default: None.
-    """
-
-    source: Optional[SourceRef]
-    """Physical row provenance when the load supplied source keys, else None."""
-    source_field: str
-    """Source column/slot that supplied the normalized evidence."""
-    raw_value: Any
-    """Original unnormalized value retained as source evidence; not a semantic identity."""
-    normalized_kind: str
-    """Non-empty label describing the normalized concept."""
-    normalized_value: Any = None
-    """Normalized value retained alongside source evidence. Default: None."""
-
-    def __post_init__(self) -> None:
-        if self.source is not None and not isinstance(self.source, SourceRef):
-            raise TypeError("source must be a SourceRef or None")
-        for attribute in ("source_field", "normalized_kind"):
-            value = getattr(self, attribute)
-            if not isinstance(value, str) or not value.strip():
-                raise ValueError(f"{attribute} must be a non-empty string")
-
-    def to_dict(self) -> Dict[str, Any]:
-        """Return a new non-recursive dictionary of represented fields, encoding enum
-        values and nested evidence through their serializers. Graph ownership is not
-        included.
-        """
-
-        return {
-            "source": None if self.source is None else self.source.to_dict(),
-            "source_field": self.source_field,
-            "raw_value": plain_value(self.raw_value),
-            "normalized_kind": self.normalized_kind,
-            "normalized_value": plain_value(self.normalized_value),
-        }
-
-
-@dataclass(frozen=True)
-class FindingNormalizationWarning:
-    """Source-scoped warning emitted while normalizing finding anatomy.
-
-    Attributes
-    ----------
-    source : SourceRef or None
-        Physical row provenance when the load supplied source keys, else None.
-        It identifies evidence, not a clinical event.
-    code : str
-        Non-empty machine-readable diagnostic code.
-    message : str
-        Non-empty human-readable diagnostic explanation.
-    source_field : Optional[str]
-        Source column/slot that supplied the normalized evidence. Default: None.
-    raw_value : Any
-        Original unnormalized value retained as source evidence; not a semantic
-        identity. Default: None.
-    """
-
-    source: Optional[SourceRef]
-    """Physical row provenance when the load supplied source keys, else None."""
-    code: str
-    """Non-empty machine-readable diagnostic code."""
-    message: str
-    """Non-empty human-readable diagnostic explanation."""
-    source_field: Optional[str] = None
-    """Source column/slot that supplied the normalized evidence. Default: None."""
-    raw_value: Any = None
-    """Original unnormalized value retained as source evidence; not a semantic
-    identity. Default: None.
-    """
-
-    def __post_init__(self) -> None:
-        if self.source is not None and not isinstance(self.source, SourceRef):
-            raise TypeError("source must be a SourceRef or None")
-        for attribute in ("code", "message"):
-            value = getattr(self, attribute)
-            if not isinstance(value, str) or not value.strip():
-                raise ValueError(f"{attribute} must be a non-empty string")
-        if self.source_field is not None and (
-            not isinstance(self.source_field, str) or not self.source_field.strip()
-        ):
-            raise ValueError("source_field must be a non-empty string when supplied")
-
-    def to_dict(self) -> Dict[str, Any]:
-        """Return a new non-recursive dictionary of represented fields, encoding enum
-        values and nested evidence through their serializers. Graph ownership is not
-        included.
-        """
-
-        return {
-            "source": None if self.source is None else self.source.to_dict(),
-            "source_field": self.source_field,
-            "raw_value": plain_value(self.raw_value),
-            "code": self.code,
-            "message": self.message,
-        }
 
 
 class Finding(MutableEntity):
@@ -171,12 +62,8 @@ class Finding(MutableEntity):
         Reported anatomy, independent of image coordinates. Default None.
     source_location_codes, source_depth_codes, source_distance_codes : mapping, optional
         Raw source anatomy codes, copied into dicts.
-    normalization_evidence : iterable of FindingNormalizationEvidence, optional
-        How the anatomy was normalized from source codes.
     descriptors : mapping, optional
         Reported descriptors, copied into a dict. No diagnosis is inferred.
-    normalization_warnings : iterable of FindingNormalizationWarning, optional
-        Unknown or conflicting anatomy codes.
     metadata : mapping, optional
         Consumer metadata, copied into a dict.
     record_type : FindingRecordType, optional
@@ -228,10 +115,6 @@ class Finding(MutableEntity):
     """Raw source depth codes."""
     source_distance_codes: Dict[str, Any]
     """Raw source distance codes, including exceptional negative values."""
-    normalization_evidence: Tuple[FindingNormalizationEvidence, ...]
-    """How the anatomy was normalized from source codes."""
-    normalization_warnings: Tuple[FindingNormalizationWarning, ...]
-    """Unknown or conflicting anatomy codes."""
     descriptors: Dict[str, Any]
     """Reported descriptors."""
     metadata: Dict[str, Any]
@@ -253,9 +136,7 @@ class Finding(MutableEntity):
         source_location_codes: Optional[Mapping[str, Any]] = None,
         source_depth_codes: Optional[Mapping[str, Any]] = None,
         source_distance_codes: Optional[Mapping[str, Any]] = None,
-        normalization_evidence: Optional[Iterable[FindingNormalizationEvidence]] = None,
         descriptors: Optional[Mapping[str, Any]] = None,
-        normalization_warnings: Optional[Iterable[FindingNormalizationWarning]] = None,
         metadata: Optional[Mapping[str, Any]] = None,
         record_type: FindingRecordType = FindingRecordType.FINDING,
         source: Optional[SourceRef] = None,
@@ -272,9 +153,7 @@ class Finding(MutableEntity):
         self.source_location_codes = dict(source_location_codes or {})
         self.source_depth_codes = dict(source_depth_codes or {})
         self.source_distance_codes = dict(source_distance_codes or {})
-        self.normalization_evidence = tuple(normalization_evidence or ())
         self.descriptors = dict(descriptors or {})
-        self.normalization_warnings = tuple(normalization_warnings or ())
         self.metadata = dict(metadata or {})
         self.record_type = record_type
         self.source = source
@@ -294,8 +173,6 @@ class Finding(MutableEntity):
             return optional_source(value)
         if name in {"source_location_codes", "source_depth_codes", "source_distance_codes", "descriptors", "metadata"}:
             return dict(value or {})
-        if name in {"normalization_evidence", "normalization_warnings"}:
-            return tuple(value or ())
         if name == "interpretation" and value is not None and not isinstance(value, ImagingInterpretation):
             raise TypeError("interpretation must be an ImagingInterpretation or None")
         return value
@@ -374,8 +251,6 @@ class Finding(MutableEntity):
             "source_location_codes": self.source_location_codes,
             "source_depth_codes": self.source_depth_codes,
             "source_distance_codes": self.source_distance_codes,
-            "normalization_evidence": self.normalization_evidence,
-            "normalization_warnings": self.normalization_warnings,
             "descriptors": self.descriptors,
             "metadata": self.metadata,
             "source": self.source,

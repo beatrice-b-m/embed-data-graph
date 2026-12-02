@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Optional
 
+import pytest
+
 from embed_data_graph import Finding, load_embed
 from embed_data_graph.core.anatomy import (
     AnatomicalLocationCategory,
@@ -22,7 +24,10 @@ def finding(side: str, location: Optional[str], depth: Optional[str] = None) -> 
 
 
 def warning_codes(item: Finding) -> set[str]:
-    return {warning.code for warning in item.normalization_warnings}
+    """Codes of the load issues about this finding (MODEL-10: warnings are issues)."""
+
+    assert item.graph is not None
+    return {issue.code for issue in item.graph.load_issues if issue.subject == ("finding", item.key)}
 
 
 def position(item: Finding):
@@ -46,7 +51,7 @@ def test_location_column_clock_code_uses_clock_mapping() -> None:
     assert position(item).clock_position.hour == 10
     assert position(item).quadrant.ml is MedialLateralAxis.MEDIAL
     assert position(item).quadrant.si is SuperiorInferiorAxis.SUPERIOR
-    assert any(e.source_field == "location" and e.normalized_kind == "clock" for e in item.normalization_evidence)
+    assert item.source_location_codes == {"location": "10"} and not warning_codes(item)
 
 
 def test_explicit_depth_takes_precedence_over_location_default() -> None:
@@ -100,3 +105,19 @@ def test_clock_quadrant_conflict_warns_and_prefers_clock_axes() -> None:
     assert position(item).quadrant.ml is MedialLateralAxis.LATERAL
     assert position(item).quadrant.si is SuperiorInferiorAxis.CENTRAL
     assert "conflicting_clock_quadrant" in warning_codes(item)
+
+
+@pytest.mark.parametrize("depth", ["1", "5", "9", 9.0])
+def test_grid_depth_codes_are_known_but_name_no_third(depth) -> None:
+    """S4-008: digits 1-9 are the catalog's 1A-3C grid codes."""
+
+    item = finding("L", "UO", depth=depth)
+    assert "unknown_depth_code" not in warning_codes(item)
+    assert position(item).quadrant.depth is DepthThird.UNKNOWN
+
+
+def test_location_issues_name_the_field_and_raw_value() -> None:
+    item = finding("L", "??", depth="deep")
+    assert item.graph is not None
+    found = {(issue.code, issue.context["field"], issue.context["value"]) for issue in item.graph.load_issues}
+    assert {("unknown_location_code", "location", "??"), ("unknown_depth_code", "depth", "deep")} <= found

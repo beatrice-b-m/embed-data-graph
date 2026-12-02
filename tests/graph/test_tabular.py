@@ -41,7 +41,8 @@ def test_each_entity_has_one_flat_row_and_stable_empty_schema():
     assert len(tables["procedure_findings"]) == len(tables["exam_registry"]) == 1
     assert pd.api.types.is_datetime64_ns_dtype(tables["exams"].exam_date)
     assert pd.isna(tables["exams"].loc[tables["exams"].accession_number == "B", "exam_date"].iloc[0])
-    issue = tables["issues"].query("code == 'invalid_date'").iloc[0]
+    # An unreadable exam date is caught at load (value_parse), not at projection.
+    issue = tables["issues"].query("code == 'value_parse' and field == 'exam_date'").iloc[0]
     assert issue.entity_key == tables["exams"].query("accession_number == 'B'").iloc[0].entity_key
     empty = load_embed().graph.tables()
     assert empty["exams"].dtypes.equals(tables["exams"].dtypes)
@@ -132,12 +133,13 @@ def test_date_contract_is_shared_by_records_and_frames(value, expected):
 
 
 def test_issue_history_is_deduplicated_and_subset_addressed():
-    graph = load_embed(exams=[{"acc_anon": "A", "studydate_anon": "first"}, {"acc_anon": "A", "studydate_anon": "second"}]).graph
+    rows = [{"acc_anon": "A", "studydate_anon": "2020-01-01"}, {"acc_anon": "A", "studydate_anon": "2020-01-02"}]
+    graph = load_embed(exams=rows).graph
     first = graph.records("issues")
     conflicts = [r for r in first if r["code"] == "conflicting_value" and r["field"] == "exam_date"]
     assert len(conflicts) == 1 and conflicts[0]["entity_key"] == graph.records("exams")[0]["entity_key"]
     before = graph.load_issues
-    load_embed(exams=[{"acc_anon": "A", "studydate_anon": "first"}, {"acc_anon": "A", "studydate_anon": "second"}], into=graph)
+    load_embed(exams=rows, into=graph)
     assert graph.load_issues == before
     part = graph.partition(level="exam", key=lambda e: e.accession_number)["A"]
     assert conflicts[0] in part.records("issues")
