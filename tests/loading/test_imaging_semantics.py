@@ -17,25 +17,22 @@ def image_row(**fields):
     return row
 
 
-def test_images_in_acquisition_is_the_frame_count_of_a_dbt_image():
-    graph = load_embed(images=[image_row(FinalImageType="3D")]).graph
+@pytest.mark.parametrize("final_type, modality", [("3D", ImageModality.DBT), ("2D", ImageModality.FFDM)])
+def test_images_in_acquisition_is_never_the_frame_count(final_type, modality):
+    # D-d: ImagesInAcquisition is 1 for GE DBT and counts slices for Siemens.
+    (image,) = load_embed(images=[image_row(FinalImageType=final_type)]).graph.images
+    assert image.modality is modality
+    assert (image.frame_count, image.images_in_acquisition) == (None, 60)
 
-    (image,) = graph.images
-    assert image.modality is ImageModality.DBT
-    assert image.frame_count == 60
 
-
-def test_images_in_acquisition_is_not_a_frame_count_for_2d_images():
-    graph = load_embed(images=[image_row(FinalImageType="2D")]).graph
-
-    (image,) = graph.images
-    assert image.modality is ImageModality.FFDM
-    assert image.frame_count is None
+def test_number_of_frames_is_the_frame_count():
+    (image,) = load_embed(images=[image_row(FinalImageType="3D", NumberOfFrames="70.0")]).graph.images
+    assert (image.frame_count, image.images_in_acquisition) == (70, 60)
 
 
 def test_pixel_dimensions_and_frames_load_as_integers():
     graph = load_embed(
-        images=[image_row(FinalImageType="3D", Rows="3328", Columns=2560.0, ImagesInAcquisition="60")]
+        images=[image_row(FinalImageType="3D", Rows="3328", Columns=2560.0, NumberOfFrames="60")]
     ).graph
 
     (image,) = graph.images

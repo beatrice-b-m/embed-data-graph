@@ -19,11 +19,12 @@ declarations, so the typed attribute and the raw value cannot drift apart:
 Several views may read one field: ``view_position`` feeds both the lenient
 ``ViewPosition`` enum and the verbatim ``source_view_position`` code.
 
-``VIEWS`` covers the exam and image kinds. Three image attributes are derived
+``VIEWS`` covers the exam and image kinds. Two image attributes are derived
 from views rather than declared, because they combine fields: ``modality``
-(``FinalImageType`` first, then ``Modality``), ``frame_count`` (kept only for
-DBT images) and the study and series UIDs (from the path when their columns
-give none). Findings, patients, procedures, pathology and registry entries
+(``FinalImageType`` first, then ``Modality``) and the study and series UIDs
+(from the path when their columns give none). ``frame_count`` reads
+``NumberOfFrames`` only; ``ImagesInAcquisition`` is not a frame count outside
+Hologic v1 and loads as ``images_in_acquisition``. Findings, patients, procedures, pathology and registry entries
 are still typed by their adapters, through the same parsers.
 
 Examples

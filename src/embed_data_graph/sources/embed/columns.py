@@ -110,7 +110,7 @@ DEFAULT_COLUMNS: Mapping[str, ColumnMap] = MappingProxyType(
                 "derived_image_type": "FinalImageType",
                 "height": "Rows",
                 "width": "Columns",
-                "frame_count": "ImagesInAcquisition",
+                "frame_count": "NumberOfFrames",
                 "study_instance_uid": None,
                 "series_instance_uid": None,
                 "coordinate_frame_id": None,
