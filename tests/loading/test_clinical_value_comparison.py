@@ -15,12 +15,14 @@ def test_numeric_severity_in_two_dtypes_resolves_one_pathology():
 
 
 def test_registry_payload_numbers_and_text_do_not_conflict():
-    rows = [{"empi_anon": "P", "cancer_outcome_registry_id": "7", "T_Stage": value} for value in (2, "2", 2.0)]
+    rows = [{"empi_anon": "P", "cancer_outcome_registry_id": "7", "TUMOR_RECORD_NUMBER": 1, "T_Stage": value}
+            for value in (2, "2", 2.0)]
     report = load_embed(registry=rows)
     assert "conflicting_value" not in {i.code for i in report.issues}
+    assert report.graph.registry_entry("P", "1").t_stage is not None
 
 
 def test_real_disagreement_still_conflicts():
     report = load_embed(pathology=[dict(ROW, path_severity=1)], magview=[dict(ROW, path_severity=3)])
-    assert "ambiguous_pathology_identity" in {getattr(r, "reason", None) for r in report.graph.patient("P").unresolved_clinical_records} \
-        or any(i.code == "conflicting_value" for i in report.issues)
+    conflict = next(i for i in report.issues if i.code == "conflicting_value")
+    assert conflict.context["field"] == "severity"
