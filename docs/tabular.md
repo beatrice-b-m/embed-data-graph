@@ -97,6 +97,12 @@ same source evidence; they are not distinct clinical events. Their reported
 invalid accession never becomes an exam key. A missing patient is null, not
 an inferred owner.
 
+In `images`, `alignment_chest_wall` and `alignment_superior` are the edges of
+the stored pixel array (`left`, `right`, `top`, `bottom` or `unknown`) that
+`image.alignment` gives for the chest wall and the superior side (lateral for
+CC-type views). `unknown` is an expected value, not a load error; MR images,
+which have no mammographic alignment, are null.
+
 For entity rows, `incomplete` marks a missing resolved parent/owner, or pathology
 with no procedure date/side in its identity. It does not certify clinical
 completeness. A source claim is never promoted to ownership by projection.
@@ -365,6 +371,8 @@ Key: `entity_key`
 | `view_modifier` | string |
 | `spot_magnification` | boolean |
 | `source_view_position` | string |
+| `alignment_chest_wall` | string |
+| `alignment_superior` | string |
 
 ### rois
 

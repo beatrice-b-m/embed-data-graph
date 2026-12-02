@@ -37,6 +37,9 @@ wheels = [
 name = "embed-data-graph"
 version = "0.4.0.dev0"
 source = { editable = "." }
+dependencies = [
+    { name = "mammo-aligner" },
+]
 
 [package.optional-dependencies]
 pandas = [
@@ -57,7 +60,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pandas", marker = "extra == 'pandas'", specifier = ">=2.0" }]
+requires-dist = [
+    { name = "mammo-aligner", git = "https://github.com/beatrice-b-m/mammo-aligner.git?rev=v0.4.0" },
+    { name = "pandas", marker = "extra == 'pandas'", specifier = ">=2.0" },
+]
 provides-extras = ["pandas"]
 
 [package.metadata.requires-dev]
@@ -182,6 +188,11 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/6d/4a/1f1978c200f563beda63c36adff2d65bbecb81e365e8e69e572f5f70fbc6/librt-0.15.0-cp315-cp315t-win_amd64.whl", hash = "sha256:dbd605739f228912dc49027cb764456b9757750bdc2b6b7773164db7096c6fd1", size = 126889, upload-time = "2026-08-07T10:49:13.881Z" },
     { url = "https://files.pythonhosted.org/packages/38/a6/800800bfed7b1fb10fc3f3d557785c3854e80d3f7a9800d784b176a1fc2d/librt-0.15.0-cp315-cp315t-win_arm64.whl", hash = "sha256:84d244b00604d17df3fc7736c327892d6bba66181254aa4087be807b6c342bdc", size = 110700, upload-time = "2026-08-07T10:49:15.499Z" },
 ]
+
+[[package]]
+name = "mammo-aligner"
+version = "0.4.0"
+source = { git = "https://github.com/beatrice-b-m/mammo-aligner.git?rev=v0.4.0#5dcb0254a38b77f6b1602ad73eadfd25ccdfadc2" }
 
 [[package]]
 name = "mypy"

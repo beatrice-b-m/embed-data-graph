@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from importlib.metadata import distribution
 from tarfile import open as open_tar
 import venv
 from zipfile import ZipFile
@@ -59,10 +60,31 @@ def installed(tmp_path_factory):
         [str(python), "-m", "pip", "install", "--no-deps", str(wheel)],
         check=True, capture_output=True, text=True,
     )
+    _copy_runtime_dependency(python, "mammo-aligner")
     clean = os.environ.copy()
     clean.pop("PYTHONPATH", None)
     clean.pop("MYPYPATH", None)
     return {"root": root, "dist": dist, "wheel": wheel, "python": python, "env": clean}
+
+
+def _copy_runtime_dependency(python, name):
+    """Install ``name`` into the test environment by copying this environment's files.
+
+    The wheel is installed with ``--no-deps`` so the test needs no network; the
+    pure-Python runtime dependency is copied with its ``.dist-info`` instead.
+    """
+
+    purelib = Path(subprocess.run(
+        [str(python), "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"],
+        check=True, capture_output=True, text=True,
+    ).stdout.strip())
+    dist = distribution(name)
+    for top in {Path(str(file)).parts[0] for file in dist.files or ()}:
+        source = Path(str(dist.locate_file(top)))
+        if source.is_dir() and top != "__pycache__":
+            shutil.copytree(source, purelib / top, ignore=shutil.ignore_patterns("__pycache__"))
+        elif source.is_file():
+            shutil.copy2(source, purelib / top)
 
 
 def test_archives_contain_package_typing_marker_and_license(installed):
@@ -74,12 +96,16 @@ def test_archives_contain_package_typing_marker_and_license(installed):
         assert any(name.endswith("/src/embed_data_graph/py.typed") for name in archive.getnames())
 
 
-def test_wheel_declares_only_the_optional_pandas_extra(installed):
+def test_wheel_requires_only_the_pinned_aligner_and_the_optional_pandas_extra(installed):
     with ZipFile(installed["wheel"]) as archive:
         metadata = archive.read(next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))).decode()
     requires = [line for line in metadata.splitlines() if line.startswith("Requires-Dist:")]
     assert "Provides-Extra: pandas" in metadata
-    assert requires and all('extra == "pandas"' in line for line in requires)
+    required = [line for line in requires if "extra ==" not in line]
+    assert required == [
+        "Requires-Dist: mammo-aligner @ git+https://github.com/beatrice-b-m/mammo-aligner.git@v0.4.0"
+    ]
+    assert all('extra == "pandas"' in line for line in requires if line not in required)
 
 
 def test_installed_package_loads_data_outside_the_checkout(installed):

@@ -618,6 +618,67 @@ claim; an image row without clinical context remains image-local. A claim from
 the image table sits beside claims from clinical tables: loading images later
 cannot re-parent an exam, and a disagreement leaves the exam unowned.
 
+### Alignment and realignment
+
+`image.alignment` says which edge of the stored pixel array holds the chest
+wall and which the superior side (the lateral side for CC-type views). It is a
+[mammo-aligner](https://github.com/beatrice-b-m/mammo-aligner) `Alignment`,
+inferred from Patient Orientation, then Field of View rotation and flip, then
+Image Orientation (Patient) cosines. EMBED writes Patient Orientation as tuple
+text such as `"('P', 'L')"`. An unknown alignment is an ordinary outcome for
+some images (GE Pristina DBT in v1, Fuji images without Patient Orientation,
+Siemens DBT slices); MR images have none (`None`).
+
+`image.realigned(pixels=None, target=None)` moves the image's pixels, ROIs,
+shape and pixel spacing into a target frame, the reference frame (chest wall
+left, superior top) by default. Without pixels it realigns only the geometry.
+It raises `AlignmentUnknownError`, naming the missing inputs, when the
+alignment is unknown. `roi.realigned(target)` does the same for one ROI.
+Realigned ROIs are detached copies labeled with the target's
+`coordinate_frame_id`; the graph keeps the stored frame.
+
+```python
+import numpy as np
+from mammo_aligner import Alignment, Edge
+
+from embed_data_graph import AlignmentUnknownError, DatasetGraph, MammogramImage, RegionOfInterest
+
+graph = DatasetGraph()
+image = graph.register(MammogramImage(
+    "I1", laterality="L", patient_orientation="('P', 'L')", height=100, width=80))
+roi = image.add_roi(RegionOfInterest((10, 20, 30, 40), "I1", "0"))
+assert image.alignment == Alignment(Edge.RIGHT, Edge.BOTTOM)
+
+view = image.realigned(np.zeros((100, 80)))
+assert view.alignment == Alignment.reference()
+assert view.shape == view.pixels.shape == (100, 80)
+assert view.rois[0].coordinates == (70.0, 40.0, 90.0, 60.0)
+assert view.rois[0].coordinate_frame_id == "alignment:left,top"
+assert roi.coordinates == (10.0, 20.0, 30.0, 40.0)  # the graph is unchanged
+assert roi.realigned().coordinates == view.rois[0].coordinates
+
+wide = image.add_roi(RegionOfInterest((10, 70, 30, 95), "I1", "wide"))  # past width 80
+assert wide.in_bounds is False
+view = image.realigned()
+assert view.clipped_rois == ("wide",)
+assert view.rois[1].coordinates == (70.0, 0.0, 90.0, 10.0)
+assert wide.coordinates == (10.0, 70.0, 30.0, 95.0)  # stored values unchanged
+
+try:
+    MammogramImage("I2", laterality="R", manufacturer="FUJIFILM Corporation").realigned()
+except AlignmentUnknownError as error:
+    assert "PatientOrientation" in error.missing
+```
+
+ROI boxes are realigned with mammo-aligner's `realign_box(...,
+half_open=True)`. Boxes that extend past the image, common in EMBED, are
+clamped to it on the copy by default and listed in `view.clipped_rois`
+(`roi.in_bounds` is False for them); a box wholly outside becomes a zero-area
+box on the nearest edge. Pass `out_of_bounds="raise"` to get a `ValueError`
+naming the ROI instead. The ROIs in the graph keep their loaded coordinates.
+A transpose swaps `shape` and
+`pixel_spacing`; `pixel_spacing` is None until the library parses spacing.
+
 ## Selection, validation, partitioning, and movement
 
 `graph.select(level=..., predicate=...)` returns a live, non-owning selection.

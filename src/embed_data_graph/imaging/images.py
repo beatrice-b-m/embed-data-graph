@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, Iterable, Mapping, Optional, Set, Tuple, TYPE_CHECKING
+from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Set, Tuple, TypeVar, TYPE_CHECKING, overload
+
+from mammo_aligner import Alignment
 
 from embed_data_graph.core.identity import Space, SpaceIds
 from embed_data_graph.core.entity import MutableEntity, Reference
 from embed_data_graph.core.graph import _ensure_graph
+from embed_data_graph.imaging import alignment as _alignment
+from embed_data_graph.imaging.alignment import RealignedImage
 from embed_data_graph.core.primitives import (
     DbtForm,
     ImageModality,
@@ -21,6 +25,8 @@ if TYPE_CHECKING:
     from embed_data_graph.clinical.exams import Exam
     from embed_data_graph.clinical.patients import Patient
     from embed_data_graph.imaging.rois import RegionOfInterest
+
+_PixelsT = TypeVar("_PixelsT")
 
 
 class MammogramImage(MutableEntity):
@@ -343,6 +349,171 @@ class MammogramImage(MutableEntity):
         if self.height is None or self.width is None:
             return None
         return self.height, self.width
+
+    @property
+    def alignment(self) -> Optional[Alignment]:
+        """Where the anatomy sits in the stored pixel array, or None for MR.
+
+        A ``mammo_aligner.Alignment`` giving the edge that holds the chest
+        wall and the edge that holds the superior side (lateral for CC-type
+        views). Computed on each read by ``Alignment.from_metadata`` in its
+        own order: Patient Orientation, then Field of View rotation and flip,
+        then Image Orientation (Patient) cosines.
+
+        The inputs are the typed attributes ``patient_orientation``,
+        ``laterality``, ``source_view_position`` and ``manufacturer``, then
+        the raw ``source_values`` columns of the DICOM keywords
+        (``PatientOrientation``, ``ImageLateralityFinal``, ``ImageLaterality``,
+        ``Laterality``, ``ViewPosition``, ``Manufacturer``,
+        ``FieldOfViewRotation``, ``FieldOfViewHorizontalFlip``,
+        ``ImageOrientationPatient``). EMBED stores Patient Orientation as
+        tuple text such as ``"('P', 'L')"``, which the aligner reads. A
+        column whose sources conflict counts as missing.
+
+        An unknown alignment (``alignment.is_known`` is False) is expected for
+        some images, such as GE Pristina DBT in v1, Fuji images without
+        Patient Orientation and Siemens DBT slices; it is not a load error.
+        Only :meth:`realigned` raises for it. Images whose
+        ``source_modality`` is ``MR`` have no mammographic alignment: None.
+
+        Examples
+        --------
+        >>> image = MammogramImage("I1", laterality="L", patient_orientation="('P', 'L')")
+        >>> str(image.alignment)
+        'chest wall right, superior bottom'
+        >>> MammogramImage("I2").alignment.is_known
+        False
+        """
+
+        if _alignment._is_mr(self):
+            return None
+        record, _ = _alignment._alignment_inputs(self)
+        return Alignment.from_metadata(record)
+
+    @overload
+    def realigned(self, pixels: None = None, target: Optional[Alignment] = None, *,
+                  out_of_bounds: Literal["clip", "raise"] = "clip") -> RealignedImage[None]: ...
+
+    @overload
+    def realigned(self, pixels: _PixelsT, target: Optional[Alignment] = None, *,
+                  out_of_bounds: Literal["clip", "raise"] = "clip") -> RealignedImage[_PixelsT]: ...
+
+    def realigned(self, pixels: Any = None, target: Optional[Alignment] = None, *,
+                  out_of_bounds: Literal["clip", "raise"] = "clip") -> RealignedImage[Any]:
+        """Return this image's pixels, ROIs, shape and spacing in ``target``'s frame.
+
+        Parameters
+        ----------
+        pixels : array, optional
+            The image's pixels in the stored frame, with ``(rows, columns)``
+            as the last two axes, so DBT ``(frames, rows, columns)`` works.
+            Any object with ``shape``, ``swapaxes`` and NumPy slicing. None
+            (the default) realigns only the geometry and ROIs, which needs no
+            pixel data.
+        target : mammo_aligner.Alignment, optional
+            The frame to realign into. Default None: ``Alignment.reference()``,
+            chest wall on the left and superior (lateral for CC) at the top.
+        out_of_bounds : {"clip", "raise"}, optional
+            What to do with an ROI box that extends past ``[0, height] x
+            [0, width]``, which is common in EMBED. ``"clip"`` (the default)
+            clamps the copy's box to the image before realigning it and lists
+            the ROI in ``clipped_rois``; a box wholly outside the image becomes
+            a zero-area box on the nearest edge. ``"raise"`` raises ValueError
+            naming the ROI. Keyword-only.
+
+        Returns
+        -------
+        RealignedImage
+            A snapshot with ``pixels`` (a NumPy view, or None), ``rois`` (detached
+            copies in the target frame, labeled with its
+            ``coordinate_frame_id``), ``shape`` and ``pixel_spacing``
+            (swapped when the realignment transposes), ``alignment`` (the
+            target), ``transform`` and ``clipped_rois`` (keys of the ROIs
+            that were clamped to the image). The image and its ROIs, including
+            their stored coordinates, are not changed.
+
+        Raises
+        ------
+        AlignmentUnknownError
+            This image's alignment is unknown or it is an MR image. The
+            error names the missing inputs.
+        ValueError
+            ``target`` is unknown; ``pixels`` do not match the stored
+            ``height``/``width``; the image has ROIs but no known shape;
+            ``out_of_bounds`` is not ``"clip"`` or ``"raise"``; or an ROI box
+            is inverted (a minimum above its stop), extends past the image
+            under ``"raise"``, or is labeled with a frame other than the
+            image's (the error names the ROI).
+
+        Notes
+        -----
+        ROIs are realigned with mammo-aligner's
+        ``realign_box(..., half_open=True, size=(height, width))``, so a flip
+        maps ``v`` to ``n - v`` on their half-open coordinates.
+
+        Examples
+        --------
+        >>> from embed_data_graph import DatasetGraph, RegionOfInterest
+        >>> graph = DatasetGraph()
+        >>> image = graph.register(MammogramImage(
+        ...     "I1", laterality="L", patient_orientation="('P', 'L')", height=100, width=80))
+        >>> _ = image.add_roi(RegionOfInterest((10, 20, 30, 40), "I1", "0"))
+        >>> view = image.realigned()
+        >>> view.transform, view.shape, view.coordinate_frame_id
+        ((False, True, True), (100, 80), 'alignment:left,top')
+        >>> view.rois[0].coordinates
+        (70.0, 40.0, 90.0, 60.0)
+        >>> _ = image.add_roi(RegionOfInterest((10, 70, 30, 95), "I1", "wide"))
+        >>> view = image.realigned()
+        >>> view.clipped_rois, view.rois[1].coordinates
+        (('wide',), (70.0, 0.0, 90.0, 10.0))
+        """
+
+        source = self.alignment
+        if source is None or not source.is_known:
+            raise _alignment._unknown_error(self)
+        target = target or Alignment.reference()
+        if not target.is_known:
+            raise ValueError(f"Cannot realign into an unknown alignment: {target}")
+        transpose, flip_x, flip_y = source.transform(target)
+        size = self.image_shape
+        realigned_pixels = None
+        if pixels is not None:
+            stored = tuple(pixels.shape[-2:])
+            if size is not None and stored != size:
+                raise ValueError(f"pixels have shape {stored} but image {self.image_id!r} is {size}")
+            size = size or (int(stored[0]), int(stored[1]))
+            realigned_pixels = source.realign_image(pixels, target)
+        label = _alignment._frame_label(target)
+        rois = self.rois
+        _alignment._check_out_of_bounds(out_of_bounds)
+        copies: List["RegionOfInterest"] = []
+        clipped: List[str] = []
+        if rois:
+            if size is None:
+                raise ValueError(f"Realigning the ROIs of image {self.image_id!r} needs its height and width")
+            for roi in rois:
+                _alignment._check_same_frame(roi, self)
+            for roi in rois:
+                moved, was_clipped = _alignment._realign_roi(roi, source, size, target, out_of_bounds)
+                copies.append(moved)
+                if was_clipped:
+                    clipped.append(roi.roi_key)
+        spacing = self._stored_pixel_spacing()
+        if transpose:
+            size = (size[1], size[0]) if size is not None else None
+            spacing = (spacing[1], spacing[0]) if spacing is not None else None
+        return RealignedImage(self, realigned_pixels, tuple(copies), size, spacing, target,
+                              (transpose, flip_x, flip_y), label, tuple(clipped))
+
+    def _stored_pixel_spacing(self) -> Optional[Tuple[float, float]]:
+        """``(row, column)`` pixel spacing in mm in the stored frame, or None.
+
+        The seam for C8, which parses ``PixelSpacing`` and
+        ``ImagerPixelSpacing``; until then images carry no parsed spacing.
+        """
+
+        return None
 
     @property
     def is_dbt(self) -> bool:

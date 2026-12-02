@@ -1291,6 +1291,8 @@
   "images": [
    {
     "accession_number": "A1",
+    "alignment_chest_wall": "unknown",
+    "alignment_superior": "unknown",
     "coordinate_frame_id": null,
     "derived_from": null,
     "derived_image_type": "2D",
@@ -1316,6 +1318,8 @@
    },
    {
     "accession_number": "A1",
+    "alignment_chest_wall": "unknown",
+    "alignment_superior": "unknown",
     "coordinate_frame_id": null,
     "derived_from": null,
     "derived_image_type": "3D",

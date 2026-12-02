@@ -47,6 +47,8 @@ checks it against `embed_data_graph.__all__`. Import these names from
 | `RegionOfInterest` | entity | ROI keyed by image and ROI key |
 | `Box` | value | Half-open ROI box |
 | `embed_box` | function | Convert a box to EMBED inclusive pixels |
+| `RealignedImage` | value | `image.realigned()`: pixels, ROIs, shape and spacing in a target alignment |
+| `AlignmentUnknownError` | exception | `realigned()` on an image whose alignment is unknown; names the missing inputs |
 | `Code` | value | Source code with its meaning |
 | `Laterality` | enum | Breast side |
 | `ViewPosition` | enum | Mammography view |
@@ -634,6 +636,45 @@ UNKNOWN. Three properties are derived on access:
   series description. A populated tag is never overridden and a parse failure
   stays UNKNOWN; `laterality` and `view_position` themselves are unchanged.
 
+`alignment` is a mammo-aligner `Alignment`: the stored-frame edges holding the
+chest wall and the superior side (lateral for CC-type views), inferred on each
+read by `Alignment.from_metadata` from Patient Orientation, then Field of View
+rotation and flip, then Image Orientation (Patient) cosines. Its inputs are the
+typed `patient_orientation`, `laterality`, `source_view_position` and
+`manufacturer`, then the raw `source_values` columns `PatientOrientation`
+(tuple text such as `"('P', 'L')"`), `ImageLateralityFinal`,
+`ImageLaterality`, `Laterality`, `ViewPosition`, `Manufacturer`,
+`FieldOfViewRotation`, `FieldOfViewHorizontalFlip` and
+`ImageOrientationPatient`; a conflicted column counts as missing. Unknown
+(`alignment.is_known` False) is an expected outcome, not a load error. Images
+whose `source_modality` is `MR` have `alignment` None.
+
+`image.realigned(pixels=None, target=None, *, out_of_bounds="clip")` returns a
+`RealignedImage` in the target frame (default `Alignment.reference()`, chest
+wall left and superior top): `pixels` (a view of the array passed, or None),
+`rois` (detached ROI copies), `shape` and `pixel_spacing` (swapped on a
+transpose; spacing is None until it is parsed), `alignment`, `transform`
+(`(transpose, flip_x, flip_y)`), `coordinate_frame_id` and `clipped_rois`.
+`roi.realigned(target=None, *, out_of_bounds="clip")` returns one ROI copy.
+Copies carry `coordinate_frame_id = "alignment:<chest_wall>,<superior>"`;
+`source_coordinates` stay in the stored frame. Boxes go through
+`realign_box(..., half_open=True, size=(height, width))`.
+
+Out-of-bounds ROI boxes are common in EMBED. With `out_of_bounds="clip"` (the
+default) the copy's box is clamped to `[0, height] x [0, width]` in the stored
+frame before it is realigned, and its `roi_key` is listed in
+`RealignedImage.clipped_rois`; for a single ROI, `roi.in_bounds` (False, or
+None without an image shape) says whether its copy was clipped. A box wholly
+outside the image clamps to a zero-area box on the nearest edge. With
+`out_of_bounds="raise"` such a box raises `ValueError` naming the ROI. The ROI
+itself and its stored and source coordinates are never changed.
+
+An inverted box (a minimum above its stop), ROIs without an image shape,
+pixels whose shape differs from `height`/`width`, an unknown target, an
+`out_of_bounds` other than `"clip"`/`"raise"` or an ROI labeled with another
+frame raise `ValueError`. An unknown or MR alignment raises
+`AlignmentUnknownError` (a `ValueError`) with `image_id`, `missing` and `conflicting` input keywords.
+
 Image metadata automatically projects ROI collections. Missing/null ROI input
 preserves; explicit `[]` clears; malformed/conflicting input preserves with an issue.
 Explicit `rois` input overrides automatic projection for addressed images. Both
@@ -716,9 +757,9 @@ For direct `Pathology` construction, use an explicit hashable `identity` or
 `patient_id` plus `record_id`; anything else raises `TypeError`.
 
 ROIs present one box each: coordinates, `height`, `width`, `area` and
-`centroid`. Transforming boxes into another frame and comparing ROIs (overlap,
-containment, distance) are downstream processing; flips and transposes live in
-mammo-aligner. ROI `to_dict()` copies metadata without recursively encoding arbitrary consumer objects, so
+`centroid`. Scaling, cropping and comparing ROIs (overlap, containment,
+distance) are downstream processing; flips and transposes into another
+alignment are `roi.realigned()`, which delegates to mammo-aligner. ROI `to_dict()` copies metadata without recursively encoding arbitrary consumer objects, so
 its output is JSON-ready only when those metadata values already are.
 
 MagView normalization recognizes its source codes, such as `W` for upper outer,
