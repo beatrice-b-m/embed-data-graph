@@ -7,7 +7,7 @@ from embed_data_graph import (
     DbtForm, ViewModification, ViewPosition,
     DatasetGraph, Exam, Finding, Laterality, LoadReport,
     CancerRegistryEntry, MammogramImage, Patient, Pathology, RegionOfInterest,
-    Provenance, Selection, SourceValues, UnkeyedRegistryEntry, UnresolvedClinicalRecord, load_embed,
+    Provenance, Selection, SourceValues, TableInput, UnkeyedRegistryEntry, UnresolvedClinicalRecord, load_embed,
 )
 from embed_data_graph.core.tabular import TABLE_NAMES, Scalar, TableName, TableSchema
 from embed_data_graph.sources.embed.columns import ResolvedTable, resolve_columns
@@ -52,6 +52,8 @@ assert_type(graph.partition_by_validation(level="exam"), Tuple[DatasetGraph, Dat
 assert_type(load_embed(patients=[{"empi_anon": "P"}], mode="merge"), LoadReport)
 assert_type(load_embed(exams=({"acc_anon": str(i)} for i in range(2))), LoadReport)
 assert_type(load_embed(images=[{"acc_anon": "A"}], into=DatasetGraph(), parents="existing"), LoadReport)
+rows: TableInput = [{"acc_anon": "A"}]
+assert_type(load_embed(exams=rows), LoadReport)
 assert_type(Pathology(patient_id="P", record_id="R"), Pathology)
 assert_type(RegionOfInterest.from_embed_coordinates((0, 0, 9, 9), image_id="I", roi_key="0"), RegionOfInterest)
 

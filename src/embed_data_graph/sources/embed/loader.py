@@ -38,7 +38,7 @@ from embed_data_graph.core.graph import DatasetGraph
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.source import Issue, SourceRef
 from embed_data_graph.sources.embed.issue_codes import issue, registered
-from embed_data_graph.core.tables import TableNormalizationError, TableRecord, _TableInput, iter_records
+from embed_data_graph.sources.embed._rows import TableInput, TableNormalizationError, TableRecord, iter_records
 from embed_data_graph.sources.embed._values import (
     cell,
     code,
@@ -153,19 +153,19 @@ class _InputRow:
 
 def load_embed(
     *,
-    patients: Optional[_TableInput] = None,
-    exams: Optional[_TableInput] = None,
-    findings: Optional[_TableInput] = None,
-    images: Optional[_TableInput] = None,
-    rois: Optional[_TableInput] = None,
-    hormone_history: Optional[_TableInput] = None,
-    procedure_history: Optional[_TableInput] = None,
-    body_measurements: Optional[_TableInput] = None,
-    cancer_history: Optional[_TableInput] = None,
-    procedures: Optional[_TableInput] = None,
-    pathology: Optional[_TableInput] = None,
-    magview: Optional[_TableInput] = None,
-    registry: Optional[_TableInput] = None,
+    patients: Optional[TableInput] = None,
+    exams: Optional[TableInput] = None,
+    findings: Optional[TableInput] = None,
+    images: Optional[TableInput] = None,
+    rois: Optional[TableInput] = None,
+    hormone_history: Optional[TableInput] = None,
+    procedure_history: Optional[TableInput] = None,
+    body_measurements: Optional[TableInput] = None,
+    cancer_history: Optional[TableInput] = None,
+    procedures: Optional[TableInput] = None,
+    pathology: Optional[TableInput] = None,
+    magview: Optional[TableInput] = None,
+    registry: Optional[TableInput] = None,
     into: Optional[DatasetGraph] = None,
     source_scope: Optional[str] = None,
     source_keys: Optional[Mapping[str, SourceKeySelector]] = None,

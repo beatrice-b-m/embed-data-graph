@@ -1,4 +1,4 @@
-"""Normalize supported table-like values without semantic identity leakage.
+"""Normalize the rows ``load_embed`` reads, without semantic identity leakage.
 
 The table boundary deliberately keeps physical row information separate from
 domain identity.  A requested ``key`` is useful for optional diagnostics and
@@ -11,15 +11,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Callable, Iterable, Iterator, Mapping, Optional, Tuple, Union, Literal, Protocol, cast
+from typing import Any, Callable, Iterable, Iterator, Literal, Mapping, Optional, Protocol, Tuple, TypeAlias, Union, cast
 
 from embed_data_graph.core.source import CanonicalKey, canonicalize_source_key
 
 
 KeyCallback = Callable[[Mapping[Any, Any]], Any]
 
-class _DataFrameLike(Protocol):
-    """Structural table input; no runtime pandas dependency is required."""
+class DataFrameLike(Protocol):
+    """A DataFrame-shaped table: ``index``, ``columns`` and ``to_dict("records")``.
+
+    Structural, so a pandas DataFrame qualifies without a runtime pandas
+    dependency. The index is checked for length only and never supplies
+    identity.
+    """
 
     @property
     def index(self) -> Any: ...
@@ -30,7 +35,13 @@ class _DataFrameLike(Protocol):
     def to_dict(self, orient: Literal["records"]) -> list[dict[Any, Any]]: ...
 
 
-_TableInput = Union[Iterable[Mapping[str, Any]], _DataFrameLike]
+TableInput: TypeAlias = Union[Iterable[Mapping[str, Any]], DataFrameLike]
+"""What ``load_embed`` accepts for one table: an iterable of row mappings or a DataFrame.
+
+Rows are read once and materialized; a single mapping, a path or text is not a
+table (``load_embed`` raises TypeError). Column names are the source's physical
+names.
+"""
 
 KeySelector = Optional[Union[str, KeyCallback]]
 
@@ -106,18 +117,6 @@ class TableRecord:
         object.__setattr__(self, "mapping", MappingProxyType(dict(self.mapping)))
         object.__setattr__(self, "issues", tuple(self.issues))
 
-    @property
-    def row(self) -> Mapping[Any, Any]:
-        """Readable alias for the normalized row mapping."""
-
-        return self.mapping
-
-    def __iter__(self) -> Iterator[Any]:
-        """Allow ``source_key, mapping = record`` on issue-free records."""
-
-        yield self.source_key
-        yield self.mapping
-
 
 class TableNormalizationError(ValueError):
     """Table-level shape error raised by iter_records.
@@ -142,7 +141,7 @@ class TableNormalizationError(ValueError):
         super().__init__(message)
 
 
-def iter_records(table: Optional[_TableInput], key: KeySelector = None) -> Iterator[TableRecord]:
+def iter_records(table: Optional[TableInput], key: KeySelector = None) -> Iterator[TableRecord]:
     """Normalize table rows without assigning clinical identities.
 
     Parameters
@@ -182,14 +181,7 @@ def iter_records(table: Optional[_TableInput], key: KeySelector = None) -> Itera
 
     dataframe = _dataframe_rows(table)
     if dataframe is not None:
-        rows, index_values, range_index, index_unique = dataframe
-        yield from _records_from_rows(
-            rows,
-            key,
-            index_values=index_values,
-            range_index=range_index,
-            index_unique=index_unique,
-        )
+        yield from _records_from_rows(dataframe, key)
         return
 
     try:
@@ -208,11 +200,7 @@ def iter_records(table: Optional[_TableInput], key: KeySelector = None) -> Itera
     yield from _records_from_rows(rows, key)
 
 
-def _dataframe_rows(
-    table: Any,
-) -> Optional[
-    Tuple[list[Mapping[Any, Any]], list[Any], bool, Optional[bool]]
-]:
+def _dataframe_rows(table: Any) -> Optional[list[Mapping[Any, Any]]]:
     to_dict = getattr(table, "to_dict", None)
     if (
         not callable(to_dict)
@@ -229,31 +217,15 @@ def _dataframe_rows(
             "invalid_dataframe_records",
             "DataFrame record conversion returned invalid rows",
         )
-    index = table.index
-    index_values = list(index)
-    if len(index_values) != len(rows):
+    # The index never supplies identity; only its length is checked.
+    if len(table.index) != len(rows):
         raise TableNormalizationError(
             "invalid_dataframe_index", "DataFrame index length does not match its rows"
         )
-    is_unique = getattr(index, "is_unique", None)
-    if type(is_unique) is not bool:
-        is_unique = None
-    return (
-        cast(list[Mapping[Any, Any]], rows),
-        index_values,
-        type(index).__name__ == "RangeIndex",
-        is_unique,
-    )
+    return cast(list[Mapping[Any, Any]], rows)
 
 
-def _records_from_rows(
-    rows: Iterable[Mapping[Any, Any]],
-    key: KeySelector,
-    *,
-    index_values: Optional[list[Any]] = None,
-    range_index: bool = False,
-    index_unique: Optional[bool] = None,
-) -> Iterator[TableRecord]:
+def _records_from_rows(rows: Iterable[Mapping[Any, Any]], key: KeySelector) -> Iterator[TableRecord]:
     rows = list(rows)
     if key is None:
         for ordinal, row in enumerate(rows):

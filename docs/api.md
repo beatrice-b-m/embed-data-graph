@@ -30,6 +30,7 @@ checks it against `embed_data_graph.__all__`. Import these names from
 | `load_embed` | function | Load EMBED tables into a graph |
 | `LoadReport` | class | Result of `load_embed`: graph, issues, counts |
 | `TableCounts` | class | Rows read and skipped for one loaded table |
+| `TableInput` | type | What `load_embed` accepts per table: row mappings or a DataFrame |
 | `DatasetGraph` | class | Owns entities, lookups, projections and partitions |
 | `Selection` | class | Live entities chosen by `DatasetGraph.select` |
 | `Patient` | entity | Patient keyed by `patient_id` |
