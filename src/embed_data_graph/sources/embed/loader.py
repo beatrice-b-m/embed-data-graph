@@ -1161,7 +1161,8 @@ def _split_finding_groups(
         sides = set(buckets) | set(siblings)
         if existing is not None and existing.laterality is not Laterality.UNKNOWN:
             sides.add(existing.laterality)
-        issues.append(issue("duplicate_finding_number", "Finding number is shared by different sides", context={"grain": "finding", "key": key, "accession": accession,
+        issues.append(issue("duplicate_finding_number", "Finding number is shared by different sides",
+                            subject=("exam", accession), context={"grain": "finding", "key": key, "accession": accession,
                      "finding_number": number,
                      "sides": sorted(side.value for side in sides)}))
         if existing is not None:
@@ -1752,7 +1753,8 @@ def _finding_anatomy(
             )
         for warning in normalized.warnings:
             issues.append(
-                issue(registered(warning.code), warning.message, source=source, context={"identity": key})
+                issue(registered(warning.code), warning.message, source=source, subject=("finding", key),
+                      context={"identity": key})
             )
     distance: Optional[float] = None
     if distance_raw is not None:

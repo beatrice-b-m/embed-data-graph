@@ -1344,10 +1344,10 @@
    {
     "code": "duplicate_finding_number",
     "context": "[\"map\",[[\"[\\\"str\\\",\\\"accession\\\"]\",[\"str\",\"A2\"]],[\"[\\\"str\\\",\\\"finding_number\\\"]\",[\"str\",\"1\"]],[\"[\\\"str\\\",\\\"grain\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"key\\\"]\",[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1\"]]]],[\"[\\\"str\\\",\\\"sides\\\"]\",[\"list\",[[\"str\",\"L\"],[\"str\",\"R\"]]]]]]",
-    "entity_key": null,
+    "entity_key": "[\"str\",\"A2\"]",
     "field": null,
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"duplicate_finding_number\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"accession\\\\\\\"]\\\",[\\\"str\\\",\\\"A2\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"finding_number\\\\\\\"]\\\",[\\\"str\\\",\\\"1\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"grain\\\\\\\"]\\\",[\\\"str\\\",\\\"finding\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"key\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1\\\"]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"sides\\\\\\\"]\\\",[\\\"list\\\",[[\\\"str\\\",\\\"L\\\"],[\\\"str\\\",\\\"R\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Finding number is shared by different sides\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
-    "kind": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"duplicate_finding_number\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"accession\\\\\\\"]\\\",[\\\"str\\\",\\\"A2\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"finding_number\\\\\\\"]\\\",[\\\"str\\\",\\\"1\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"grain\\\\\\\"]\\\",[\\\"str\\\",\\\"finding\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"key\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1\\\"]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"sides\\\\\\\"]\\\",[\\\"list\\\",[[\\\"str\\\",\\\"L\\\"],[\\\"str\\\",\\\"R\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"str\\\",\\\"A2\\\"]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"exam\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Finding number is shared by different sides\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
+    "kind": "exam",
     "message": "Finding number is shared by different sides",
     "severity": "error"
    },
@@ -1464,30 +1464,30 @@
    {
     "code": "unknown_location_code",
     "context": "[\"map\",[[\"[\\\"str\\\",\\\"identity\\\"]\",[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]]",
-    "entity_key": null,
+    "entity_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]",
     "field": null,
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A1\\\"],[\\\"str\\\",\\\"1\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'UO'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
-    "kind": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A1\\\"],[\\\"str\\\",\\\"1\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A1\\\"],[\\\"str\\\",\\\"1\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'UO'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
+    "kind": "finding",
     "message": "Unknown MagView location code: 'UO'.",
     "severity": "warning"
    },
    {
     "code": "unknown_location_code",
     "context": "[\"map\",[[\"[\\\"str\\\",\\\"identity\\\"]\",[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]]]]",
-    "entity_key": null,
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~L\"]]]",
     "field": null,
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~L\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'UOQ'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
-    "kind": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~L\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~L\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'UOQ'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
+    "kind": "finding",
     "message": "Unknown MagView location code: 'UOQ'.",
     "severity": "warning"
    },
    {
     "code": "unknown_location_code",
     "context": "[\"map\",[[\"[\\\"str\\\",\\\"identity\\\"]\",[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]]]]",
-    "entity_key": null,
+    "entity_key": "[\"tuple\",[[\"str\",\"A2\"],[\"str\",\"1~R\"]]]",
     "field": null,
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~R\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'LIQ'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
-    "kind": null,
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"unknown_location_code\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"identity\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~R\\\"]]]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A2\\\"],[\\\"str\\\",\\\"1~R\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Unknown MagView location code: 'LIQ'.\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"warning\"]]]]",
+    "kind": "finding",
     "message": "Unknown MagView location code: 'LIQ'.",
     "severity": "warning"
    },

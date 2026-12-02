@@ -83,6 +83,7 @@ the table is compiled at release.
 - kind: behavior | old: exam patient claims were kept per table, so a later load of the same table moved the exam to a new patient | new: claims are kept per table and `release=`; a different release keeps both claims and leaves the exam unowned instead of re-parenting it | action: none for loads without `release=` | silent: yes
 - kind: added | old: the loader wrote `Exam._unkeyed_findings`, `Patient._invalid_accessions` and `Patient._set_unresolved_clinical` directly | new: `Exam.replace_unkeyed_findings`, `Patient.replace_invalid_accession_records`, `Patient.replace_unresolved_clinical_records`; one graph-owned writer keeps `unresolved_records` entries in one shape (LOAD-8, MODEL-3) | action: use the replace methods instead of private state | silent: no
 - kind: schema | old: clinical `unresolved_records` entries had `payload`, `attachment`, `reason`, `record` | new: they also have `kind`, like every other entry | action: none | silent: yes
+- kind: behavior | old: MagView location warnings, `duplicate_finding_number` and image row issues had `Issue.subject` None | new: subjects name the finding, the exam and the image (`("image", image_id)` once an ID or SOP is known) | action: filter by `issue.subject`; projections now give these issues `kind`/`entity_key` | silent: yes
 
 ### Faster graph loading and tabular projection
 

@@ -65,7 +65,8 @@ def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mappin
                 image = graph.register(MammogramImage(first["image_id"], source_sop_instance_uid=first["source_sop_instance_uid"],
                     source_paths=aliases, derived_from=first["derived_from"], accession_number=accession, patient_id=patient, **fields))
             except (ValueError, TypeError) as exc:
-                _issue(issues, "image_registration_failed", str(exc), image_id=first["image_id"])
+                _issue(issues, "image_registration_failed", str(exc), subject=("image", first["image_id"]),
+                       image_id=first["image_id"])
                 continue
         else:
             if mode == "merge":
@@ -115,14 +116,15 @@ def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mappin
             try:
                 collection = _collection(row, cmap, image)
             except (ValueError, TypeError, SyntaxError) as exc:
-                _issue(issues, "invalid_roi_collection", str(exc), image_id=image_id)
+                _issue(issues, "invalid_roi_collection", str(exc), subject=("image", image_id), image_id=image_id)
                 invalid = True
                 continue
             signature = _signature(collection)
             if not any(_signature(existing) == signature for existing in collections):
                 collections.append(collection)
         if len(collections) > 1:
-            _issue(issues, "conflicting_roi_collections", "Different complete collections require an explicit resolution", image_id=image_id)
+            _issue(issues, "conflicting_roi_collections", "Different complete collections require an explicit resolution",
+                   subject=("image", image_id), image_id=image_id)
             invalid = True
         if collections and not invalid:
             graph.replace_rois(image, collections[0])
@@ -135,14 +137,16 @@ def _observation(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], i
     path_uid = _path_sop_uid(path)
     parsed = _parse_embed_path(path)
     explicit_uid = identifier(_mapped(row, columns, "source_sop_instance_uid"))
-    if explicit_uid and path_uid and explicit_uid != path_uid:
-        _issue(issues, "source_sop_path_mismatch", "Explicit SOP wins over path-derived SOP", explicit_uid=explicit_uid, path_uid=path_uid, path=path)
+    explicit_id = identifier(_mapped(row, columns, "image_id"))
     uid = explicit_uid or path_uid
+    subject = ("image", explicit_id or uid) if explicit_id or uid else None
+    if explicit_uid and path_uid and explicit_uid != path_uid:
+        _issue(issues, "source_sop_path_mismatch", "Explicit SOP wins over path-derived SOP", subject=subject,
+               explicit_uid=explicit_uid, path_uid=path_uid, path=path)
     explicit_patient = identifier(_mapped(row, columns, "patient_id"))
     if explicit_patient and parsed and explicit_patient != parsed["patient_id"]:
-        _issue(issues, "source_patient_path_mismatch", "Explicit patient ID wins over path-derived patient ID",
+        _issue(issues, "source_patient_path_mismatch", "Explicit patient ID wins over path-derived patient ID", subject=subject,
                explicit_patient_id=explicit_patient, path_patient_id=parsed["patient_id"], path=path)
-    explicit_id = identifier(_mapped(row, columns, "image_id"))
     derived = _mapped(row, columns, "derived_from")
     if is_missing(derived):
         derived = None
@@ -179,12 +183,13 @@ def _observation(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], i
                 elif semantic == "spot_magnification":
                     flag = _flag(raw)
                     if flag is None:
-                        _issue(issues, "image_flag_parse", "Image flag is not 0 or 1", field=semantic, value=raw)
+                        _issue(issues, "image_flag_parse", "Image flag is not 0 or 1", subject=subject, field=semantic, value=raw)
                     raw = flag
                 elif semantic in {"height", "width", "frame_count"}:
                     count = whole_number(raw)
                     if count is None:
-                        _issue(issues, "image_numeric_parse", "Image dimension/frame fact is not a whole number", field=semantic, value=raw)
+                        _issue(issues, "image_numeric_parse", "Image dimension/frame fact is not a whole number", subject=subject,
+                               field=semantic, value=raw)
                     raw = count
                 fields[field] = raw
             else:
