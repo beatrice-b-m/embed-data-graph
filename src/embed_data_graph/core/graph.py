@@ -27,7 +27,7 @@ from typing import (
 from embed_data_graph.core.entity import MutableEntity, Reference
 from embed_data_graph.core.identity import Space, check_space
 from embed_data_graph.core.source import Issue, UnresolvedReference
-from embed_data_graph.core.tabular import Scalar, TableName, TableSchema
+from embed_data_graph.core.tabular import Scalar, SourceColumns, TableName, TableSchema
 
 if TYPE_CHECKING:
     from pandas import DataFrame  # type: ignore[import-untyped]
@@ -1266,7 +1266,8 @@ class DatasetGraph:
         for roi in replacement:
             self.register(roi)
 
-    def records(self, name: TableName) -> List[Dict[str, Scalar]]:
+    def records(self, name: TableName, *, source_columns: SourceColumns = False,
+                spaces: Optional[Iterable[Space]] = None) -> List[Dict[str, Scalar]]:
         """Return detached flat records for one grain or supplementary table.
 
         Parameters
@@ -1277,23 +1278,45 @@ class DatasetGraph:
             the resolved ``exam_pathology``), values,
             unresolved, unresolved_values, or issues. See ``table_schema`` and
             docs/tabular.md.
+        source_columns : bool or iterable of str, optional, keyword-only
+            Raw source columns to append to an entity grain table, as
+            ``src.<column>`` after the typed columns. Default False adds none.
+            True adds every source column the projected entities hold, in
+            first-loaded order; a collection of source column names (such as
+            ``["PixelSpacing", "KVP"]``) adds exactly those, in that order,
+            null where an entity holds none. Cells are the raw values as
+            ``entity.source_values.to_dict`` gives them: unparsed, with dates
+            as ISO text; a column in conflict is the JSON text
+            ``{"conflict": [candidate, ...]}`` and any other non-scalar value
+            its JSON text. Their type is ``scalar``. The extra columns depend
+            on what was loaded, so they are not part of ``table_schema``.
+        spaces : iterable of {"anon", "orig"}, optional, keyword-only
+            Identity spaces whose identifier columns ``source_columns`` may
+            include, as in ``SourceValues.to_dict``. Default None: the
+            primary space plus ``"anon"``. Columns that are not identifiers
+            are always included. Only valid with ``source_columns``.
 
         Returns
         -------
         list of dict
             Fresh scalar rows sorted by schema key, one per entity for grain
             tables. Codes are strings with companion meanings; dates are naive
-            UTC datetimes. Missing/invalid dates are None with diagnostic rows
-            in ``records("issues")``. Metadata and consumer attributes are
-            excluded. No pandas import, mutation, file IO, or row limit.
+            UTC datetimes. Missing or unreadable dates are None; an unreadable
+            one was reported at load as ``value_parse``. Metadata and consumer
+            attributes are excluded. No pandas import, mutation, file IO, or
+            row limit.
 
         Raises
         ------
         ValueError
-            Unknown table name; the message lists ``TABLE_NAMES``.
+            Unknown table name; the message lists ``TABLE_NAMES``. Also when
+            ``source_columns`` names a table that is not an entity grain, or
+            ``spaces`` is passed without ``source_columns`` or names an
+            unknown space.
         TypeError
             A custom semantic identity or value cannot be serialized. Supported
             keys are scalars, dates, enums, Code, dataclasses and nested tuples.
+            Also when ``source_columns`` or ``spaces`` is a bare string.
 
         Notes
         -----
@@ -1308,11 +1331,14 @@ class DatasetGraph:
         >>> graph = load_embed(exams=[{"acc_anon": "A", "studydate_anon": "2020-01-02"}]).graph
         >>> graph.records("exams")[0]["exam_date"].year
         2020
+        >>> graph.records("exams", source_columns=["studydate_anon"])[0]["src.studydate_anon"]
+        '2020-01-02'
         """
 
-        from embed_data_graph.core.tabular import project, table_schema
+        from embed_data_graph.core.tabular import project, source_request, table_schema
         table_schema(name)
-        return project(self, (name,))[name]
+        request = source_request((name,), source_columns, spaces, strict=True)
+        return project(self, (name,), None, request, spaces)[name]
 
     def table_schema(self, name: TableName) -> TableSchema:
         """Return the ordered columns, logical types and unique key of a table.
@@ -1336,19 +1362,24 @@ class DatasetGraph:
         from embed_data_graph.core.tabular import table_schema
         return table_schema(name)
 
-    def table(self, name: TableName) -> DataFrame:
+    def table(self, name: TableName, *, source_columns: SourceColumns = False,
+              spaces: Optional[Iterable[Space]] = None) -> DataFrame:
         """Return one detached pandas DataFrame with a fresh RangeIndex.
 
         Parameters
         ----------
         name : TableName
             Table accepted by ``records``.
+        source_columns, spaces : optional, keyword-only
+            As in ``records``: append raw ``src.<column>`` columns (object
+            dtype) to an entity grain table.
 
         Returns
         -------
         pandas.DataFrame
-            Nullable typed columns in schema order. Dates use datetime64[ns].
-            Editing the frame does not edit the graph; semantics match records.
+            Nullable typed columns in schema order, then any ``src.`` columns.
+            Dates use datetime64[ns]. Editing the frame does not edit the
+            graph; semantics match records.
 
         Raises
         ------
@@ -1356,14 +1387,22 @@ class DatasetGraph:
             Optional pandas is not installed; install ``embed-data-graph[pandas]``
             or use ``records``. Raised before any projection work.
         ValueError, TypeError
-            Same invalid table/key conditions as ``records``.
+            Same invalid table, key and ``source_columns`` conditions as ``records``.
+
+        Examples
+        --------
+        >>> from embed_data_graph import load_embed
+        >>> graph = load_embed(images=[{"acc_anon": "A", "anon_dicom_path": "/d/c/P/S/SE/1.2.dcm",
+        ...                             "KVP": "29"}]).graph
+        >>> graph.table("images", source_columns=["KVP"])["src.KVP"].tolist()
+        ['29']
         """
 
-        from embed_data_graph.core.tabular import dataframe, require_pandas
-        require_pandas()
-        return dataframe(self.records(name), self.table_schema(name))
+        from embed_data_graph.core.tabular import frames
+        return frames(self, (name,), source_columns=source_columns, spaces=spaces, strict=True)[name]
 
-    def tables(self, names: Optional[Iterable[TableName]] = None) -> Dict[str, DataFrame]:
+    def tables(self, names: Optional[Iterable[TableName]] = None, *, source_columns: SourceColumns = False,
+               spaces: Optional[Iterable[Space]] = None) -> Dict[str, DataFrame]:
         """Return several tables from one snapshot of the graph.
 
         Parameters
@@ -1373,6 +1412,9 @@ class DatasetGraph:
             builds every table in ``TABLE_NAMES`` order. Duplicates are
             ignored. Requesting several tables here is faster than calling
             ``table`` once per name, because the graph is traversed once.
+        source_columns, spaces : optional, keyword-only
+            As in ``records``, applied to each requested entity grain table;
+            the other tables are unchanged.
 
         Returns
         -------
@@ -1387,10 +1429,12 @@ class DatasetGraph:
             Optional pandas is not installed; install ``embed-data-graph[pandas]``
             or use ``records``. Raised before any projection work.
         ValueError
-            A name is not in ``TABLE_NAMES``; the message lists them.
+            A name is not in ``TABLE_NAMES``; the message lists them. Also
+            ``spaces`` without ``source_columns``, or an unknown space.
         TypeError
-            A custom semantic key or value cannot be serialized, or ``names``
-            is a single string rather than an iterable of names.
+            A custom semantic key or value cannot be serialized, or ``names``,
+            ``source_columns`` or ``spaces`` is a single string rather than a
+            collection.
 
         Examples
         --------
@@ -1400,7 +1444,7 @@ class DatasetGraph:
         """
 
         from embed_data_graph.core.tabular import frames
-        return frames(self, names)
+        return frames(self, names, source_columns=source_columns, spaces=spaces)
 
     # -- selection and copies --------------------------------------------------
 

@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Literal, 
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.source import Issue, is_null_scalar
 from embed_data_graph.core.dates import parse_clinical_date
+from embed_data_graph.core.identity import Space, projection_spaces
 
 if TYPE_CHECKING:
     from pandas import DataFrame  # type: ignore[import-untyped]
@@ -33,6 +34,15 @@ TABLE_NAMES: Tuple[TableName, ...] = get_args(TableName)
 entity grains, the supplied link tables, the resolved ``exam_pathology`` link
 table, then ``values``, ``unresolved``, ``unresolved_values`` and ``issues``."""
 """A projected cell: scalar data only, with naive UTC datetime values."""
+
+SourceColumns = Union[bool, Iterable[str]]
+"""``source_columns=`` of ``records``, ``table`` and ``tables``: False (the
+default) adds no raw columns; True adds one ``src.<column>`` column per source
+column any projected entity holds, in first-loaded order; an iterable of
+source column names adds exactly those, in that order."""
+
+SOURCE_PREFIX = "src."
+"""Prefix of the raw source columns ``source_columns=`` appends to grain tables."""
 
 
 @dataclass(frozen=True)
@@ -418,17 +428,71 @@ def _issue_row(issue: Issue, kind: Optional[str] = None, key: Optional[str] = No
     return row
 
 
+def source_request(
+    names: Iterable[str], source_columns: SourceColumns, spaces: Optional[Iterable[Space]], *, strict: bool,
+) -> Union[bool, Tuple[str, ...]]:
+    """Validate ``source_columns=``/``spaces=`` for ``names``; return True, False or the column names.
+
+    ``strict`` (``records`` and ``table``) rejects raw columns on a table that
+    is not an entity grain; ``tables`` adds them to its grain tables only.
+    """
+
+    if isinstance(source_columns, str):
+        raise TypeError("source_columns= takes True or a collection of source column names, "
+                        f"such as ({source_columns!r},), not a string")
+    request: Union[bool, Tuple[str, ...]]
+    if isinstance(source_columns, bool):
+        request = source_columns
+    else:
+        request = tuple(source_columns)
+        if not all(isinstance(column, str) for column in request):
+            raise TypeError("source_columns= names must be strings")
+    if request is False:
+        if spaces is not None:
+            raise ValueError("spaces= selects the identity spaces of source_columns=; pass source_columns too")
+        return False
+    projection_spaces(spaces, None)  # Validate spaces before any projection work.
+    if strict:
+        for name in names:
+            if name not in _GRAINS:
+                raise ValueError(f"source_columns= applies to entity grain tables ({', '.join(_GRAINS)}), not {name!r}")
+    return request
+
+
+def _raw_cell(value: Any) -> Scalar:
+    """One ``src.<column>`` cell: a JSON-safe raw value, or its JSON text when not a scalar."""
+
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _add_source_columns(
+    pairs: List[Tuple[Dict[str, Scalar], Dict[str, Any]]], request: Union[bool, Tuple[str, ...]],
+) -> None:
+    """Append ``src.<column>`` cells, the same columns in the same order on every row."""
+
+    names = (tuple(dict.fromkeys(column for _, raw in pairs for column in raw)) if request is True
+             else request if isinstance(request, tuple) else ())
+    for row, raw in pairs:
+        row.update({SOURCE_PREFIX + column: _raw_cell(raw.get(column)) for column in names})
+
+
 def project(
     graph: DatasetGraph,
     requested: Optional[Tuple[str, ...]] = None,
     members: Optional[Iterable[Any]] = None,
+    source_columns: Union[bool, Tuple[str, ...]] = False,
+    spaces: Optional[Iterable[Space]] = None,
 ) -> Dict[str, List[Dict[str, Scalar]]]:
     """Build a fresh snapshot with no mutation or pandas import.
 
     ``members`` restricts every table to those entities of ``graph``: rows of
     other entities, links resolved to them, unresolved records not addressed
     to a member and issues about non-members are left out. None projects the
-    whole graph.
+    whole graph. ``source_columns`` (validated by ``source_request``) appends
+    ``src.<column>`` cells to the requested grain tables, filtered by
+    ``spaces`` as ``SourceValues.to_dict`` filters them.
     """
 
     from embed_data_graph.clinical.incomplete import UnkeyedFinding
@@ -481,12 +545,16 @@ def project(
     for table, kind in _GRAINS.items():
         if table not in wanted and "values" not in wanted:
             continue
+        raw_pairs: List[Tuple[Dict[str, Scalar], Dict[str, Any]]] = []
         for entity in graph._values(kind):
             if not included(entity):
                 continue
             key = _encode(entity.key)
             if table in wanted:
-                output[table].append(normalize(_entity_row(entity, table, exam_at), table))
+                grain_row = normalize(_entity_row(entity, table, exam_at), table)
+                output[table].append(grain_row)
+                if source_columns:
+                    raw_pairs.append((grain_row, entity.source_values.to_dict(spaces=spaces)))
             if "values" not in wanted:
                 continue
             data = entity._to_dict_data()
@@ -495,6 +563,8 @@ def project(
             omitted.update(field for source, field, _ in _LINKS.values() if source == kind)
             for field, value in _leaves({k: v for k, v in data.items() if k not in omitted}):
                 output["values"].append(dict(kind=kind, entity_key=key, field=field, value=value))
+        if source_columns and table in wanted:
+            _add_source_columns(raw_pairs, source_columns)
     for table, (kind, field, _) in _LINKS.items():
         if table not in wanted:
             continue
@@ -624,7 +694,8 @@ def require_pandas() -> Any:
 
 
 def frames(graph: DatasetGraph, names: Optional[Iterable[str]] = None,
-           members: Optional[Iterable[Any]] = None) -> Dict[str, DataFrame]:
+           members: Optional[Iterable[Any]] = None, *, source_columns: SourceColumns = False,
+           spaces: Optional[Iterable[Space]] = None, strict: bool = False) -> Dict[str, DataFrame]:
     """DataFrames for ``names`` (default all) from one snapshot; see DatasetGraph.tables."""
 
     require_pandas()
@@ -633,16 +704,33 @@ def frames(graph: DatasetGraph, names: Optional[Iterable[str]] = None,
     requested = tuple(dict.fromkeys(TABLE_NAMES if names is None else names))
     for name in requested:
         table_schema(name)
-    rows = project(graph, requested, members)
-    return {name: dataframe(rows[name], table_schema(name)) for name in requested}
+    request = source_request(requested, source_columns, spaces, strict=strict)
+    rows = project(graph, requested, members, request, spaces)
+    return {name: dataframe(rows[name], table_schema(name), _source_names(rows[name], request, name))
+            for name in requested}
 
 
-def dataframe(rows: List[Dict[str, Scalar]], schema: TableSchema) -> DataFrame:
-    """Convert a projection table, importing optional pandas here only."""
+def _source_names(rows: List[Dict[str, Scalar]], request: Union[bool, Tuple[str, ...]], name: str) -> List[str]:
+    if not request or name not in _GRAINS:
+        return []
+    if isinstance(request, tuple):
+        return [SOURCE_PREFIX + column for column in dict.fromkeys(request)]
+    return [column for column in rows[0] if column.startswith(SOURCE_PREFIX)] if rows else []
+
+
+def dataframe(rows: List[Dict[str, Scalar]], schema: TableSchema, extra: Iterable[str] = ()) -> DataFrame:
+    """Convert a projection table, importing optional pandas here only.
+
+    ``extra`` names the ``src.<column>`` columns appended after the schema's,
+    with object dtype.
+    """
 
     pd = require_pandas()
 
-    frame = pd.DataFrame.from_records(rows, columns=list(schema.columns))
+    extra = list(extra)
+    frame = pd.DataFrame.from_records(rows, columns=list(schema.columns) + extra)
+    for name in extra:
+        frame[name] = frame[name].astype(object)
     for name, dtype in schema.columns.items():
         if dtype == "datetime":
             frame[name] = pd.to_datetime(frame[name]).astype("datetime64[ns]")
@@ -653,4 +741,4 @@ def dataframe(rows: List[Dict[str, Scalar]], schema: TableSchema) -> DataFrame:
     return frame
 
 
-__all__ = ["Scalar", "TABLE_NAMES", "TableName", "TableSchema"]
+__all__ = ["SOURCE_PREFIX", "Scalar", "SourceColumns", "TABLE_NAMES", "TableName", "TableSchema"]
