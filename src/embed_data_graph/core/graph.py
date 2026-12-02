@@ -1712,13 +1712,31 @@ class DatasetGraph:
         invalid = parts.get(False) or self._empty()
         return valid, invalid
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self, *, source: bool = False, spaces: Optional[Iterable[Space]] = None) -> Dict[str, Any]:
         """Return ``{kind: [entity.to_dict(), ...]}`` in registration order.
 
         Relationships appear as stored keys. This is an export, not a round trip.
+
+        Parameters
+        ----------
+        source : bool, optional, keyword-only
+            Forwarded to every ``entity.to_dict``: also export each entity's
+            raw ``"source_values"``. Default False.
+        spaces : iterable of {"anon", "orig"}, optional, keyword-only
+            Forwarded with ``source``: identity spaces of the raw identifier
+            columns. Default None: the primary space plus ``"anon"``.
+
+        Raises
+        ------
+        ValueError, TypeError
+            As ``entity.to_dict``: ``spaces`` without ``source=True``, a bare
+            string, or an unknown space.
         """
 
-        return {kind: [entity.to_dict() for entity in self._entities[kind].values()] for kind in KINDS}
+        if spaces is not None and not source:
+            raise ValueError("spaces= selects the identity spaces of the source values; pass source=True too")
+        return {kind: [entity.to_dict(source=source, spaces=spaces) for entity in self._entities[kind].values()]
+                for kind in KINDS}
 
 
 def _about_space(issue: Issue, space: str) -> bool:
