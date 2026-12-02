@@ -78,7 +78,7 @@ _FIELDS = {
     "procedures": "patient_id performed_date laterality",
     "pathology": "patient_id record_id performed_date laterality diagnosis result_category malignant severity raw_severity report_documented_date",
     "registry": "patient_id registry_id diagnosis_date laterality source_laterality histology behavior icdo3 primary_site t_stage n_stage m_stage stage_group vital_status",
-    "images": "image_id accession_number patient_id source_sop_instance_uid derived_from laterality view_position modality source_modality derived_image_type height width frame_count study_instance_uid series_instance_uid coordinate_frame_id manufacturer series_description view_modifier spot_magnification source_view_position",
+    "images": "image_id accession_number patient_id source_sop_instance_uid derived_from laterality view_position modality source_modality derived_image_type height width frame_count study_instance_uid series_instance_uid coordinate_frame_id manufacturer series_description view_modifier spot_magnification source_view_position alignment_chest_wall alignment_superior",
     "rois": "image_id roi_key accession_number patient_id source_path collection_position annotation_source confidence coordinate_frame_id source_coordinate_convention frame_provenance frame_derivation_method y_min x_min y_stop x_stop source_y_min source_x_min source_y_max source_x_max",
 }
 _DATES = {"exam_date", "performed_date", "diagnosis_date", "report_documented_date"}
@@ -261,6 +261,9 @@ def _entity_row(entity: Any, table: str, exam_at: Callable[[str], Any]) -> Dict[
         row["incomplete"] = row.get("performed_date") is None or row.get("laterality") is None
     if table == "images":
         row["incomplete"] = entity.accession_number is None or exam_at(entity.accession_number) is None
+        alignment = entity.alignment
+        if alignment is not None:
+            row.update(alignment_chest_wall=alignment.chest_wall.value, alignment_superior=alignment.superior.value)
     if table == "registry":
         row["record_id"] = entity.record_id
         row["diagnosis_date"] = entity.payload.get("diagnosis_date")

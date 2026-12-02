@@ -278,3 +278,18 @@ def test_loaded_tuple_text_orientation_gives_an_alignment():
            "Rows": 4, "Columns": 6}
     image = load_embed(images=[row]).graph.images[0]
     assert image.alignment == Alignment(Edge.RIGHT, Edge.BOTTOM)
+
+
+# -- projection ------------------------------------------------------------------
+
+
+def test_images_table_projects_the_alignment_edges():
+    graph = DatasetGraph()
+    graph.register(MammogramImage("known", laterality="L", patient_orientation="('P', 'L')"))
+    graph.register(MammogramImage("unknown", laterality="L"))
+    graph.register(with_source(MammogramImage("mr", source_modality="MR"), PatientOrientation="('P', 'L')"))
+    rows = {row["image_id"]: row for row in graph.records("images")}
+    assert list(rows["known"])[-2:] == ["alignment_chest_wall", "alignment_superior"]
+    assert (rows["known"]["alignment_chest_wall"], rows["known"]["alignment_superior"]) == ("right", "bottom")
+    assert (rows["unknown"]["alignment_chest_wall"], rows["unknown"]["alignment_superior"]) == ("unknown", "unknown")
+    assert (rows["mr"]["alignment_chest_wall"], rows["mr"]["alignment_superior"]) == (None, None)
