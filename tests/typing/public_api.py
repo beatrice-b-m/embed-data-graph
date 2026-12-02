@@ -50,6 +50,8 @@ parts = graph.partition(level="finding", key=lambda finding: finding.laterality)
 assert_type(parts[Laterality.LEFT], DatasetGraph)
 assert_type(graph.partition_by_validation(level="exam"), Tuple[DatasetGraph, DatasetGraph])
 assert_type(load_embed(patients=[{"empi_anon": "P"}], mode="merge"), LoadReport)
+assert_type(load_embed(magview=[{"acc_anon": "A"}], levels={"magview": {"loc": "procedure"}}, release="v1c"),
+            LoadReport)
 assert_type(load_embed(exams=({"acc_anon": str(i)} for i in range(2))), LoadReport)
 assert_type(load_embed(images=[{"acc_anon": "A"}], into=DatasetGraph(), parents="existing"), LoadReport)
 rows: TableInput = [{"acc_anon": "A"}]

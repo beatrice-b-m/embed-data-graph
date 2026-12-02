@@ -56,6 +56,8 @@ from embed_data_graph.sources.embed import vocabulary
 from embed_data_graph.sources.embed.columns import resolve_columns
 from embed_data_graph.sources.embed._identity import apply_space_pairs, requested_spaces, resolve_spaces
 from embed_data_graph.sources.embed.spaces import TableVersion
+from embed_data_graph.sources.embed.specs import ColumnLevel
+from embed_data_graph.sources.embed._router import route_values
 from embed_data_graph.core.identity import Space
 from embed_data_graph.sources.embed._histories import (
     normalize_cancer_history,
@@ -176,6 +178,8 @@ def load_embed(
     spaces: Optional[Iterable[Space]] = None,
     table_versions: Optional[Mapping[str, TableVersion]] = None,
     phi_pairs: Optional[Mapping[str, Mapping[str, Optional[str]]]] = None,
+    levels: Optional[Mapping[str, Mapping[str, ColumnLevel]]] = None,
+    release: Optional[str] = None,
 ) -> LoadReport:
     """Load any supported subset of EMBED tables into a mutable graph.
 
@@ -320,6 +324,17 @@ def load_embed(
         Per-load pairing overrides; None as a value means "no original
         partner". They beat ``sources.embed.spaces.PHI_EXCEPTIONS`` and the
         strip-``_anon`` rule. See ``sources.embed.spaces.classify_columns``.
+    levels : mapping of table name to ``{column: level}``, optional
+        Per-load moves of exact columns to other levels of the table's
+        ``TableSpec`` (``sources.embed.specs``), forwarded to
+        ``resolve_columns(levels=)``. Changes only where the raw value is
+        stored, never identity. Default None keeps the shipped specs.
+    release : str, optional
+        Release label recorded in the provenance of every source value this
+        load stores, such as ``"v1c"``. A label only: releases are not ranked.
+        Values from different releases are kept side by side; a reload of the
+        same ``(table, release)`` replaces (refresh) or combines with (merge)
+        that table's earlier values. Default None.
 
     Returns
     -------
@@ -331,7 +346,7 @@ def load_embed(
     Raises
     ------
     TypeError
-        Invalid into, source_keys, columns, spaces, table_versions or
+        Invalid into, source_keys, columns, levels, spaces, table_versions or
         phi_pairs shape.
     ValueError
         Invalid mode or parents, ``parents="existing"`` without ``into``, or
@@ -339,10 +354,24 @@ def load_embed(
         without the graph's primary space; a ``phi`` table without ``"orig"``
         requested; an unknown table or version in ``table_versions``; a
         ``phi_pairs`` entry naming a column its table does not have or pairing
-        with a site MRN; or an identity field bound to a site MRN.
+        with a site MRN; an identity field bound to a site MRN; a blank
+        ``release``; or a ``levels`` entry naming an unknown or unreachable
+        level, or moving a key column.
 
     Notes
     -----
+    Every source column of every loaded row is stored raw on the entity of
+    its level (``entity.source_values``), after identity is resolved: the cell
+    as read, before identifiers are rewritten to the primary space, with its
+    identity space and a ``Provenance(table, release, source_scope, load)``.
+    Rows of one table that reach one entity combine per column; different
+    populated values are kept as a ``Conflict``. A row that does not name an
+    entity at a column's level stores it on the nearest entity it does name
+    (MagView finding columns of a row without a finding number go on the
+    exam). History and body-measurement columns stay on their typed
+    observations. Unlisted MagView columns are reported once per load as
+    INFO ``default_level_columns``.
+
     One invocation is one complete grouped snapshot. Assemble complete semantic
     objects across stream chunks before refresh. The call is synchronous, has no
     cancellation control, and may partially mutate the graph before an exception.
@@ -430,6 +459,8 @@ def load_embed(
         not isinstance(source_scope, str) or not source_scope.strip()
     ):
         raise ValueError("source_scope must be a non-empty string or None")
+    if release is not None and (not isinstance(release, str) or not release.strip()):
+        raise ValueError("release must be a non-empty string or None")
 
     inputs = (
         ("patients", patients), ("exams", exams), ("findings", findings), ("images", images), ("rois", rois),
@@ -439,7 +470,7 @@ def load_embed(
     )
     for table, value in inputs:
         _check_table_input(table, value)
-    column_maps = resolve_columns(columns)
+    column_maps = resolve_columns(columns, levels=levels)
     selectors = _resolve_source_keys(source_keys)
     graph = into or DatasetGraph(source_scope=source_scope)
     requested = requested_spaces(spaces, graph.primary_space)
@@ -537,6 +568,10 @@ def load_embed(
     apply_space_pairs(graph, space_plan, mode, issues)
     _apply_patient_claims(graph, claims, mode)
     _report_history_anchors(graph, history_patients, issues)
+    graph._loads += 1
+    route_values(graph, column_maps, materialized, space_plan.raw_rows, space_plan.table_spaces,
+                 release=release, source_scope=resolved_scope, load=graph._loads, merge=mode == "merge",
+                 issues=issues)
 
     if issues:
         graph.load_issues = tuple(dict.fromkeys((*graph.load_issues, *issues)))

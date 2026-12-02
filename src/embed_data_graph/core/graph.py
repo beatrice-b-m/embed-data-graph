@@ -107,6 +107,8 @@ class DatasetGraph:
     def __init__(self, source_scope: Optional[str] = None, *, primary_space: Space = "anon") -> None:
         self._primary_space: Space = check_space(primary_space, "primary_space")
         self._read_phi = False
+        # load_embed calls into this graph; orders source-value provenance.
+        self._loads = 0
         self.source_scope = source_scope or "in-memory"
         self._entities: Dict[str, Dict[Hashable, Any]] = {kind: {} for kind in KINDS}
         self._referrers: Dict[Tuple[str, Hashable], Dict[Tuple[int, str], MutableEntity]] = defaultdict(dict)
@@ -135,6 +137,7 @@ class DatasetGraph:
             "source_scope": self.source_scope,
             "primary_space": self._primary_space,
             "read_phi": self._read_phi,
+            "loads": self._loads,
             "entities": [list(self._entities[kind].values()) for kind in KINDS],
             "context": [(entity.kind, entity.key) for kind in KINDS
                         for entity in self._entities[kind].values() if id(entity) in self._context],
@@ -145,6 +148,7 @@ class DatasetGraph:
     def __setstate__(self, state: Dict[str, Any]) -> None:
         self.__init__(state["source_scope"], primary_space=state["primary_space"])  # type: ignore[misc]
         self._read_phi = state["read_phi"]
+        self._loads = state.get("loads", 0)
         for entities in state["entities"]:
             for entity in entities:
                 self._index(entity)
@@ -716,6 +720,7 @@ class DatasetGraph:
 
         output = DatasetGraph(source_scope=self.source_scope, primary_space=self._primary_space)
         output._read_phi = self._read_phi
+        output._loads = self._loads
         return output
 
     def _require_member(self, entity: MutableEntity) -> None:

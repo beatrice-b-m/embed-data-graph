@@ -76,6 +76,9 @@ the table is compiled at release.
 - kind: removed | old: rows of one procedure that disagreed on a descriptor slot or severity became unresolved with `ambiguous_pathology_identity` | new: one bundle per key; each disagreeing value becomes unknown with `conflicting_value` (K1) | action: filter `conflicting_value` instead of `ambiguous_pathology_identity` | silent: no
 - kind: behavior | old: `finding.pathology` included every bundle of its procedures | new: only a procedure's bundles keyed to no finding or to this finding's source number | action: none; use `procedure.pathology` for all of a procedure's bundles | silent: yes
 - kind: added | old: none | new: `Pathology.finding_key` | action: optional | silent: no
+- kind: added | old: `entity.source_values` was always empty after a load; `TableSpec` levels were declarations only | new: the level router stores every source column raw on the entity of its spec level, with space and `Provenance(table, release, source_scope, load)`; rows reaching one entity keep differing values as a `Conflict` | action: read raw columns through `entity.source_values`; expect higher retained memory per entity | silent: no
+- kind: added | old: none | new: `load_embed(levels=, release=)`: per-load column moves (forwarded to `resolve_columns(levels=)`) and a provenance release label | action: optional | silent: no
+- kind: added | old: none | new: INFO `default_level_columns` once per load listing MagView columns its spec does not map | action: filter INFO issues if unwanted | silent: no
 
 ### Faster graph loading and tabular projection
 

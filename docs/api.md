@@ -265,11 +265,12 @@ overrides it. `TABLE_SPECS` (module `sources.embed.specs`) gives each table a
 `TableSpec`: its default level, a column-to-level map (exact names, or
 `re.fullmatch` patterns such as MagView `path\d+`), the key columns of every
 level its rows reach, and the role (`patient_id`, `accession`, `date`, `age`,
-…) and identity space (`anon`, `orig`) of key, date and age columns. Specs are
-declarations: they do not yet change what a load produces, and the loader
-still keys entities through `DEFAULT_COLUMNS`. The MagView pathology key
-(procedure × finding) and the registry key `(empi_anon, TUMOR_RECORD_NUMBER)`
-are declared ahead of the loader.
+…) and identity space (`anon`, `orig`) of key, date and age columns. The
+loader keys entities through `DEFAULT_COLUMNS`; after identity is resolved,
+the level router stores every column raw on the entity of its spec level, read
+through `entity.source_values` (see "Source values" below). A spec never
+changes identity. The MagView pathology key is procedure × finding and the
+registry key `(empi_anon, TUMOR_RECORD_NUMBER)`.
 
 `resolve_columns(columns=None, *, levels=None)` is the supported resolver. It
 applies the same validation as `load_embed(columns=...)` and returns one
@@ -297,6 +298,44 @@ try:
     resolve_columns({"patients": {"empi_anon": "patient_id"}})
 except ValueError as error:
     assert "reversed" in str(error)
+```
+
+### Source values and the level router
+
+Every source column of every loaded row is stored raw on the entity of its
+spec level and read through `entity.source_values` (`SourceValues`). The value
+is the cell as read, before identifiers are rewritten to the primary space,
+with its identity space and one `Provenance(table, release, source_scope, load)`
+per contributing `(table, release)`; a null scalar (NaN) is stored as None.
+`load_embed(release=)` is a label only, and `load_embed(levels=)` moves exact
+columns for one load (forwarded to `resolve_columns(levels=)`).
+
+- `patient@exam` columns go on the exam the row names, else the patient.
+- Rows of one table that reach one entity combine per column: equal values
+  merge, a null yields to a populated value, and different populated values
+  are kept as a `Conflict` with every candidate (`raw()` raises
+  `SourceConflictError`). Typed attributes still report `conflicting_value`.
+- Refresh replaces the entity's values for `(table, release)`; merge combines
+  with them. Values from another table or release are kept alongside.
+- A row that names no entity at a column's level stores the column on the
+  nearest entity it does name: the table's default level, then its fallback
+  (MagView: the exam), then image, finding, exam and patient. MagView
+  procedure and pathology columns of a row without a procedure stay on its
+  finding; finding columns of a row without a finding number go on the exam.
+- History and body-measurement columns stay on their typed observations and
+  are not stored as source values.
+- An unlisted MagView column is stored at the default level (finding) and
+  reported once per load as INFO `default_level_columns` with context
+  `{table, level, columns}`.
+
+```python
+from embed_data_graph import load_embed
+
+row = {"empi_anon": "P", "acc_anon": "A", "numfind": 1, "tissueden": 3, "asses": "B"}
+graph = load_embed(magview=[row], release="v1c").graph
+value = graph.exam("A").source_values["tissueden"]
+assert value.value == 3 and value.provenance[0].release == "v1c"
+assert graph.finding("A", 1).source_values.raw("asses") == "B"
 ```
 
 `parents="existing"` (default `"create"`) requires `into` and loads a row only
@@ -370,6 +409,7 @@ the identifier being paired, `partner_space` the candidates.
 | `invalid_accession` | error | rows and tables |
 | `invalid_accession_context` | info | rows and tables |
 | `repeated_header_rows` | info | rows and tables |
+| `default_level_columns` | info | rows and tables |
 | `missing_patient_identity` | error | identity |
 | `missing_exam_identity` | error | identity |
 | `missing_finding_identity` | error | identity |
