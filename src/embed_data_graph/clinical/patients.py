@@ -51,7 +51,7 @@ class Patient(MutableEntity):
     source : SourceRef or None, optional
         Row the patient was read from. Anything else raises TypeError.
     unkeyed_registry_entries : iterable of UnkeyedRegistryEntry, optional
-        Registry records of this patient that have no registry ID.
+        Registry records of this patient that have no tumor record ID.
 
     cohort_number : str or None, optional
         Opaque source cohort number; default None.
@@ -211,7 +211,7 @@ class Patient(MutableEntity):
         Entries whose key names this patient come first, in registration
         order, whether or not any exam is assigned to them. Entries of another
         patient that are assigned to this patient's exams follow. A patient
-        without a graph has none. Registry rows without a registry ID are in
+        without a graph has none. Registry rows without a tumor record ID are in
         ``unkeyed_registry_entries``.
         """
 
@@ -256,7 +256,7 @@ class Patient(MutableEntity):
 
     @property
     def unkeyed_registry_entries(self) -> Tuple[UnkeyedRegistryEntry, ...]:
-        """Registry records of this patient without a registry ID, in stored order.
+        """Registry records of this patient without a tumor record ID, in stored order.
 
         They are the latest snapshot loaded for this patient. No exam is
         assigned to them and none is the same record as a keyed entry.

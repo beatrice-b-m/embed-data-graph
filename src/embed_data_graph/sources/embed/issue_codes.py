@@ -42,7 +42,7 @@ IssueCode = Literal[
     "duplicate_finding_number", "unkeyed_merge_requires_identity",
     "incomplete_procedure_identity", "incomplete_pathology_identity", "ambiguous_pathology_identity",
     "ambiguous_finding_reference", "incomplete_registry_identity", "incomplete_registry_assignment",
-    "unkeyed_registry_entries", "registry_merge_requires_registry_id",
+    "unkeyed_registry_entries", "registry_merge_requires_record_id",
     "incomplete_medication_history_identity", "incomplete_procedure_history_identity",
     "history_merge_requires_record_id",
     # identity spaces
@@ -79,7 +79,7 @@ ISSUE_SEVERITY: Mapping[str, IssueSeverity] = MappingProxyType({
     "duplicate_finding_number": _E, "unkeyed_merge_requires_identity": _E,
     "incomplete_procedure_identity": _E, "incomplete_pathology_identity": _E, "ambiguous_pathology_identity": _E,
     "ambiguous_finding_reference": _E, "incomplete_registry_identity": _E, "incomplete_registry_assignment": _E,
-    "unkeyed_registry_entries": _I, "registry_merge_requires_registry_id": _W,
+    "unkeyed_registry_entries": _I, "registry_merge_requires_record_id": _W,
     "incomplete_medication_history_identity": _E, "incomplete_procedure_history_identity": _E,
     "history_merge_requires_record_id": _E,
     "undetermined_table_version": _W, "table_version_mismatch": _W, "ambiguous_phi_pair": _W,

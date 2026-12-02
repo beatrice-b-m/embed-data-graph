@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, FrozenSet, Iterable, Mapping, Optional, Set, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, FrozenSet, Iterable, Mapping, Optional, Set, Tuple
 
 from embed_data_graph.clinical.incomplete import UnkeyedFinding
 from embed_data_graph.core.codes import Code
@@ -104,8 +104,9 @@ class Exam(MutableEntity):
     linked_accessions : iterable of str, optional
         Accessions of exams in the same imaging episode (never prior or
         follow-up exams). Targets may be missing.
-    registry_references : iterable of two- or three-part string tuples, optional
-        Registry group pairs reach all tumors; triples include a tumor record ID.
+    registry_references : iterable of (str, str), optional
+        Exact registry entry keys ``(patient_id, record_id)``, each naming one
+        tumor record.
     owner_explicit : bool, optional
         Whether ``patient_id`` was chosen explicitly and survives later source
         claims. Default False.
@@ -121,6 +122,11 @@ class Exam(MutableEntity):
         Source accession category; default None.
     total_left_findings, total_right_findings : float or None, optional
         Reported finding totals, without recomputation; default None.
+    registry_group_references : iterable of (str, str), optional
+        Registry group pointers ``(patient_id, registry_id)``, as MagView's
+        ``cancer_outcome_registry_id`` supplies them. Each reaches every
+        registry entry of that patient with that ``registry_id``, including
+        entries registered later.
 
     Notes
     -----
@@ -146,6 +152,7 @@ class Exam(MutableEntity):
         Reference("patient_id", "patient"),
         Reference("linked_accessions", "exam", "association", many=True),
         Reference("registry_references", "registry", "child", many=True),
+        Reference("registry_group_references", "registry_group", "child", many=True),
     )
 
     @classmethod
@@ -182,8 +189,11 @@ class Exam(MutableEntity):
     """Source patient claims; not a choice of owner."""
     linked_accessions: Set[str]
     """Accessions of same-episode exams this exam lists."""
-    registry_references: Set[Union[Tuple[str, str], Tuple[str, str, str]]]
-    """Registry group pairs or exact patient/registry/tumor triples."""
+    registry_references: Set[Tuple[str, str]]
+    """Exact registry entry keys ``(patient_id, record_id)``."""
+    registry_group_references: Set[Tuple[str, str]]
+    """Registry group pointers ``(patient_id, registry_id)``; each reaches every
+    entry of that group, including entries registered later."""
     metadata: Dict[str, Any]
     """Consumer metadata."""
     source: Optional[SourceRef]
@@ -202,7 +212,7 @@ class Exam(MutableEntity):
         patient_age: Optional[float] = None,
         asserted_patient_ids: Optional[Iterable[str]] = None,
         linked_accessions: Optional[Iterable[str]] = None,
-        registry_references: Optional[Iterable[Union[Tuple[str, str], Tuple[str, str, str]]]] = None,
+        registry_references: Optional[Iterable[Tuple[str, str]]] = None,
         owner_explicit: bool = False,
         metadata: Optional[Mapping[str, Any]] = None,
         source: Optional[SourceRef] = None,
@@ -210,6 +220,7 @@ class Exam(MutableEntity):
         accession_type: Optional[str] = None,
         total_left_findings: Optional[float] = None,
         total_right_findings: Optional[float] = None,
+        registry_group_references: Optional[Iterable[Tuple[str, str]]] = None,
     ) -> None:
         super().__init__()
         self.accession_number = accession_number
@@ -233,6 +244,7 @@ class Exam(MutableEntity):
         self.total_right_findings = total_right_findings
         self.linked_accessions = set(linked_accessions or ())
         self.registry_references = set(registry_references or ())
+        self.registry_group_references = set(registry_group_references or ())
         self._owner_explicit = bool(owner_explicit)
         # Which loader tables asserted which claims; see load_embed.
         self._claim_sources: Dict[str, FrozenSet[str]] = {}
@@ -265,11 +277,11 @@ class Exam(MutableEntity):
             return None if value is None else _required_text(value, "patient_id")
         if name in {"asserted_patient_ids", "linked_accessions"}:
             return {_required_text(item, "identifier") for item in value or ()}
-        if name == "registry_references":
+        if name in {"registry_references", "registry_group_references"}:
             result = set()
             for key in value or ():
-                if len(key) not in (2, 3):
-                    raise ValueError("Registry references require two or three identifiers")
+                if len(key) != 2:
+                    raise ValueError(f"{name} hold (patient_id, identifier) pairs")
                 result.add(tuple(_required_text(part, "registry reference") for part in key))
             return result
         if name == "metadata":
@@ -343,10 +355,10 @@ class Exam(MutableEntity):
 
     @property
     def registry_entries(self) -> Tuple["CancerRegistryEntry", ...]:
-        """Assigned registry entries, expanding group pairs to all registered tumors.
+        """Assigned registry entries: exact references plus every member of each group pointer.
 
-        Exact triples name one tumor. Entries are live and deduplicated; missing
-        targets contribute no object and resolve when registered later.
+        Entries are live and deduplicated; missing targets contribute no object
+        and resolve when registered later.
         """
 
         return self._children("registry")
@@ -460,6 +472,7 @@ class Exam(MutableEntity):
             "total_right_findings": self.total_right_findings,
             "linked_accessions": self.linked_accessions,
             "registry_references": self.registry_references,
+            "registry_group_references": self.registry_group_references,
             "metadata": self.metadata,
             "source": self.source,
         }

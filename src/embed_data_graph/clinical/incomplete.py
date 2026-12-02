@@ -99,10 +99,11 @@ class InvalidAccessionRecord:
 
 @dataclass
 class UnkeyedRegistryEntry(RegistryFacts):
-    """A patient's cancer-registry record that has no registry ID.
+    """A patient's cancer-registry record that has no tumor record ID.
 
-    Registry rows without a registry ID are real registry records, but no
-    exam can be assigned to them and no key identifies them across loads. The
+    Registry rows without a tumor record ID are real registry records, but no
+    exam can be assigned to them and no key identifies them across loads. Their
+    group ID, if any, stays in ``payload["registry_id"]``. The
     owning ``Patient`` stores them as a snapshot in
     ``Patient.unkeyed_registry_entries``; they are values, not graph entities,
     and are never inferred to be the same record as a keyed entry.
@@ -110,7 +111,8 @@ class UnkeyedRegistryEntry(RegistryFacts):
     Parameters
     ----------
     payload : mapping, optional
-        Explicitly mapped registry fields, copied into a dict. Default empty.
+        Explicitly mapped registry fields (including ``registry_id``),
+        copied into a dict. Default empty.
     source : SourceRef or None, optional
         Row the record was read from. Default None.
 

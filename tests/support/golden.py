@@ -67,7 +67,7 @@ def tables() -> Dict[str, List[Dict[str, Any]]]:
              "Rows": "2457", "Columns": "1996", "ImagesInAcquisition": "60",
              "ROI_coords": "[(5, 6, 15, 16)]", "ROI_frames": "[[12, 13]]"},
         ],
-        "registry": [{"empi_anon": "P1", "cancer_outcome_registry_id": "7", "LATERALITY": "2",
+        "registry": [{"empi_anon": "P1", "cancer_outcome_registry_id": "7", "TUMOR_RECORD_NUMBER": "1", "LATERALITY": "2",
                       "HISTOLOGY_ICDO3": "8500", "BEHAVIOR_ICDO3": "3", "DATE_OF_DIAGNOSIS_ANON": "2020-02-01"}],
         "hormone_history": [{"empi_anon": "P1", "acc_anon": "A1", "type": "HRT", "code": "1",
                              "current": "1", "first_age": "50"}],

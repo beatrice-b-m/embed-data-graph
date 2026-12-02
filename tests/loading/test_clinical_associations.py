@@ -37,9 +37,9 @@ def test_registry_arrival_orders(order):
                 graph.register(Exam("A"))
         elif step == "assignment":
             load(graph, magview=[row(cancer_outcome_registry_id="7")] * 3)
-            assert graph.exam("A").registry_references == {("P", "7")}
+            assert graph.exam("A").registry_group_references == {("P", "7")}
         else:
-            load(graph, registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "7"}])
+            load(graph, registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "7", "TUMOR_RECORD_NUMBER": "7"}])
     assert graph.exam("A").registry_entries == (
         graph.registry_entry("P", "7"),
     )
@@ -48,7 +48,7 @@ def test_registry_arrival_orders(order):
 def test_registry_patient_scope_sharing_and_source_disagreement():
     graph = DatasetGraph()
     load(
-        graph, registry=[{"empi_anon": p, "cancer_outcome_registry_id": 7} for p in ("P", "Q")]
+        graph, registry=[{"empi_anon": p, "cancer_outcome_registry_id": 7, "TUMOR_RECORD_NUMBER": 7} for p in ("P", "Q")]
     )
     load(
         graph,
@@ -72,19 +72,19 @@ def test_collection_refresh_absence_null_and_merge():
     load(graph, magview=[row(cancer_outcome_registry_id="7", linkedaccession_anon="B")])
     assert graph.unresolved_references
     load(graph, magview=[row()])
-    assert graph.exam("A").registry_references == {("P", "7")}
+    assert graph.exam("A").registry_group_references == {("P", "7")}
     assert graph.exam("A").linked_accessions == {"B"}
     load(
         graph,
         mode="merge",
         magview=[row(cancer_outcome_registry_id="8", linkedaccession_anon="C")],
     )
-    assert graph.exam("A").registry_references == {("P", "7"), ("P", "8")}
+    assert graph.exam("A").registry_group_references == {("P", "7"), ("P", "8")}
     assert graph.exam("A").linked_accessions == {"B", "C"}
     load(
         graph, magview=[row(cancer_outcome_registry_id=None, linkedaccession_anon=None)]
     )
-    assert not graph.exam("A").registry_references
+    assert not graph.exam("A").registry_group_references
     assert not graph.exam("A").linked_accessions
 
 
@@ -169,7 +169,7 @@ def test_registry_payload_is_explicit_and_refreshes_only_bound_fields():
     graph = DatasetGraph()
     load(
         graph,
-        registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "7", "secret": "unused"}],
+        registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "7", "TUMOR_RECORD_NUMBER": "7", "secret": "unused"}],
     )
     obj = graph.registry_entry("P", "7")
     assert dict(obj.payload) == {}
@@ -177,18 +177,18 @@ def test_registry_payload_is_explicit_and_refreshes_only_bound_fields():
     load(
         graph,
         columns=columns,
-        registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "7", "dx": "supplied"}],
+        registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "7", "TUMOR_RECORD_NUMBER": "7", "dx": "supplied"}],
     )
     assert graph.registry_entry("P", "7") is obj
     assert obj.payload["diagnosis"] == "supplied"
     load(
-        graph, columns=columns, registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "7"}]
+        graph, columns=columns, registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "7", "TUMOR_RECORD_NUMBER": "7"}]
     )
     assert obj.payload["diagnosis"] == "supplied"
     load(
         graph,
         columns=columns,
-        registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "7", "dx": None}],
+        registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "7", "TUMOR_RECORD_NUMBER": "7", "dx": None}],
     )
     assert obj.payload["diagnosis"] is None
 
@@ -199,7 +199,7 @@ def test_unbound_collections_preserve_and_mapped_columns_are_used():
     load(graph, columns=columns, magview=[row(assignment="7", link="B")])
     columns = {"magview": {"registry_assignment": None, "linked_accession": None}}
     load(graph, columns=columns, magview=[row(assignment=None, link=None)])
-    assert graph.exam("A").registry_references == {("P", "7")}
+    assert graph.exam("A").registry_group_references == {("P", "7")}
     assert graph.exam("A").linked_accessions == {"B"}
 
 
@@ -236,7 +236,7 @@ def test_registry_assignment_resolves_when_the_entry_arrives_later():
     exam = graph.register(Exam("A"))
     graph.set_registry_assignments(exam, [("P", "7")])
     assert graph.unresolved_references
-    load(graph, registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "7"}])
+    load(graph, registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "7", "TUMOR_RECORD_NUMBER": "7"}])
     assert exam.registry_entries == (graph.registry_entry("P", "7"),)
     assert not graph.unresolved_references
 
@@ -252,7 +252,7 @@ def test_procedure_before_finding_resolves_and_exam_fallback_is_supported():
 
 
 def registry_row(registry_id=None, **fields):
-    return {"empi_anon": "P", "cancer_outcome_registry_id": registry_id, **fields}
+    return {"empi_anon": "P", "cancer_outcome_registry_id": registry_id, "TUMOR_RECORD_NUMBER": registry_id, **fields}
 
 
 def test_registry_identity_defaults_to_the_magview_pointer_column():
@@ -295,7 +295,8 @@ def test_registry_rows_without_an_id_load_as_unkeyed_patient_records():
     issues = load(graph, columns=columns, registry=[registry_row(dx="first"), registry_row(dx="second"), registry_row("7")])
 
     patient = graph.patient("P")
-    assert [entry.payload for entry in patient.unkeyed_registry_entries] == [{"diagnosis": "first"}, {"diagnosis": "second"}]
+    assert [entry.payload for entry in patient.unkeyed_registry_entries] == [
+        {"registry_id": None, "diagnosis": "first"}, {"registry_id": None, "diagnosis": "second"}]
     assert patient.registry_entries == (graph.registry_entry("P", "7"),)
     assert len(graph.registry_entries) == 1
     assert "incomplete_registry_identity" not in {issue.code for issue in issues}
@@ -343,7 +344,7 @@ def test_merge_preserves_unkeyed_records_and_reports_the_rows():
 
     assert graph.patient("P").unkeyed_registry_entries == stored
     assert graph.registry_entry("P", "7") is not None
-    (warning,) = [issue for issue in issues if issue.code == "registry_merge_requires_registry_id"]
+    (warning,) = [issue for issue in issues if issue.code == "registry_merge_requires_record_id"]
     assert warning.context == {"patient_id": "P", "rows": 1}
 
 
@@ -355,12 +356,13 @@ def test_unkeyed_registry_records_travel_with_patient_partitions_and_export():
 
     copied = part.patient("P").unkeyed_registry_entries
     assert len(copied) == 1 and copied[0] is not graph.patient("P").unkeyed_registry_entries[0]
-    assert part.to_dict()["patient"][0]["unkeyed_registry_entries"] == [{"payload": {}, "source": None}]
+    assert part.to_dict()["patient"][0]["unkeyed_registry_entries"] == [{"payload": {"registry_id": None}, "source": None}]
 
 
 def full_registry_row(registry_id="7", **fields):
     return {
-        "empi_anon": "P", "cancer_outcome_registry_id": registry_id, "DATE_OF_DIAGNOSIS_ANON": "2020-01-02",
+        "empi_anon": "P", "cancer_outcome_registry_id": registry_id, "TUMOR_RECORD_NUMBER": registry_id,
+        "DATE_OF_DIAGNOSIS_ANON": "2020-01-02",
         "LATERALITY": 2, "HISTOLOGY_ICDO3": 8500.0, "BEHAVIOR_ICDO3": 3, "PRIMARY_SITE": "C504",
         "T_Stage": "1c", "N_Stage": "0", "M_Stage": "0", "STAGE_GRP": "1A", "ESTROGEN_RECEPTOR": 1,
         "PROGESTERONE_RECEPTOR": 0, "HER2": 0, "VITAL_STATUS": 1, **fields,

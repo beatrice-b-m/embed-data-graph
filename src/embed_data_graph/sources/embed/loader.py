@@ -238,16 +238,15 @@ def load_embed(
         extract with renamed columns is bound by overriding those narrow
         tables, which then applies to their own inputs in the same call too.
     registry : iterable of mappings or DataFrame-like, optional
-        Patient-scoped registry entries keyed by patient and registry ID,
-        plus tumor record ID when present. Defaults bind ``empi_anon``,
-        ``cancer_outcome_registry_id`` and ``TUMOR_RECORD_NUMBER``. Missing tumor
-        IDs retain two-part keys and ordinary conflict handling. MagView's
-        two-part pointer reaches every tumor in that patient/registry group,
-        regardless of load order. Default None. A row with a patient but
-        no registry ID is kept as an ``UnkeyedRegistryEntry`` of that patient
-        with an INFO ``unkeyed_registry_entries`` issue; refresh replaces each
-        addressed patient's unkeyed records and merge preserves them with a
-        ``registry_merge_requires_registry_id`` warning. Registry fact columns
+        Registry tumor records keyed by patient and tumor record ID (defaults
+        ``empi_anon`` and ``TUMOR_RECORD_NUMBER``). The group ID
+        ``cancer_outcome_registry_id`` is a nullable attribute; MagView's
+        pointer reaches every entry of its patient/group, regardless of load
+        order. Default None. A row with a patient but no tumor record ID is
+        kept as an ``UnkeyedRegistryEntry`` of that patient with an INFO
+        ``unkeyed_registry_entries`` issue; refresh replaces each addressed
+        patient's unkeyed records and merge preserves them with a
+        ``registry_merge_requires_record_id`` warning. Registry fact columns
         have default bindings; use ``columns`` to override them or bind
         ``record_id`` to a documented alternative.
     into : DatasetGraph or None, optional

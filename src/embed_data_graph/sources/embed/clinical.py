@@ -5,8 +5,8 @@ together. A procedure is identified by patient, procedure date, type and biopsy
 side. Pathology is identified by an explicit record ID or by the procedure it
 belongs to. Rows that cannot establish an identity are kept as unresolved
 payload snapshots; no row position, payload hash or date becomes an identity.
-Registry rows with a patient but no registry ID are the patient's unkeyed
-registry snapshot.
+Registry rows are keyed by patient and tumor record ID; rows with a patient
+but no tumor record ID are the patient's unkeyed registry snapshot.
 One call is one snapshot of every grain it addresses.
 """
 
@@ -389,16 +389,17 @@ def _store_unresolved(state: _Snapshot) -> None:
 
 
 def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns: ColumnMap) -> None:
-    """Apply keyed registry entries and each addressed patient's unkeyed snapshot.
+    """Apply registry entries keyed by patient and tumor record, and unkeyed snapshots.
 
-    A row without a registry ID is still a registry record of its patient, so
-    it is kept as an unkeyed entry rather than dropped. Refresh replaces the
-    unkeyed snapshot of every patient the rows address, including with an
-    empty one once all of a patient's rows carry IDs; merge keeps the stored
-    snapshot because unkeyed records cannot be matched to it.
+    A row without a tumor record ID is still a registry record of its
+    patient, so it is kept as an unkeyed entry rather than dropped. Refresh
+    replaces the unkeyed snapshot of every patient the rows address,
+    including with an empty one once all of a patient's rows carry IDs;
+    merge keeps the stored snapshot because unkeyed records cannot be
+    matched to it. The registry group ID is an ordinary attribute.
     """
 
-    grouped: Dict[Union[Tuple[str, str], Tuple[str, str, str]], List[Mapping[str, Any]]] = defaultdict(list)
+    grouped: Dict[Tuple[str, str], List[Mapping[str, Any]]] = defaultdict(list)
     unkeyed: Dict[str, List[Mapping[str, Any]]] = defaultdict(list)
     for row in rows:
         patient_id = _id_at(row, columns.get("patient_id"))
@@ -409,28 +410,31 @@ def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns
                                "columns": {"patient_id": column}})
             )
             continue
-        registry_id = _id_at(row, columns.get("registry_id"))
-        if registry_id is None:
+        record_id = _id_at(row, columns.get("record_id"))
+        if record_id is None:
             unkeyed[patient_id].append(row)
         else:
-            record_id = _id_at(row, columns.get("record_id"))
-            key = (patient_id, registry_id) if record_id is None else (patient_id, registry_id, record_id)
-            grouped[key].append(row)
+            grouped[(patient_id, record_id)].append(row)
             unkeyed.setdefault(patient_id, [])
-    payload_columns = {name: column for name, column in columns.items() if name not in {"patient_id", "registry_id"}}
+    payload_columns = {name: column for name, column in columns.items() if name not in {"patient_id", "record_id"}}
     _apply_unkeyed_registry(state, unkeyed, payload_columns)
-    payload_columns = {name: column for name, column in payload_columns.items() if name != "record_id"}
     for key, group in grouped.items():
         payload, conflicts = _combine([(row, payload_columns) for row in group], state.issues, key, "registry")
+        group_id = {"registry_id": identifier(payload.pop("registry_id"))} if "registry_id" in payload else {}
         entity = state.graph.get("registry", key)
         if entity is None:
-            state.graph.register(CancerRegistryEntry(key[0], key[1], payload=payload, record_id=key[2] if len(key) == 3 else None))
+            state.graph.register(CancerRegistryEntry(key[0], key[1], payload=payload,
+                                                     registry_id=group_id.get("registry_id")))
             continue
         updates = _for_mode(payload, conflicts, state.merge)
+        group_id = _for_mode(group_id, conflicts, state.merge)
         current = dict(entity.payload)
         if state.merge:
             reconcile_merge(current, updates, grain="registry", key=key, issues=state.issues)
-        state.graph.update(entity, payload={**current, **updates})
+            reconcile_merge({"registry_id": entity.registry_id}, group_id, grain="registry", key=key,
+                            issues=state.issues)
+        changes: Dict[str, Any] = {"payload": {**current, **updates}, **group_id}
+        state.graph._apply_update(entity, changes)
 
 
 def _apply_unkeyed_registry(
@@ -441,7 +445,7 @@ def _apply_unkeyed_registry(
         if state.merge:
             if rows:
                 state.issues.append(
-                    issue("registry_merge_requires_registry_id", "Unkeyed registry merge requires registry IDs; stored records preserved", subject=("patient", patient_id), context={"patient_id": patient_id, "rows": len(rows)})
+                    issue("registry_merge_requires_record_id", "Unkeyed registry merge requires tumor record IDs; stored records preserved", subject=("patient", patient_id), context={"patient_id": patient_id, "rows": len(rows)})
                 )
             continue
         patient = state.graph.patient(patient_id)
@@ -457,7 +461,7 @@ def _apply_unkeyed_registry(
         loaded += len(entries)
     if loaded:
         state.issues.append(
-            issue("unkeyed_registry_entries", "Registry rows without a registry ID were loaded as unkeyed patient records", context={"rows": loaded})
+            issue("unkeyed_registry_entries", "Registry rows without a tumor record ID were loaded as unkeyed patient records", context={"rows": loaded})
         )
 
 

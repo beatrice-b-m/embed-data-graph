@@ -1,6 +1,6 @@
 """Static consumer journey: checked by mypy, not executed by pytest."""
 from datetime import date
-from typing import Dict, List, Literal, Mapping, Optional, Tuple, Union
+from typing import Dict, List, Literal, Mapping, Optional, Set, Tuple
 from typing_extensions import assert_type
 
 from embed_data_graph import (
@@ -101,12 +101,16 @@ assert_type(UnresolvedClinicalRecord("pathology", "incomplete").accession_number
 assert_type(UnresolvedClinicalRecord("pathology", "incomplete").finding_number, Optional[str])
 assert_type(Exam("E").unkeyed_findings[0].reported_laterality, Laterality)
 
-registry_tumor = CancerRegistryEntry("P", "R", record_id="1")
-assert_type(registry_tumor.record_id, Optional[str])
-assert_type(registry_tumor.identity, Union[Tuple[str, str], Tuple[str, str, str]])
+registry_tumor = CancerRegistryEntry("P", "1", registry_id="R")
+assert_type(registry_tumor.record_id, str)
+assert_type(registry_tumor.registry_id, Optional[str])
+assert_type(registry_tumor.identity, Tuple[str, str])
+assert_type(registry_tumor.group, Optional[Tuple[str, str]])
 assert_type(registry_tumor.exams, Tuple[Exam, ...])
-assert_type(graph.registry_entry("P", "R", "1"), Optional[CancerRegistryEntry])
-assert_type(Exam("A", registry_references=[("P", "R", "1")]).registry_entries, Tuple[CancerRegistryEntry, ...])
+assert_type(graph.registry_entry("P", "1"), Optional[CancerRegistryEntry])
+assert_type(graph.registry_group("P", "R"), Tuple[CancerRegistryEntry, ...])
+assert_type(Exam("A", registry_references=[("P", "1")]).registry_entries, Tuple[CancerRegistryEntry, ...])
+assert_type(Exam("A", registry_group_references=[("P", "R")]).registry_group_references, Set[Tuple[str, str]])
 
 identity = ProcedureIdentity("P", "2020-01-01", "B", "L")
 assert_type(identity.procedure_type, Code)

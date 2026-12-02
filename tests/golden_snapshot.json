@@ -20,12 +20,13 @@
     "owner_explicit": false,
     "patient_age": 55,
     "patient_id": "P1",
-    "registry_references": [
+    "registry_group_references": [
      [
       "P1",
       "7"
      ]
     ],
+    "registry_references": [],
     "source": null,
     "total_left_findings": null,
     "total_right_findings": null,
@@ -49,6 +50,7 @@
     "owner_explicit": false,
     "patient_age": null,
     "patient_id": "P1",
+    "registry_group_references": [],
     "registry_references": [],
     "source": null,
     "total_left_findings": null,
@@ -73,6 +75,7 @@
     "owner_explicit": false,
     "patient_age": null,
     "patient_id": "P2",
+    "registry_group_references": [],
     "registry_references": [],
     "source": null,
     "total_left_findings": null,
@@ -116,6 +119,7 @@
     "owner_explicit": false,
     "patient_age": null,
     "patient_id": null,
+    "registry_group_references": [],
     "registry_references": [],
     "source": null,
     "total_left_findings": null,
@@ -140,6 +144,7 @@
     "owner_explicit": false,
     "patient_age": null,
     "patient_id": "P3",
+    "registry_group_references": [],
     "registry_references": [],
     "source": null,
     "total_left_findings": null,
@@ -681,7 +686,7 @@
      "histology": "8500",
      "laterality": "2"
     },
-    "record_id": null,
+    "record_id": "1",
     "registry_id": "7",
     "source": null
    }
@@ -959,7 +964,7 @@
   "exam_registry": [
    {
     "source_key": "[\"str\",\"A1\"]",
-    "target_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]"
+    "target_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"1\"]]]"
    }
   ],
   "exams": [
@@ -1610,7 +1615,7 @@
    {
     "behavior": "3",
     "diagnosis_date": "2020-02-01T00:00:00",
-    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"1\"]]]",
     "estrogen_receptor": null,
     "estrogen_receptor_meaning": null,
     "her2": null,
@@ -1625,7 +1630,7 @@
     "primary_site": null,
     "progesterone_receptor": null,
     "progesterone_receptor_meaning": null,
-    "record_id": null,
+    "record_id": "1",
     "registry_id": "7",
     "source_laterality": "2",
     "stage_group": null,
@@ -3965,43 +3970,43 @@
     "value": null
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"1\"]]]",
     "field": "/patient_id",
     "kind": "registry",
     "value": "P1"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"1\"]]]",
     "field": "/payload/behavior",
     "kind": "registry",
     "value": "3"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"1\"]]]",
     "field": "/payload/diagnosis_date",
     "kind": "registry",
     "value": "2020-02-01"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"1\"]]]",
     "field": "/payload/histology",
     "kind": "registry",
     "value": "8500"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"1\"]]]",
     "field": "/payload/laterality",
     "kind": "registry",
     "value": "2"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"1\"]]]",
     "field": "/record_id",
     "kind": "registry",
-    "value": null
+    "value": "1"
    },
    {
-    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"7\"]]]",
+    "entity_key": "[\"tuple\",[[\"str\",\"P1\"],[\"str\",\"1\"]]]",
     "field": "/registry_id",
     "kind": "registry",
     "value": "7"

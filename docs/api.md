@@ -41,7 +41,7 @@ checks it against `embed_data_graph.__all__`. Import these names from
 | `ProcedureIdentity` | value | Patient, date, type and side of a procedure |
 | `Pathology` | entity | Pathology bundle |
 | `CancerRegistryEntry` | entity | Registry tumor record |
-| `UnkeyedRegistryEntry` | value | Registry row without a registry ID |
+| `UnkeyedRegistryEntry` | value | Registry row without a tumor record ID |
 | `UnresolvedClinicalRecord` | value | Procedure or pathology row with incomplete identity |
 | `MammogramImage` | entity | Image metadata keyed by `image_id` |
 | `RegionOfInterest` | entity | ROI keyed by image and ROI key |
@@ -91,7 +91,7 @@ without a migration note.
 The graph holds eight entity kinds, each keyed by its source identity:
 patient (`patient_id`), exam (`accession_number`), finding
 (`(accession_number, finding_number)`), procedure (`ProcedureIdentity`),
-pathology (`identity`), registry entry (`(patient_id, registry_id)` or `(patient_id, registry_id, record_id)`), image
+pathology (`identity`), registry entry (`(patient_id, record_id)`), image
 (`image_id`) and ROI (`(image_id, roi_key)`).
 
 Every entity reaches its parents through typed read-only properties, so
@@ -159,8 +159,8 @@ many-valued containment and refuses one that is part of the child's key.
 Exam relationship methods: `set_patient_claims(exam, patient_ids)` replaces an
 exam's source patient claims and reconciles its owner; `assign_patient(exam,
 patient_id)` chooses an owner explicitly; `set_linked_accessions(exam,
-accessions, merge=False)` and `set_registry_assignments(exam, keys, merge=False)`
-replace, or with `merge=True` extend, an exam's links and registry references.
+accessions, merge=False)` and `set_registry_assignments(exam, groups, merge=False)`
+replace, or with `merge=True` extend, an exam's links and registry group pointers.
 
 `pop(entity)` moves the entity and everything it contains into a new graph and
 returns it (`entity.graph` is the new graph). Contained entities keep their Python
@@ -386,7 +386,7 @@ the identifier being paired, `partner_space` the candidates.
 | `incomplete_registry_identity` | error | identity |
 | `incomplete_registry_assignment` | error | identity |
 | `unkeyed_registry_entries` | info | identity |
-| `registry_merge_requires_registry_id` | warning | identity |
+| `registry_merge_requires_record_id` | warning | identity |
 | `incomplete_medication_history_identity` | error | identity |
 | `incomplete_procedure_history_identity` | error | identity |
 | `history_merge_requires_record_id` | error | identity |
@@ -598,22 +598,19 @@ Registry assignments group by accession, source patient and registry ID, indepen
 of findings. They remain confirmed when endpoints are missing. Refresh replaces
 supplied assignment/link sets; explicit null clears; absent/unbound columns preserve;
 merge unions. Refresh must contain all desired assignments for an addressed exam.
-Targets are never deleted by clearing associations. Registry keys remain
-(patient_id, registry_id), even when exam ownership differs.
+Targets are never deleted by clearing associations.
 
-Registry identity maps `patient_id` to `empi_anon` and `registry_id` to
-`cancer_outcome_registry_id`, the same columns as the MagView assignment pointer.
-The optional `record_id` binds to `TUMOR_RECORD_NUMBER`. When present, it adds a
-third component to the registry key, preserving each tumor's facts. Null, absent,
-or unbound record IDs keep the legacy pair and its usual conflict behavior.
-`graph.registry_entry(patient_id, registry_id, record_id=None)` is an exact
-lookup: omitting the tumor ID does not select an arbitrary tumor. The two-part
-MagView pointer and two-part `Exam.registry_references` entries reach every
-registered tumor in that patient/registry group, including later additions.
-Explicit three-part references name one tumor. Mixed rows with and without tumor
-IDs remain separate entries; the loader does not guess which tumor a missing ID
-belongs to. `CancerRegistryEntry.record_id` is optional text and participates in
-rekeying, copying and serialization.
+Registry identity maps `patient_id` to `empi_anon` and the required `record_id`
+to `TUMOR_RECORD_NUMBER`; an entry's key is `(patient_id, record_id)`. The
+optional `registry_id` binds `cancer_outcome_registry_id`, the column MagView's
+pointer names, and is a nullable attribute (D-a). A row with no tumor record ID
+is an unkeyed patient record. `graph.registry_entry(patient_id, record_id)` is an
+exact lookup; `graph.registry_group(patient_id, registry_id)` lists the entries a
+MagView pointer reaches. `Exam.registry_group_references` holds those
+`(patient_id, registry_id)` pointers, each reaching every registered tumor of
+the group, including later additions; `Exam.registry_references` holds exact
+`(patient_id, record_id)` keys. `CancerRegistryEntry.registry_id` participates
+in copying and serialization, and changing it moves the entry between groups.
 
 The connected catalog describes registry groups but does not document the
 physical tumor-number columns. The default follows the supplied registry example;
@@ -648,7 +645,7 @@ call by the INFO issue `unkeyed_registry_entries` with the row count. Unkeyed
 records are values on the patient, not graph entities: no exam is assigned to
 them and none is matched to a keyed entry. Refresh replaces the unkeyed records
 of every patient the rows address, so they clear once all of a patient's rows
-carry IDs; merge preserves them and reports a `registry_merge_requires_registry_id`
+carry IDs; merge preserves them and reports a `registry_merge_requires_record_id`
 warning. A row without a patient remains `incomplete_registry_identity`.
 
 ## Validation
