@@ -1,5 +1,7 @@
 """EMBED image-metadata semantics honoured by the loader."""
 
+import pytest
+
 from embed_data_graph import DbtForm, ImageModality, load_embed
 
 
@@ -45,7 +47,8 @@ def test_fractional_dimension_is_reported_not_truncated():
     report = load_embed(images=[image_row(Rows=10.5)])
 
     assert report.graph.images[0].height is None
-    assert "image_numeric_parse" in {issue.code for issue in report.issues}
+    (parse,) = [issue for issue in report.issues if issue.code == "value_parse"]
+    assert (parse.context["field"], parse.context["parser"], parse.context["value"]) == ("height", "whole_number", 10.5)
 
 
 def loaded(**fields):
@@ -98,7 +101,8 @@ def test_an_unparseable_spot_flag_is_reported():
     report = load_embed(images=[image_row(spot_mag="yes")])
 
     assert report.graph.images[0].spot_magnification is None
-    assert "image_flag_parse" in {issue.code for issue in report.issues}
+    (parse,) = [issue for issue in report.issues if issue.code == "value_parse"]
+    assert parse.context["field"] == "spot_magnification" and parse.severity.value == "warning"
 
 
 def test_series_description_recovers_missing_side_and_view_without_overriding_tags():
@@ -110,3 +114,14 @@ def test_series_description_recovers_missing_side_and_view_without_overriding_ta
     assert (missing.recovered_laterality.value, missing.recovered_view_position.value) == ("R", "MLO")
     assert (populated.recovered_laterality.value, populated.recovered_view_position.value) == ("L", "CC")
     assert (unparseable.recovered_laterality.value, unparseable.recovered_view_position.value) == ("UNKNOWN", "UNKNOWN")
+
+
+@pytest.mark.parametrize("view, final_type", [("XCCM", "ROI_SSC"), ("SPECIMEN", "other"), ("AT", "ROI_SS")])
+def test_codes_outside_the_enums_keep_their_raw_code_without_parse_issues(view, final_type):
+    """S3-002/S3-003: lenient ViewPosition and FinalImageType."""
+
+    report = load_embed(images=[image_row(ViewPosition=view, FinalImageType=final_type, ImageLateralityFinal="U")])
+    (image,) = report.graph.images
+    assert image.view_position.value == "UNKNOWN" and image.source_view_position == view
+    assert image.derived_image_type == final_type and image.laterality.value == "UNKNOWN"
+    assert "value_parse" not in {issue.code for issue in report.issues}

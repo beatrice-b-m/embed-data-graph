@@ -272,3 +272,16 @@ def test_corrected_ambiguous_record_clears_its_incomplete_snapshot():
     load_embed(magview=[row("R", path_severity=0, bside="R", type="B", procdate_anon="2020-01-20")], into=graph)
     assert not [item for item in graph.records("unresolved") if item["kind"] == "pathology"]
     assert len(graph.records("pathology_exams")) == 1
+
+
+def test_finding_number_zero_loads_and_is_flagged():
+    """C0 decision: numfind 0 is bound, not dropped, and flagged with a filterable WARNING."""
+
+    report = load_embed(magview=[{"empi_anon": "P", "acc_anon": "A", "numfind": 0.0, "side": "L", "asses": "N"}])
+    finding = report.graph.finding("A", "0")
+    assert finding is not None and finding.interpretation.assessment.code == "N"
+    (flag,) = [issue for issue in report.issues if issue.code == "unexpected_finding_number"]
+    assert flag.severity.value == "warning" and flag.subject == ("finding", ("A", "0"))
+    assert (flag.context["field"], flag.context["value"]) == ("finding_number", "0")
+    assert not [issue for issue in load_embed(magview=[{"empi_anon": "P", "acc_anon": "A", "numfind": 1}]).issues
+                if issue.code == "unexpected_finding_number"]

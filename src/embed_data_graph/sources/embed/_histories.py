@@ -288,7 +288,8 @@ def _flag(
     if value in _UNKNOWN_FLAGS:
         return None
     issues.append(
-        issue("unrecognized_history_flag", "patient-history boolean flag was not recognized", source=source, context={"field": semantic, "value": value})
+        issue("value_parse", "patient-history boolean flag was not recognized", source=source,
+              context={"grain": "history", "field": semantic, "value": value, "parser": "history_flag"})
     )
     return None
 
@@ -321,7 +322,8 @@ def _number(
         value = float("nan")
     if not isfinite(value):
         issues.append(
-            issue("invalid_history_time_component", "patient-history time component could not be normalized", source=source, context={"field": semantic, "value": text})
+            issue("value_parse", "patient-history time component could not be normalized", source=source,
+                  context={"grain": "history", "field": semantic, "value": text, "parser": "number"})
         )
         return None
     if integer and value.is_integer():

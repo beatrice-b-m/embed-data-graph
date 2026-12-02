@@ -5,7 +5,7 @@ import json
 import pytest
 
 from embed_data_graph import Finding, Laterality, MammogramImage, RegionOfInterest, ViewPosition
-from embed_data_graph.clinical.findings import FindingNormalizationWarning, FindingRecordType
+from embed_data_graph.clinical.findings import FindingRecordType
 from embed_data_graph.core.anatomy import AnatomicalPosition, ClockFacePosition, Quadrant
 from embed_data_graph.imaging.rois import Box
 
@@ -21,16 +21,13 @@ def test_finding_number_alone_does_not_make_a_synthetic_record():
     assert Finding("A", "-9", laterality=Laterality.LEFT).record_type is FindingRecordType.FINDING
 
 
-def test_finding_export_keeps_source_codes_anatomy_and_warnings():
+def test_finding_export_keeps_source_codes_and_anatomy():
     finding = Finding("A", 9, laterality="left",
         anatomical_position=AnatomicalPosition(
             Laterality.LEFT, Quadrant(Laterality.LEFT), ClockFacePosition(2), distance_from_nipple_cm=4.5
         ),
         source_location_codes={"location": "C2"},
         descriptors={"mass": {"shape": "oval"}},
-        normalization_warnings=[
-            FindingNormalizationWarning(source=None, source_field="location", raw_value="X", code="unknown_location_code", message="Unknown")
-        ],
     )
 
     exported = finding.to_dict()
@@ -38,7 +35,7 @@ def test_finding_export_keeps_source_codes_anatomy_and_warnings():
     assert exported["laterality"] == "L"
     assert exported["source_location_codes"] == {"location": "C2"}
     assert exported["anatomical_position"]["clock_position"]["hour"] == 2
-    assert exported["normalization_warnings"][0]["code"] == "unknown_location_code"
+    assert "normalization_warnings" not in exported and "normalization_evidence" not in exported
     json.dumps(exported)
 
 

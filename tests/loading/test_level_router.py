@@ -160,3 +160,29 @@ def test_release_is_validated_and_source_values_survive_pickle_and_partition():
     assert copy.exam("A").source_values.raw("tissueden") == 3 and copy._loads == 1
     part = graph.partition(level="exam", key=lambda exam: exam.accession_number)["A"]
     assert part.exam("A").source_values.raw("tissueden") == 3
+
+
+def test_releases_that_spell_one_value_differently_do_not_conflict():
+    """S1-018: v1b and v1c write one DICOM value in different forms."""
+
+    path = "cohort1/P1/S/SE/U1.dcm"
+    v1b = {"anon_dicom_path": path, "0_ProcedureCodeSequence_CodeValue": "2153", "ContentTime": "093015.250000",
+           "ROI_coords": ((1, 2, 3, 4),), "Rows": 10}
+    v1c = {"anon_dicom_path": path, "0_ProcedureCodeSequence_CodeValue": "2153.0", "ContentTime": 93015.0,
+           "ROI_coords": "[[1, 2, 3, 4]]", "Rows": "10.0"}
+    graph = load_embed(images=[v1b], release="v1b").graph
+    report = load_embed(images=[v1c], release="v1c", into=graph)
+    values = graph.image("U1").source_values
+    assert not [column for column in values if values[column].conflict is not None]
+    assert "conflicting_value" not in {issue.code for issue in report.issues}
+    # One load holding both forms keeps one value too.
+    together = load_embed(images=[v1b, v1c]).graph.image("U1").source_values
+    assert together["ContentTime"].conflict is None and together.raw("ROI_coords") == ((1, 2, 3, 4),)
+
+
+def test_real_differences_and_leading_zeros_still_conflict():
+    path = "cohort1/P1/S/SE/U1.dcm"
+    graph = load_embed(images=[{"anon_dicom_path": path, "ContentTime": "093015", "Code": "030"}], release="v1b").graph
+    load_embed(images=[{"anon_dicom_path": path, "ContentTime": "093016", "Code": 30}], release="v1c", into=graph)
+    values = graph.image("U1").source_values
+    assert values["ContentTime"].conflict is not None and values["Code"].conflict is not None

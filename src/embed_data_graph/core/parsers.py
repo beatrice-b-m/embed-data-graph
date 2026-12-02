@@ -8,8 +8,8 @@ its typed value is when unknown, which logical column type it projects to,
 and, where one applies, its plausibility range for ``validate``.
 
 The plain normalization functions here (``identifier``, ``text``, ``code``,
-``whole_number``, ``number``) are what the EMBED adapter uses today; the
-parsers wrap them so later stages can declare views over source columns.
+``source_code``, ``whole_number``, ``number``) are what the EMBED adapter
+uses; the parsers wrap them so views can be declared over source columns.
 
 Examples
 --------
@@ -23,12 +23,13 @@ False
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
 from math import isfinite
 from numbers import Integral, Real
-from typing import Any, Callable, Dict, Hashable, Mapping, Optional, Tuple, Type
+from typing import Any, Callable, Dict, FrozenSet, Hashable, Mapping, Optional, Tuple, Type
 
 from embed_data_graph.core.codes import Code, Vocabulary
 from embed_data_graph.core.dates import parse_clinical_date, parse_clinical_day
@@ -39,12 +40,14 @@ __all__ = [
     "CALENDAR_YEAR",
     "CLINICAL_DATETIME",
     "CLINICAL_DAY",
+    "CLINICAL_DAY_TEXT",
     "CLOCK_HOUR",
     "CODE",
     "EXAM_AGE",
     "FLAG01",
     "HISTORY_AGE",
     "IDENTIFIER",
+    "LIFE_EVENT_AGE",
     "MONTH",
     "NUMBER",
     "PLAUSIBILITY",
@@ -56,9 +59,11 @@ __all__ = [
     "enum_parser",
     "identifier",
     "is_missing",
+    "lenient_enum_parser",
     "number",
     "plausibility_checks",
     "scalar",
+    "source_code",
     "text",
     "vocabulary_parser",
     "whole_number",
@@ -111,6 +116,45 @@ def code(value: Any) -> Optional[str]:
 
     normalized = text(value)
     return None if normalized is None else normalized.upper()
+
+
+_WHOLE_TEXT = re.compile(r"([+-]?\d+)\.0+")
+
+
+def source_code(value: Any, *, uppercase: bool = True) -> Optional[str]:
+    """Return a source code as comparable text, or None when missing.
+
+    Whole numbers become their integer text, whether they arrive as numbers or
+    as decimal text: ``2``, ``2.0`` and ``"2.0"`` all become ``"2"``, and
+    ``"-5.0"`` becomes ``"-5"``. Only a trailing ``.0`` is removed, so leading
+    zeros (``"030"``) and real decimals (``"1.5"``) are kept as written. Other
+    text is trimmed and, unless ``uppercase`` is False, uppercased.
+
+    Parameters
+    ----------
+    value : object
+        A raw source cell: number, NumPy-like scalar or text.
+    uppercase : bool, default True
+        Uppercase text codes. False keeps the source case, for label-like
+        codes such as the exam type ``"screening and diagnostic"``.
+
+    Examples
+    --------
+    >>> source_code(1.0), source_code("1.0"), source_code(" b "), source_code("030")
+    ('1', '1', 'B', '030')
+    """
+
+    value = scalar(value)
+    if isinstance(value, Real) and not isinstance(value, bool) and isfinite(float(value)) \
+            and float(value).is_integer():
+        return str(int(float(value)))
+    normalized = text(value)
+    if normalized is None:
+        return None
+    whole = _WHOLE_TEXT.fullmatch(normalized)
+    if whole is not None:
+        return whole.group(1).lstrip("+") or "0"
+    return normalized.upper() if uppercase else normalized
 
 
 def identifier(value: Any) -> Optional[str]:
@@ -203,6 +247,10 @@ class Parser[T]:
         Returns the ``(minimum, maximum)`` plausibility range, read when
         ``validate`` runs so a range may depend on today's date. Default None:
         no range.
+    not_reported : frozenset, optional
+        ``compare`` keys of populated values that the source writes for "not
+        reported", such as a life-event age of 0. They parse to None and are
+        not errors; the raw value stays in ``source_values``. Default empty.
     """
 
     name: str
@@ -211,9 +259,10 @@ class Parser[T]:
     compare: Callable[[Any], Hashable] = field(default=_compare_identifier)
     unknown: Optional[T] = None
     bounds: Optional[Callable[[], Tuple[float, float]]] = None
+    not_reported: FrozenSet[Hashable] = frozenset()
 
     def parse(self, value: Any) -> Optional[T]:
-        """Return the typed value; None for a missing value.
+        """Return the typed value; None for a missing or not-reported value.
 
         Raises
         ------
@@ -223,6 +272,8 @@ class Parser[T]:
 
         value = scalar(value)
         if is_missing(value):
+            return None
+        if self.not_reported and self.compare(value) in self.not_reported:
             return None
         parsed = self.convert(value)
         if parsed is None:
@@ -262,19 +313,47 @@ FLAG01: Parser[bool] = Parser("flag01", _flag01, "boolean")
 CLINICAL_DAY: Parser[date] = Parser("clinical_day", parse_clinical_day, "datetime",
                                     compare=_comparing(parse_clinical_day))
 """Reported calendar day, by the shared clinical date grammar."""
+CLINICAL_DAY_TEXT: Parser[str] = Parser("clinical_day", lambda value: None if (day := parse_clinical_day(value))
+                                         is None else day.isoformat(), "datetime",
+                                         compare=_comparing(parse_clinical_day))
+"""Reported calendar day as ISO ``YYYY-MM-DD`` text, for attributes typed ``str``
+such as ``Exam.exam_date``; a datetime64 cell and its CSV text give one value."""
 CLINICAL_DATETIME: Parser[datetime] = Parser("clinical_datetime", parse_clinical_date, "datetime",
                                              compare=_comparing(parse_clinical_date))
 """Naive-UTC instant, by the shared clinical date grammar."""
 
 
-def vocabulary_parser(vocabulary: Vocabulary) -> Parser[Code]:
+def vocabulary_parser(vocabulary: Vocabulary, *, uppercase: bool = True) -> Parser[Code]:
     """Parser decoding a source code to a ``Code`` with its vocabulary meaning.
 
-    Unknown codes are kept with ``meaning=None``; they are not parse errors.
+    The raw value is read with ``source_code`` for both decoding and
+    comparison, so ``3``, ``3.0`` and ``"3.0"`` decode to the same ``Code("3")``
+    and never conflict. Unknown codes are kept with ``meaning=None``; they are
+    not parse errors.
+
+    Parameters
+    ----------
+    vocabulary : Vocabulary
+        The code list that supplies meanings.
+    uppercase : bool, default True
+        Uppercase the decoded code text; False keeps label-like codes in the
+        source case. The lookup and the comparison ignore case either way.
+
+    Examples
+    --------
+    >>> from embed_data_graph.core.codes import Vocabulary
+    >>> density = vocabulary_parser(Vocabulary("density", {"3": "Heterogeneously dense"}))
+    >>> density.parse("3.0").meaning
+    'Heterogeneously dense'
+    >>> density.compare(3) == density.compare("3.0")
+    True
     """
 
-    return Parser(f"code:{vocabulary.name}", vocabulary.decode, "string",
-                  compare=_comparing(code))
+    def convert(value: Any) -> Optional[Code]:
+        return vocabulary.decode(source_code(value, uppercase=uppercase))
+
+    return Parser(f"code:{vocabulary.name}", convert, "string",
+                  compare=_comparing(source_code))
 
 
 def enum_parser[E: Enum](enum: Type[E]) -> Parser[E]:
@@ -297,11 +376,35 @@ def enum_parser[E: Enum](enum: Type[E]) -> Parser[E]:
     return Parser(f"enum:{enum.__name__}", convert, "string", unknown=unknown)
 
 
+def lenient_enum_parser[E: Enum](enum: Type[E]) -> Parser[E]:
+    """Parser reading a coercible enum that never fails on a populated value.
+
+    For source columns whose valid codes outnumber the enum, such as DICOM
+    ``ViewPosition`` (``XCCM``, ``AT``, ``SPECIMEN`` ...) or EMBED
+    ``FinalImageType`` (``ROI_SSC``, ``other``). An unrecognized code reads as
+    the UNKNOWN member and is not a ``value_parse`` error; the code itself is
+    kept by a text view of the same column and in ``source_values``.
+
+    Examples
+    --------
+    >>> from embed_data_graph.core.primitives import ViewPosition
+    >>> lenient_enum_parser(ViewPosition).parse("XCCM")
+    <ViewPosition.UNKNOWN: 'UNKNOWN'>
+    """
+
+    unknown = getattr(enum, "UNKNOWN", None)
+    coerce: Callable[[Any], E] = getattr(enum, "coerce")
+    return Parser(f"lenient_enum:{enum.__name__}", coerce, "string", compare=_comparing(code), unknown=unknown)
+
+
 # -- plausibility ranges (CORE-10) -----------------------------------------------
 
 HISTORY_AGE: Parser[float] = Parser("history_age", number, "number", bounds=lambda: (0, 130))
 """Reported age in a patient history, 0–130."""
-EXAM_AGE: Parser[float] = Parser("exam_age", number, "number", bounds=lambda: (1, 89))
+LIFE_EVENT_AGE: Parser[float] = Parser("life_event_age", number, "number", compare=_comparing(number),
+                                       not_reported=frozenset({0}))
+"""Reported age at menarche, menopause or first pregnancy; 0 means not reported (K7)."""
+EXAM_AGE: Parser[float] = Parser("exam_age", number, "number", compare=_comparing(number), bounds=lambda: (1, 89))
 """Patient age at exam; EMBED top-codes at 89, and zero is a data-quality error."""
 BIRTH_YEAR: Parser[int] = Parser("birth_year", whole_number, "integer", bounds=lambda: (1800, date.today().year))
 """Birth year, 1800 to the current year."""

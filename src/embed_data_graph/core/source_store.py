@@ -19,9 +19,13 @@ shared layout stays shared within one copy or pickle.
 
 from __future__ import annotations
 
+import ast
+import re
 from dataclasses import dataclass
+from math import isfinite
+from numbers import Real
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, Hashable, Iterable, Iterator, List, Mapping, Optional, Tuple
 
 if TYPE_CHECKING:
     from embed_data_graph.core.identity import Space
@@ -36,6 +40,7 @@ __all__ = [
     "SourceValue",
     "SourceValues",
     "put_segment",
+    "raw_values_agree",
 ]
 
 
@@ -280,6 +285,100 @@ def _same(left: Any, right: Any) -> bool:
         return left is right
 
 
+# Numeric text without leading zeros, which can be meaningful in codes ("030").
+_NUMBER_TEXT = re.compile(r"[+-]?(?:(?:0|[1-9]\d*)(?:\.\d*)?|\.\d+)")
+
+
+def _number_key(value: float) -> str:
+    return str(int(value)) if value.is_integer() else repr(value)
+
+
+def _format_key(value: Any) -> Hashable:
+    """A raw value with its representation removed: numbers, numeric text and containers."""
+
+    item = getattr(value, "item", None)
+    if callable(item) and not isinstance(value, (str, bytes, list, tuple)):
+        try:
+            value = item()
+        except (TypeError, ValueError):
+            pass
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, Real):
+        number = float(value)
+        return _number_key(number) if isfinite(number) else repr(value)
+    if isinstance(value, (list, tuple)):
+        return tuple(_format_key(part) for part in value)
+    if isinstance(value, str):
+        text = value.strip()
+        if _NUMBER_TEXT.fullmatch(text):
+            return _number_key(float(text))
+        if text[:1] in "[(" and text[-1:] in "])":
+            try:
+                parsed = ast.literal_eval(text)
+            except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+                return text
+            if isinstance(parsed, (list, tuple)):
+                return _format_key(parsed)
+        return text
+    try:
+        hash(value)
+    except TypeError:
+        return repr(value)
+    return value  # type: ignore[no-any-return]
+
+
+def _whole_seconds(value: Any) -> Hashable:
+    """A DICOM time (``HHMMSS.FFFFFF``) to whole seconds; padding and fraction ignored."""
+
+    try:
+        return int(float(str(value).strip()))
+    except (TypeError, ValueError, OverflowError):
+        return _format_key(value)
+
+
+_COLUMN_KEYS: Mapping[str, Callable[[Any], Hashable]] = {
+    # v1c truncates ContentTime to whole seconds; v1b keeps the fraction (S1-018).
+    "ContentTime": _whole_seconds,
+}
+
+
+def raw_values_agree(column: str, left: Any, right: Any) -> bool:
+    """Whether two raw values of one column say the same thing in different spellings.
+
+    Releases and readers spell one value differently: ``2153``, ``2153.0`` and
+    ``"2153.0"``; a CSV list ``"[[1, 2, 3, 4]]"`` and the tuple
+    ``((1, 2, 3, 4),)``; v1b's ``ContentTime`` with a fraction of a second and
+    v1c's without. Such values agree, so loading releases together does not
+    report a conflict on every image. Text is otherwise compared exactly
+    (stripped; case and leading zeros count).
+
+    Parameters
+    ----------
+    column : str
+        Source column name; a few DICOM columns compare by their own rule
+        (``ContentTime`` by whole seconds).
+    left, right : object
+        Raw cell values.
+
+    Examples
+    --------
+    >>> raw_values_agree("ProcedureCode", "2153", 2153.0)
+    True
+    >>> raw_values_agree("ROI_coords", "[[1, 2, 3, 4]]", ((1, 2, 3, 4),))
+    True
+    >>> raw_values_agree("ContentTime", "093015.25", 93015)
+    True
+    >>> raw_values_agree("side", "L", "R"), raw_values_agree("code", "030", "30")
+    (False, False)
+    """
+
+    if _same(left, right):
+        return True
+    key = _COLUMN_KEYS.get(column, _format_key)
+    return bool(key(left) == key(right))
+
+
 class SourceValues(Mapping[str, SourceValue]):
     """Read-only view of every source column an entity holds.
 
@@ -297,7 +396,8 @@ class SourceValues(Mapping[str, SourceValue]):
         The entity's segments, in load order.
     same : callable, optional
         Equality test between two raw values from different segments. Default
-        ``==``.
+        None: ``raw_values_agree`` for the column, so spellings of one value
+        (``2153`` and ``"2153.0"``) merge.
     primary_space : {"anon", "orig"} or None, optional
         Primary space of the owning graph, which sets the default spaces of
         ``to_dict``. Default None (a detached entity), read as ``"anon"``.
@@ -317,7 +417,7 @@ class SourceValues(Mapping[str, SourceValue]):
     __slots__ = ("_segments", "_same", "_merged", "_primary_space")
 
     def __init__(self, segments: Tuple[Segment, ...] = (),
-                 same: Callable[[Any, Any], bool] = _same, *,
+                 same: Optional[Callable[[Any, Any], bool]] = None, *,
                  primary_space: Optional["Space"] = None) -> None:
         self._segments = tuple(segments)
         self._same = same
@@ -334,10 +434,13 @@ class SourceValues(Mapping[str, SourceValue]):
         return self._merged
 
     def _merge(self, column: str, entries: List[Tuple[Provenance, Optional[str], Any]]) -> SourceValue:
+        same = self._same
         candidates: List[Any] = []
         for _, _, value in entries:
             for item in (value.candidates if isinstance(value, Conflict) else (value,)):
-                if item is not None and not any(self._same(item, seen) for seen in candidates):
+                if item is not None and not any(
+                        same(item, seen) if same is not None else raw_values_agree(column, item, seen)
+                        for seen in candidates):
                     candidates.append(item)
         conflicted = len(candidates) > 1 or any(isinstance(value, Conflict) for _, _, value in entries)
         return SourceValue(

@@ -24,16 +24,16 @@ questions, answered here once:
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Callable, Dict, Hashable, Iterable, List, Mapping, MutableMapping, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Hashable, Iterable, List, Mapping, MutableMapping, Optional, Set, Tuple, Union
 
-from embed_data_graph.core.parsers import is_missing, scalar
+from embed_data_graph.core.parsers import ParseError, Parser, is_missing, scalar
 from embed_data_graph.core.source import Issue
 from embed_data_graph.sources.embed.issue_codes import issue
 
-Converter = Callable[[Any], Any]
+Converter = Union[Callable[[Any], Any], Parser[Any]]
 Comparison = Callable[[Any], Optional[Hashable]]
 
-__all__ = ["combine", "for_mode", "is_unknown", "reconcile_merge", "same"]
+__all__ = ["Converter", "combine", "for_mode", "is_unknown", "reconcile_merge", "same"]
 
 
 def same(left: Any, right: Any) -> bool:
@@ -88,9 +88,11 @@ def combine(
     issues : list
         Receives ``value_parse`` and ``conflicting_value`` issues.
     convert : mapping, optional
-        Field to converter. A converter returns the typed value or None (or
-        raises) when it cannot read a populated cell. Fields without one keep
-        the unboxed cell.
+        Field to converter. A ``Parser`` raises ``ParseError`` for a populated
+        cell it cannot read and returns None for a value the source writes for
+        "not reported", which then carries no fact. A plain converter returns
+        the typed value, or None (or raises) when it cannot read a populated
+        cell. Fields without one keep the unboxed cell.
     compare : callable, optional
         Maps a value to the key it is compared by; None means missing. Default
         compares values with ``same``.
@@ -117,7 +119,17 @@ def combine(
                 continue
             value = raw
             converter = (convert or {}).get(field)
-            if converter is not None:
+            if isinstance(converter, Parser):
+                try:
+                    value = converter.parse(raw)
+                except ParseError:
+                    value = None
+                    if field not in unparsed:
+                        unparsed.add(field)
+                        issues.append(issue("value_parse", "A populated value could not be parsed and became unknown", subject=_subject(grain, key), context=_context(grain, key, field, value=raw, parser=converter.name)))
+                if value is None:
+                    continue
+            elif converter is not None:
                 try:
                     value = converter(raw)
                 except (TypeError, ValueError, OverflowError, ArithmeticError):

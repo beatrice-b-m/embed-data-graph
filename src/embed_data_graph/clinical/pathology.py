@@ -7,7 +7,9 @@ from enum import IntEnum
 from typing import TYPE_CHECKING, Any, Dict, Hashable, Iterable, Mapping, Optional, Set, Tuple
 
 from embed_data_graph.core.codes import Code
+from embed_data_graph.core.dates import parse_clinical_day
 from embed_data_graph.core.identity import Space, SpaceIds
+from embed_data_graph.core.parsers import source_code
 from embed_data_graph.core.entity import MutableEntity, Reference
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.source import SourceRef, optional_source
@@ -125,6 +127,8 @@ class Pathology(MutableEntity):
         Severity as supplied, kept even when invalid (such as code 6).
     report_documented_date : str or None, optional
         Provisional pathology report date; never a diagnosis or event date.
+        The loader stores the reported day as ISO ``YYYY-MM-DD`` text, or the
+        stripped text when it is outside the clinical date grammar.
     descriptors : iterable of PathologyObservation, optional
         Descriptor slots in source order, duplicates kept.
     procedure_references, finding_references, exam_references : iterable, optional
@@ -390,27 +394,28 @@ class RegistryFacts:
 
     @property
     def diagnosis_date(self) -> Optional[str]:
-        """Registry diagnosis date as ISO text, or None.
+        """Registry diagnosis date as ISO ``YYYY-MM-DD`` text, or None.
+
+        Read with the clinical date grammar, so ``20200102``, ``"2020-01-02
+        00:00:00"`` and a datetime give one day; text outside the grammar is
+        None here and stays in ``payload``.
 
         Day-precise but sometimes the cancer surgery date rather than an
         earlier positive biopsy, so it can fall after the first pathology
         evidence; keep its registry source with it.
         """
 
-        value = self.payload.get("diagnosis_date")
-        if value is None:
-            return None
-        isoformat = getattr(value, "isoformat", None)
-        text = isoformat() if callable(isoformat) else str(value)
-        return text.strip()[:10] or None
+        day = parse_clinical_day(self.payload.get("diagnosis_date"))
+        return None if day is None else day.isoformat()
 
     @property
     def laterality(self) -> Laterality:
         """Tumor side from the registry laterality code.
 
-        Codes 1, 2 and 4 are right, left and bilateral. Every other code
-        (0 not paired, 3 one side unspecified, 5 midline, 9 unknown) and a
-        missing value are UNKNOWN; the code itself is ``source_laterality``.
+        The column holds NAACCR laterality codes, not side letters: 1, 2
+        and 4 are right, left and bilateral. Every other code (0 not paired,
+        3 one side unspecified, 5 midline, 9 unknown) and a missing value are
+        UNKNOWN; the code itself is ``source_laterality``.
         """
 
         code = _whole(self.payload.get("laterality"))
@@ -418,7 +423,7 @@ class RegistryFacts:
 
     @property
     def source_laterality(self) -> Optional[str]:
-        """Registry laterality code as reported."""
+        """Registry NAACCR laterality code as reported; ``"1.0"`` reads as ``"1"``."""
 
         return _code_text(self.payload.get("laterality"))
 
@@ -474,19 +479,28 @@ class RegistryFacts:
 
     @property
     def estrogen_receptor(self) -> Optional[Code]:
-        """Registry ER code without a meaning (0 negative, 1 positive, 7 ordered, 9 unavailable)."""
+        """Registry ER code without a meaning.
+
+        0 negative, 1 positive, 7 ordered, 9 unavailable. Code 30 also
+        occurs: the collaborative-stage "030 borderline" code passed through
+        without mapping (K10). Decimal text such as ``"1.0"`` reads as ``"1"``.
+        """
 
         return Code.coerce(_code_text(self.payload.get("estrogen_receptor")))
 
     @property
     def progesterone_receptor(self) -> Optional[Code]:
-        """Registry PR code without a meaning, on the ER code scale."""
+        """Registry PR code without a meaning, on the ER code scale (code 30 included)."""
 
         return Code.coerce(_code_text(self.payload.get("progesterone_receptor")))
 
     @property
     def her2(self) -> Optional[Code]:
-        """Registry HER2 code without a meaning (0 negative or equivocal; 30 unresolved)."""
+        """Registry HER2 code without a meaning, on the ER code scale.
+
+        Code 30 is the collaborative-stage "030 borderline" code passed
+        through without mapping; it occurs in ER and PR as well (K10).
+        """
 
         return Code.coerce(_code_text(self.payload.get("her2")))
 
@@ -508,16 +522,16 @@ def _whole(value: Any) -> Optional[int]:
 
 
 def _code_text(value: Any) -> Optional[str]:
-    """Return a reported code as text; whole floats such as 8500.0 read as ``"8500"``."""
+    """Return a reported code as text, keeping its case.
 
-    if value is None or isinstance(value, bool):
+    Whole numbers read as integer text whether they arrive as numbers or as
+    decimal text (S4-007): ``8500.0`` and ``"1.0"`` read as ``"8500"`` and
+    ``"1"``. Booleans and missing values are None.
+    """
+
+    if isinstance(value, bool):
         return None
-    if isinstance(value, float) and value != value:
-        return None
-    if isinstance(value, float) and value.is_integer():
-        return str(int(value))
-    text = str(value).strip()
-    return text or None
+    return source_code(value, uppercase=False)
 
 
 class CancerRegistryEntry(RegistryFacts, MutableEntity):

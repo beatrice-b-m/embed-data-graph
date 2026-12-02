@@ -99,6 +99,5 @@ def test_unknown_location_codes_are_reported_with_or_without_source_keys(source_
     )
 
     finding = report.graph.finding("A1", "1")
-    warning_codes = {warning.code for warning in finding.normalization_warnings}
+    warning_codes = {issue.code for issue in report.issues if issue.subject == ("finding", finding.key)}
     assert {"unknown_location_code", "unknown_depth_code"} <= warning_codes
-    assert warning_codes <= {issue.code for issue in report.issues}
