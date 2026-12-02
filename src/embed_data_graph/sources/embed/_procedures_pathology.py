@@ -126,7 +126,9 @@ def normalize_pathology(
         ``malignant``, ``severity``, ``raw_severity``,
         ``report_documented_date``, ``biopsy_location``), and descriptor slots 1-10 in slot order
         with duplicates kept. A severity outside the 0-5 scale is kept only as
-        ``raw_severity``. No clinical event identity is inferred.
+        ``raw_severity``. ``report_documented_date`` is ISO ``YYYY-MM-DD``
+        text, or absent when the source text is outside the clinical date
+        grammar. No clinical event identity is inferred.
     """
 
     observations = tuple(
@@ -147,8 +149,10 @@ def normalize_pathology(
         "malignant": _optional_bool(cell(row, columns.get("malignant"))),
         "severity": _severity(raw_severity),
         "raw_severity": raw_severity,
-        # The reported day as ISO text, like the procedure date (S3-014).
-        "report_documented_date": canonical_procedure_date(cell(row, columns.get("report_documented_date")))[0],
+        # The reported day as ISO text (S3-014). Unreadable text is None here;
+        # the loader reports it with value_parse and the raw text stays in
+        # source_values.
+        "report_documented_date": _iso_day(cell(row, columns.get("report_documented_date"))),
         # MagView loc: breast-location codes, comma-separated (S4-009).
         "biopsy_location": BREAST_LOCATION.decode(source_code(cell(row, columns.get("biopsy_location")))),
     }
@@ -178,6 +182,11 @@ def _optional_bool(value: Any) -> Optional[bool]:
     if text in {"N", "NO", "FALSE", "0", "BENIGN"}:
         return False
     return None
+
+
+def _iso_day(value: Any) -> Optional[str]:
+    day = parse_clinical_day(value)
+    return None if day is None else day.isoformat()
 
 
 def canonical_procedure_date(value: Any) -> tuple[Optional[str], bool]:

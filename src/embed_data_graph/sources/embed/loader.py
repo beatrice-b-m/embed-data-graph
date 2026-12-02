@@ -591,7 +591,7 @@ def _retain_invalid_accessions(
     columns: Mapping[str, Mapping[str, Optional[str]]], invalid: set[Optional[str]],
     mode: str, parents: str, issues: list[Issue],
 ) -> dict[str, list[_InputRow]]:
-    from embed_data_graph.sources.embed.clinical import _invalid_accession_clinical_records
+    from embed_data_graph.sources.embed.clinical import _invalid_accession_clinical_records, record_date_issues
 
     result: dict[str, list[_InputRow]] = {}
     for table, rows in tables.items():
@@ -626,9 +626,13 @@ def _retain_invalid_accessions(
                       if physical is not None and physical in row.mapping}
             record = InvalidAccessionRecord(patient_id, accession, table, values, row.source)
             snapshots.setdefault(patient_id, []).append(record)
-            clinical_snapshots.setdefault(patient_id, []).extend(
-                _invalid_accession_clinical_records(row.mapping, table, columns)
-            )
+            clinical = _invalid_accession_clinical_records(row.mapping, table, columns)
+            clinical_snapshots.setdefault(patient_id, []).extend(clinical)
+            for clinical_record in clinical:
+                issues.extend(record_date_issues(
+                    clinical_record, ("invalid_accession_clinical", table, ("patient", patient_id)),
+                    columns["pathology" if table == "pathology" or clinical_record.kind == "pathology" else "procedures"],
+                    ("patient", patient_id) if patient_id is not None else None))
             issues.append(issue("invalid_accession", "Invalid accession retained without an exam identity", source=row.source, subject=("patient", patient_id) if patient_id is not None else None, context={"patient_id": patient_id, "accession_number": accession, "table": table}))
         if context_rows:
             issues.append(issue("invalid_accession_context", "Rows with an invalid accession loaded without an exam link", context={"table": table, "rows": context_rows}))

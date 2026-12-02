@@ -312,8 +312,8 @@ def test_unkeyed_registry_projects_same_typed_facts_as_keyed_registry():
         assert subset.records("unresolved") == graph.records("unresolved")
 
 
-@pytest.mark.parametrize("value, expected_code", [(None, "missing_date"), ("bad", "invalid_date"), ("2021-05-01junk", "invalid_date"), ("2021-05-01", None)])
-def test_unresolved_date_diagnostics_only_check_applicable_fields(value, expected_code):
+@pytest.mark.parametrize("value, reported", [(None, False), ("bad", True), ("2021-05-01junk", True), ("2021-05-01", False)])
+def test_unresolved_dates_are_checked_at_load_for_applicable_fields_only(value, reported):
     graph = load_embed(
         registry=[{"empi_anon": "P", "DATE_OF_DIAGNOSIS_ANON": value}],
         magview=[{"empi_anon": "P", "acc_anon": "A", "numfind": None, "asses": "A"},
@@ -324,11 +324,13 @@ def test_unresolved_date_diagnostics_only_check_applicable_fields(value, expecte
     ).graph
     issues = graph.records("issues")
     for record in graph.records("unresolved"):
-        relevant = [r for r in issues if r["entity_key"] == record["record_key"] and r["code"] in {"missing_date", "invalid_date"}]
-        applicable = {"registry": {"diagnosis_date"}, "procedure": {"performed_date"},
+        relevant = [r for r in issues if r["entity_key"] == record["record_key"] and r["code"] == "value_parse"]
+        applicable = {"procedure": {"performed_date"},
                       "pathology": {"performed_date", "report_documented_date"}}.get(record["kind"], set())
-        assert {r["field"] for r in relevant} == (applicable if expected_code else set())
-        assert all(r["code"] == expected_code for r in relevant)
+        assert {r["field"] for r in relevant} == (applicable if reported else set())
+    # Unkeyed registry entries are patient records: their date issue names the patient.
+    registry = [r for r in issues if r["code"] == "value_parse" and r["field"] == "diagnosis_date"]
+    assert [r["kind"] for r in registry] == (["patient"] if reported else [])
 
 
 def test_incomplete_evidence_respects_column_overrides_and_refresh():

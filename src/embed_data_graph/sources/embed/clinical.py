@@ -26,6 +26,7 @@ from embed_data_graph.clinical.patients import Patient
 from embed_data_graph.clinical.procedures import Procedure
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.graph import DatasetGraph, Level
+from embed_data_graph.core.parsers import CLINICAL_DAY, ParseError
 from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.source import Issue
 from embed_data_graph.sources.embed.issue_codes import issue, registered
@@ -89,6 +90,8 @@ class _Snapshot:
             self.issues.append(issue("ambiguous_finding_reference", "Clinical record retains its exam; finding needs review", context={"record_kind": kind, "unresolved_address": address,
                          "unresolved_record": record.to_dict(), "finding_key": original_attachment[1],
                          "candidates": candidates}))
+        self.issues.extend(record_date_issues(record, address, columns,
+                                              _unresolved_subject(attachment, record.patient_id)))
         bound = physical_columns(columns, missing)
         named = ", ".join(f"{name} ({column or 'unbound'})" for name, column in bound.items())
         self.issues.append(
@@ -208,6 +211,49 @@ def _report_parse_issues(state: _Snapshot, found: Iterable[Issue]) -> None:
             state.issues.append(item)
 
 
+def date_parse_issue(
+    raw: Any, *, grain: str, identity: Any, field: str, subject: Optional[Tuple[str, Hashable]],
+    **context: Any,
+) -> Optional[Issue]:
+    """Return ``value_parse`` when ``raw`` is populated but not a clinical date, else None.
+
+    Dates the adapters keep (pathology report date, registry diagnosis date,
+    an unresolved record's dates) are checked here, at load, like every view;
+    projection no longer reports dates.
+    """
+
+    try:
+        CLINICAL_DAY.parse(raw)
+    except ParseError:
+        return issue("value_parse", "A populated value could not be parsed and became unknown", subject=subject,
+                     context={"grain": grain, "identity": identity, "field": field, "parser": CLINICAL_DAY.name,
+                              "value": raw, **context})
+    return None
+
+
+_RECORD_DATES = {"procedure": ("performed_date",), "pathology": ("performed_date", "report_documented_date")}
+
+
+def record_date_issues(
+    record: UnresolvedClinicalRecord, address: Any, columns: ColumnMap,
+    subject: Optional[Tuple[str, Hashable]],
+) -> List[Issue]:
+    """``value_parse`` for each unreadable date of one unresolved clinical record.
+
+    The context names the record's address and marker, so projection reports
+    the issue on the record's ``unresolved`` row.
+    """
+
+    found = []
+    marker = record.to_dict()
+    for name in _RECORD_DATES.get(record.kind, ()):
+        column = columns.get(name, columns.get("procedure_date")) if name == "performed_date" else columns.get(name)
+        found.append(date_parse_issue(cell(record.payload, column), grain=record.kind, identity=None, field=name,
+                                      subject=subject, column=column, unresolved_address=address,
+                                      unresolved_record=marker))
+    return [item for item in found if item is not None]
+
+
 def _collect_pathology(
     state: _Snapshot,
     row: Mapping[str, Any],
@@ -285,6 +331,11 @@ def _apply_pathology(state: _Snapshot, key: Hashable, group: List[_PathologyRow]
         for item in group
     ]
     values, conflicts = _combine(scalar_columns, state.issues, key, "pathology")
+    unreadable = date_parse_issue(values.get("report_documented_date"), grain="pathology", identity=key,
+                                  field="report_documented_date", subject=("pathology", key),
+                                  column=group[0].columns.get("report_documented_date"))
+    if unreadable is not None:
+        state.issues.append(unreadable)
     normalized, _ = normalize_pathology(values, {name: name for name in values})
     updates = {name: normalized.get(name) for name in values}
     if "severity" in values:
@@ -415,6 +466,11 @@ def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns
     _apply_unkeyed_registry(state, unkeyed, payload_columns)
     for key, group in grouped.items():
         payload, conflicts = _combine([(row, payload_columns) for row in group], state.issues, key, "registry")
+        unreadable = date_parse_issue(payload.get("diagnosis_date"), grain="registry", identity=key,
+                                      field="diagnosis_date", subject=("registry", key),
+                                      column=payload_columns.get("diagnosis_date"))
+        if unreadable is not None:
+            state.issues.append(unreadable)
         group_id = {"registry_id": identifier(payload.pop("registry_id"))} if "registry_id" in payload else {}
         entity = state.graph.get("registry", key)
         if entity is None:
@@ -451,6 +507,12 @@ def _apply_unkeyed_registry(
         entries = []
         for row in rows:
             payload, _ = _combine([(row, payload_columns)], state.issues, (patient_id, None))
+            unreadable = date_parse_issue(payload.get("diagnosis_date"), grain="registry",
+                                          identity=(patient_id, None), field="diagnosis_date",
+                                          subject=("patient", patient_id),
+                                          column=payload_columns.get("diagnosis_date"))
+            if unreadable is not None:
+                state.issues.append(unreadable)
             entries.append(UnkeyedRegistryEntry(payload))
         patient.set_unkeyed_registry_entries(entries)
         loaded += len(entries)
