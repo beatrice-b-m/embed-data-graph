@@ -1214,7 +1214,15 @@ def _load_findings(
             # A supplied null side is a populated bilateral fact, so merge
             # applies it like any other supplied value.
             fields["laterality"] = laterality
-        record_type = _finding_record_type(fields.get("record_type"), source_numbers.get(key, finding_number))
+        source_number = source_numbers.get(key, finding_number)
+        record_type = _finding_record_type(fields.get("record_type"), source_number)
+        if source_number == "0":
+            # Probably not a valid finding number, but unconfirmed: load it
+            # like any finding and flag it so users can filter (maintainer, C0).
+            issues.append(issue("unexpected_finding_number", "Finding number 0 is not a known EMBED finding number",
+                                subject=("finding", key), source=_semantic_source(group),
+                                context={"grain": "finding", "identity": key, "field": "finding_number",
+                                         "value": source_number}))
         interpretation = _interpretation(
             fields.get("assessment"),
             fields.get("recommendation"),

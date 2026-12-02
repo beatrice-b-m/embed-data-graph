@@ -404,6 +404,9 @@ other space (subject the entity; `grain`, `identity`, `field`, `candidates`);
 and a row identifier that pairs with several entities (`table`, `ordinal`,
 `column`, `grain`, `candidates`). The last two name both spaces: `space` holds
 the identifier being paired, `partner_space` the candidates.
+`unexpected_finding_number` flags a finding loaded from MagView `numfind` 0,
+which is probably not a valid finding number; the finding loads like any
+other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 
 | Code | Severity | Group |
 |---|---|---|
@@ -428,6 +431,7 @@ the identifier being paired, `partner_space` the candidates.
 | `missing_reported_procedure_history_identity` | error | identity |
 | `missing_cancer_history_identity` | error | identity |
 | `duplicate_finding_number` | error | identity |
+| `unexpected_finding_number` | warning | identity |
 | `exam_patient_conflict` | error | identity |
 | `series_patient_conflict` | error | identity |
 | `unkeyed_merge_requires_identity` | error | identity |
