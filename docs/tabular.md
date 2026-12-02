@@ -123,6 +123,26 @@ For entity rows, `incomplete` marks a missing resolved parent/owner, or patholog
 with no procedure date/side in its identity. It does not certify clinical
 completeness. A source claim is never promoted to ownership by projection.
 
+## Raw source columns
+
+Every source column the loader bound stays on its entity (`entity.source_values`).
+To project them, pass `source_columns=` to `records`, `table` or `tables`:
+`True` appends one `src.<column>` column per source column the projected
+entities hold, in first-loaded order; a list such as `["PixelSpacing", "KVP"]`
+appends exactly those, in that order, null where an entity holds none. They
+follow the typed columns, keep the physical source name after the `src.`
+prefix (so `src.Rows` never collides with `height`), have logical type
+`scalar` (object dtype) and are the raw values: unparsed text or numbers as
+read, dates as ISO text. A column the sources disagree on is the JSON text
+`{"conflict": [candidate, ...]}`; parse it with `json.loads`. `spaces=` chooses
+which identity spaces' identifier columns appear, as on
+`SourceValues.to_dict` (default: the primary space plus `anon`).
+
+They are opt-in and not part of `table_schema`, because they change with the
+tables and releases loaded. Only entity grain tables take them; `tables()`
+leaves its other tables unchanged. There is no long source-values table:
+`entity.to_dict(source=True)` exports the same values per entity.
+
 ## Dates, codes and diagnostics
 
 Date columns use the library's clinical date grammar: ISO dates/timestamps
