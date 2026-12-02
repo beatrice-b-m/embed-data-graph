@@ -147,7 +147,8 @@ def normalize_pathology(
         "malignant": _optional_bool(cell(row, columns.get("malignant"))),
         "severity": _severity(raw_severity),
         "raw_severity": raw_severity,
-        "report_documented_date": text(cell(row, columns.get("report_documented_date"))),
+        # The reported day as ISO text, like the procedure date (S3-014).
+        "report_documented_date": canonical_procedure_date(cell(row, columns.get("report_documented_date")))[0],
     }
     return {name: value for name, value in values.items() if value is not None}, observations
 

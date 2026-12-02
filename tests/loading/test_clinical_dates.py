@@ -47,3 +47,15 @@ def test_exam_date_is_the_reported_day_as_iso_text(study_date):
     """S3-014: every date form gives one ISO day, so parquet and CSV reads agree."""
 
     assert _graph(study_date).exam("A").exam_date == "2020-03-04"
+
+
+def test_pathology_report_and_registry_diagnosis_dates_are_iso_days():
+    """S3-014: every bound clinical date reads through the shared grammar."""
+
+    row = {"empi_anon": "P", "acc_anon": "A", "numfind": "1", "procdate_anon": "2020-01-05", "type": "biopsy",
+           "bside": "L", "path1": "IDC", "pdate_anon": "2020-01-07 00:00:00"}
+    (bundle,) = load_embed(magview=[row]).graph.pathology
+    assert bundle.report_documented_date == "2020-01-07"
+    registry = load_embed(registry=[{"empi_anon": "P", "TUMOR_RECORD_NUMBER": 1,
+                                     "DATE_OF_DIAGNOSIS_ANON": "20200109"}]).graph.registry_entry("P", "1")
+    assert registry.diagnosis_date == "2020-01-09"

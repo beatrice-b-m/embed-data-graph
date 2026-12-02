@@ -96,6 +96,7 @@ the table is compiled at release.
 - kind: behavior | old: `value_parse` and `conflicting_value` for exam fields compared decoded values without normalization and were emitted with the exam rows | new: candidates compare through each parser (`2` and `"2.0"` agree; dates by day) and the issues are emitted after routing, with `column` and `parser` in `value_parse` context | action: none | silent: yes
 - kind: behavior | old: a menarche or menopause age of 0 loaded as age 0; `pregnancyage_anon` was not bound | new: a life-event age of 0 is not reported and records None (`LIFE_EVENT_AGE`, K7; the 0 stays in `source_values`); `pregnancy_age <- pregnancyage_anon` is a new intake attribute observation; `live_births` 0 stays a real 0; `Unknown` and `Not Recorded` stay distinct values | action: drop local zero-age filters | silent: yes
 - kind: rename | old: `body_measurement_numeric_parse` (context `patient_id`, `measure`, `value`) | new: `value_parse` with `grain="body_measurement"`, `identity`, `field` (the measure), `parser`, `value` | action: filter `value_parse` | silent: no
+- kind: behavior | old: `Pathology.report_documented_date` kept the source text and `CancerRegistryEntry.diagnosis_date` cut the text to ten characters (`"20200109"` stayed `"20200109"`) | new: both are the reported day as ISO `YYYY-MM-DD` through the clinical grammar; unreadable report-date text is kept stripped, and an unreadable diagnosis date reads as None (the payload keeps it) | action: none | silent: yes
 
 ### Faster graph loading and tabular projection
 

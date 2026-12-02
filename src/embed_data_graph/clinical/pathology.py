@@ -7,6 +7,7 @@ from enum import IntEnum
 from typing import TYPE_CHECKING, Any, Dict, Hashable, Iterable, Mapping, Optional, Set, Tuple
 
 from embed_data_graph.core.codes import Code
+from embed_data_graph.core.dates import parse_clinical_day
 from embed_data_graph.core.identity import Space, SpaceIds
 from embed_data_graph.core.parsers import source_code
 from embed_data_graph.core.entity import MutableEntity, Reference
@@ -126,6 +127,8 @@ class Pathology(MutableEntity):
         Severity as supplied, kept even when invalid (such as code 6).
     report_documented_date : str or None, optional
         Provisional pathology report date; never a diagnosis or event date.
+        The loader stores the reported day as ISO ``YYYY-MM-DD`` text, or the
+        stripped text when it is outside the clinical date grammar.
     descriptors : iterable of PathologyObservation, optional
         Descriptor slots in source order, duplicates kept.
     procedure_references, finding_references, exam_references : iterable, optional
@@ -391,19 +394,19 @@ class RegistryFacts:
 
     @property
     def diagnosis_date(self) -> Optional[str]:
-        """Registry diagnosis date as ISO text, or None.
+        """Registry diagnosis date as ISO ``YYYY-MM-DD`` text, or None.
+
+        Read with the clinical date grammar, so ``20200102``, ``"2020-01-02
+        00:00:00"`` and a datetime give one day; text outside the grammar is
+        None here and stays in ``payload``.
 
         Day-precise but sometimes the cancer surgery date rather than an
         earlier positive biopsy, so it can fall after the first pathology
         evidence; keep its registry source with it.
         """
 
-        value = self.payload.get("diagnosis_date")
-        if value is None:
-            return None
-        isoformat = getattr(value, "isoformat", None)
-        text = isoformat() if callable(isoformat) else str(value)
-        return text.strip()[:10] or None
+        day = parse_clinical_day(self.payload.get("diagnosis_date"))
+        return None if day is None else day.isoformat()
 
     @property
     def laterality(self) -> Laterality:
