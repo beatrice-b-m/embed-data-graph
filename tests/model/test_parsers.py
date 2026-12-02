@@ -8,7 +8,8 @@ from embed_data_graph import Laterality, Patient, validate
 from embed_data_graph.core.anatomy import ClockFacePosition
 from embed_data_graph.core.codes import Vocabulary
 from embed_data_graph.core.parsers import (
-    CLINICAL_DAY, FLAG01, IDENTIFIER, NUMBER, WHOLE_NUMBER, ParseError, enum_parser, vocabulary_parser,
+    CLINICAL_DAY, FLAG01, IDENTIFIER, NUMBER, WHOLE_NUMBER, ParseError, enum_parser, source_code,
+    vocabulary_parser,
 )
 
 
@@ -46,6 +47,23 @@ def test_enum_and_vocabulary_parsers():
         side.parse("sideways")
     decoded = vocabulary_parser(Vocabulary("demo", {"B": "Biopsy"})).parse(" b ")
     assert decoded.meaning == "Biopsy"
+
+
+@pytest.mark.parametrize("raw, expected", [
+    (1, "1"), (1.0, "1"), ("1.0", "1"), (" 22.00 ", "22"), ("-5.0", "-5"), ("030", "030"), ("1.5", "1.5"),
+    (" b ", "B"), (None, None), ("  ", None),
+])
+def test_source_code_reads_whole_numbers_as_integer_text(raw, expected):
+    assert source_code(raw) == expected
+
+
+def test_vocabulary_parser_decodes_and_compares_through_source_code():
+    density = vocabulary_parser(Vocabulary("density", {"3": "Heterogeneously dense"}))
+    decoded = {density.parse(raw) for raw in (3, 3.0, "3", "3.0")}
+    assert len(decoded) == 1 and decoded.pop().meaning == "Heterogeneously dense"
+    assert len({density.compare(raw) for raw in (3, 3.0, "3", "3.0")}) == 1
+    label = vocabulary_parser(Vocabulary("type", {"SCREEN": "Screening"}), uppercase=False)
+    assert label.parse("Screen").code == "Screen" and label.compare("Screen") == label.compare("SCREEN")
 
 
 def test_ranges_apply_only_to_the_declaring_class():

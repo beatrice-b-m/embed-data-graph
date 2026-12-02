@@ -8,8 +8,8 @@ its typed value is when unknown, which logical column type it projects to,
 and, where one applies, its plausibility range for ``validate``.
 
 The plain normalization functions here (``identifier``, ``text``, ``code``,
-``whole_number``, ``number``) are what the EMBED adapter uses today; the
-parsers wrap them so later stages can declare views over source columns.
+``source_code``, ``whole_number``, ``number``) are what the EMBED adapter
+uses; the parsers wrap them so views can be declared over source columns.
 
 Examples
 --------
@@ -23,6 +23,7 @@ False
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
@@ -59,6 +60,7 @@ __all__ = [
     "number",
     "plausibility_checks",
     "scalar",
+    "source_code",
     "text",
     "vocabulary_parser",
     "whole_number",
@@ -111,6 +113,45 @@ def code(value: Any) -> Optional[str]:
 
     normalized = text(value)
     return None if normalized is None else normalized.upper()
+
+
+_WHOLE_TEXT = re.compile(r"([+-]?\d+)\.0+")
+
+
+def source_code(value: Any, *, uppercase: bool = True) -> Optional[str]:
+    """Return a source code as comparable text, or None when missing.
+
+    Whole numbers become their integer text, whether they arrive as numbers or
+    as decimal text: ``2``, ``2.0`` and ``"2.0"`` all become ``"2"``, and
+    ``"-5.0"`` becomes ``"-5"``. Only a trailing ``.0`` is removed, so leading
+    zeros (``"030"``) and real decimals (``"1.5"``) are kept as written. Other
+    text is trimmed and, unless ``uppercase`` is False, uppercased.
+
+    Parameters
+    ----------
+    value : object
+        A raw source cell: number, NumPy-like scalar or text.
+    uppercase : bool, default True
+        Uppercase text codes. False keeps the source case, for label-like
+        codes such as the exam type ``"screening and diagnostic"``.
+
+    Examples
+    --------
+    >>> source_code(1.0), source_code("1.0"), source_code(" b "), source_code("030")
+    ('1', '1', 'B', '030')
+    """
+
+    value = scalar(value)
+    if isinstance(value, Real) and not isinstance(value, bool) and isfinite(float(value)) \
+            and float(value).is_integer():
+        return str(int(float(value)))
+    normalized = text(value)
+    if normalized is None:
+        return None
+    whole = _WHOLE_TEXT.fullmatch(normalized)
+    if whole is not None:
+        return whole.group(1).lstrip("+") or "0"
+    return normalized.upper() if uppercase else normalized
 
 
 def identifier(value: Any) -> Optional[str]:
@@ -267,14 +308,37 @@ CLINICAL_DATETIME: Parser[datetime] = Parser("clinical_datetime", parse_clinical
 """Naive-UTC instant, by the shared clinical date grammar."""
 
 
-def vocabulary_parser(vocabulary: Vocabulary) -> Parser[Code]:
+def vocabulary_parser(vocabulary: Vocabulary, *, uppercase: bool = True) -> Parser[Code]:
     """Parser decoding a source code to a ``Code`` with its vocabulary meaning.
 
-    Unknown codes are kept with ``meaning=None``; they are not parse errors.
+    The raw value is read with ``source_code`` for both decoding and
+    comparison, so ``3``, ``3.0`` and ``"3.0"`` decode to the same ``Code("3")``
+    and never conflict. Unknown codes are kept with ``meaning=None``; they are
+    not parse errors.
+
+    Parameters
+    ----------
+    vocabulary : Vocabulary
+        The code list that supplies meanings.
+    uppercase : bool, default True
+        Uppercase the decoded code text; False keeps label-like codes in the
+        source case. The lookup and the comparison ignore case either way.
+
+    Examples
+    --------
+    >>> from embed_data_graph.core.codes import Vocabulary
+    >>> density = vocabulary_parser(Vocabulary("density", {"3": "Heterogeneously dense"}))
+    >>> density.parse("3.0").meaning
+    'Heterogeneously dense'
+    >>> density.compare(3) == density.compare("3.0")
+    True
     """
 
-    return Parser(f"code:{vocabulary.name}", vocabulary.decode, "string",
-                  compare=_comparing(code))
+    def convert(value: Any) -> Optional[Code]:
+        return vocabulary.decode(source_code(value, uppercase=uppercase))
+
+    return Parser(f"code:{vocabulary.name}", convert, "string",
+                  compare=_comparing(source_code))
 
 
 def enum_parser[E: Enum](enum: Type[E]) -> Parser[E]:

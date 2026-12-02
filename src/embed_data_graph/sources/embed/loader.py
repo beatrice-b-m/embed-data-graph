@@ -41,7 +41,6 @@ from embed_data_graph.sources.embed.issue_codes import issue, registered
 from embed_data_graph.sources.embed._rows import TableInput, TableNormalizationError, TableRecord, iter_records
 from embed_data_graph.sources.embed._values import (
     cell,
-    code,
     identifier,
     Claims,
     is_missing,
@@ -50,7 +49,7 @@ from embed_data_graph.sources.embed._values import (
     scalar,
     text,
 )
-from embed_data_graph.core.parsers import number
+from embed_data_graph.core.parsers import number, vocabulary_parser
 from embed_data_graph.sources.embed._reconcile import combine, for_mode, reconcile_merge, same as _same
 from embed_data_graph.sources.embed import vocabulary
 from embed_data_graph.sources.embed.columns import resolve_columns
@@ -1828,23 +1827,10 @@ FINDING_DESCRIPTORS: Mapping[str, Vocabulary] = {
 """Finding descriptors loaded into ``Finding.descriptors``, with the vocabulary decoding each."""
 
 
-def _source_code(value: Any) -> Optional[str]:
-    """Return a source code as text: whole numbers as ``"2"``, other text trimmed and uppercased."""
-
-    number = scalar(value)
-    if isinstance(number, Real) and not isinstance(number, bool) and float(number).is_integer():
-        return str(int(float(number)))
-    return code(number)
-
-
 def _decoder(table: Vocabulary, *, uppercase: bool = True) -> Callable[[Any], Optional[Code]]:
-    """Return a converter that decodes a source value with ``table``.
+    """Return a converter that decodes a source value with ``table`` (``vocabulary_parser``)."""
 
-    ``uppercase=False`` keeps the source case, for label-like codes such as the
-    exam type ``"screening and diagnostic"``; the lookup ignores case either way.
-    """
-
-    return lambda value: table.decode(_source_code(value) if uppercase else text(value))
+    return vocabulary_parser(table, uppercase=uppercase).parse
 
 
 def _finding_descriptors(

@@ -26,3 +26,13 @@ def test_real_disagreement_still_conflicts():
     report = load_embed(pathology=[dict(ROW, path_severity=1)], magview=[dict(ROW, path_severity=3)])
     conflict = next(i for i in report.issues if i.code == "conflicting_value")
     assert conflict.context["field"] == "severity"
+
+
+def test_float_text_codes_decode_like_whole_numbers():
+    """S3-001: ``"3.0"`` text is the code ``3``, not an unknown code in conflict with it."""
+
+    rows = [{"acc_anon": "A", "empi_anon": "P", "tissueden": value} for value in (3, "3.0")]
+    report = load_embed(exams=rows)
+    assert "conflicting_value" not in {i.code for i in report.issues}
+    density = report.graph.exam("A").density
+    assert density.code == "3" and density.meaning is not None

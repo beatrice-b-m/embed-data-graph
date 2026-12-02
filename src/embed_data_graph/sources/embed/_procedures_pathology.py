@@ -13,7 +13,7 @@ from embed_data_graph.core.primitives import Laterality
 from embed_data_graph.core.dates import parse_clinical_day
 from embed_data_graph.core.source import Issue, SourceRef
 from embed_data_graph.sources.embed.issue_codes import issue
-from embed_data_graph.sources.embed._values import cell, code, identifier, text
+from embed_data_graph.sources.embed._values import cell, identifier, source_code, text
 from embed_data_graph.sources.embed.vocabulary import PATHOLOGY_DESCRIPTOR, PROCEDURE_TYPE
 
 
@@ -66,7 +66,7 @@ def normalize_procedure(
     patient_id = identifier(cell(row, columns.get("patient_id")))
     raw_date = cell(row, columns.get("performed_date", columns.get("procedure_date")))
     performed_date, date_unparsed = canonical_procedure_date(raw_date)
-    procedure_type = PROCEDURE_TYPE.decode(code(cell(row, columns.get("procedure_type"))))
+    procedure_type = PROCEDURE_TYPE.decode(source_code(cell(row, columns.get("procedure_type"))))
     laterality = Laterality.coerce(text(cell(row, columns.get("laterality"))))
     missing = tuple(
         name
@@ -138,7 +138,7 @@ def normalize_pathology(
         )
         for index in range(1, 11)
         if (column := columns.get(f"descriptor_{index}")) is not None
-        if (descriptor := PATHOLOGY_DESCRIPTOR.decode(code(cell(row, column)))) is not None
+        if (descriptor := PATHOLOGY_DESCRIPTOR.decode(source_code(cell(row, column)))) is not None
     )
     raw_severity = cell(row, columns.get("severity"))
     values = {
