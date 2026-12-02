@@ -264,6 +264,29 @@ class Exam(MutableEntity):
         return tuple(item for table in sorted(self._unkeyed_findings)
                      for item in self._unkeyed_findings[table])
 
+    def replace_unkeyed_findings(self, table: str, records: Iterable[UnkeyedFinding]) -> None:
+        """Replace this exam's unkeyed-finding snapshot from one source table.
+
+        Parameters
+        ----------
+        table : str
+            The ``load_embed`` table the rows came from.
+        records : iterable of UnkeyedFinding
+            The complete new snapshot; empty clears the table's records.
+
+        Notes
+        -----
+        Mutates this exam only. ``load_embed`` keeps
+        ``graph.unresolved_records`` in step; a caller editing a loaded exam
+        by hand owns that consistency.
+        """
+
+        stored = tuple(records)
+        if stored:
+            self._unkeyed_findings[table] = stored
+        else:
+            self._unkeyed_findings.pop(table, None)
+
     @property
     def contested(self) -> bool:
         """Whether multiple patients claim this exam, even with an explicit owner."""

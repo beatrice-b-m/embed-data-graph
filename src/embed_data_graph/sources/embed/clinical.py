@@ -358,29 +358,25 @@ def _store_unresolved(state: _Snapshot) -> None:
 
     graph = state.graph
     for address in state.addressed:
-        incoming = state.unresolved.get(address)
-        previous = graph.unresolved_records.get(address) or ()
-        if incoming:
-            graph.unresolved_records[address] = incoming
-        elif not state.merge:
-            graph.unresolved_records.pop(address, None)
-        else:
+        incoming = state.unresolved.get(address) or []
+        if state.merge and not incoming:
             continue
+        rows = {id(entry["record"]): entry for entry in incoming}
+        previous, current = graph._replace_unresolved(
+            address, [entry["record"] for entry in incoming], merge=state.merge, append=False,
+            extra=lambda record: {"payload": rows[id(record)]["payload"],
+                                  "attachment": rows[id(record)]["attachment"]})
         # Mirror the replacement in the views of the patients the rows name.
         by_patient: Dict[str, List[UnresolvedClinicalRecord]] = defaultdict(list)
-        for entry in incoming or ():
-            record = entry["record"]
+        for record in current:
             if record.patient_id is not None:
                 by_patient[record.patient_id].append(record)
-        stale = {
-            entry["record"].patient_id
-            for entry in previous
-            if isinstance(entry, Mapping) and isinstance(entry.get("record"), UnresolvedClinicalRecord)
-        }
-        for patient_id in stale.union(by_patient).difference({None}):
+        stale = {record.patient_id for record in previous
+                 if isinstance(record, UnresolvedClinicalRecord) and record.patient_id is not None}
+        for patient_id in stale.union(by_patient):
             patient = graph.patient(patient_id)
             if patient is not None:
-                patient._set_unresolved_clinical(address, by_patient.get(patient_id, ()))
+                patient.replace_unresolved_clinical_records(address, by_patient.get(patient_id, ()))
 
 
 def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns: ColumnMap) -> None:

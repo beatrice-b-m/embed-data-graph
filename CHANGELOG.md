@@ -81,6 +81,8 @@ the table is compiled at release.
 - kind: added | old: none | new: INFO `default_level_columns` once per load listing MagView columns its spec does not map | action: filter INFO issues if unwanted | silent: no
 - kind: added | old: an exam claimed by two patients, or an image series spanning two, raised no issue | new: ERROR `exam_patient_conflict` (subject the exam) and `series_patient_conflict` (no subject) (K17) | action: review these exams; assign an owner with `graph.assign_patient` | silent: no
 - kind: behavior | old: exam patient claims were kept per table, so a later load of the same table moved the exam to a new patient | new: claims are kept per table and `release=`; a different release keeps both claims and leaves the exam unowned instead of re-parenting it | action: none for loads without `release=` | silent: yes
+- kind: added | old: the loader wrote `Exam._unkeyed_findings`, `Patient._invalid_accessions` and `Patient._set_unresolved_clinical` directly | new: `Exam.replace_unkeyed_findings`, `Patient.replace_invalid_accession_records`, `Patient.replace_unresolved_clinical_records`; one graph-owned writer keeps `unresolved_records` entries in one shape (LOAD-8, MODEL-3) | action: use the replace methods instead of private state | silent: no
+- kind: schema | old: clinical `unresolved_records` entries had `payload`, `attachment`, `reason`, `record` | new: they also have `kind`, like every other entry | action: none | silent: yes
 
 ### Faster graph loading and tabular projection
 

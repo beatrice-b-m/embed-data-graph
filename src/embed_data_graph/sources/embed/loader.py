@@ -639,26 +639,15 @@ def _retain_invalid_accessions(
                 if not records:
                     continue
                 issues.append(issue("unkeyed_merge_requires_identity", "Incoming invalid-accession rows appended without identity matching", subject=("patient", patient_id), context={"patient_id": patient_id, "table": table}))
-                previous = graph.unresolved_records.get(address, ())
-                records = [entry["record"] for entry in previous] + records
+            _, stored = graph._replace_unresolved(address, records, merge=mode == "merge",
+                                                  extra=lambda _record: {"kind": table})
             if patient is not None:
-                patient._invalid_accessions[table] = tuple(records)
-            if records:
-                graph.unresolved_records[address] = [{"record": r, "reason": r.reason, "kind": table} for r in records]
-            else:
-                graph.unresolved_records.pop(address, None)
+                patient.replace_invalid_accession_records(table, stored)
             clinical_address = ("invalid_accession_clinical", table, ("patient", patient_id))
-            clinical_records = clinical_snapshots.get(patient_id, [])
-            if mode == "merge":
-                clinical_records = [entry["record"] for entry in graph.unresolved_records.get(clinical_address, ())] + clinical_records
+            _, clinical_stored = graph._replace_unresolved(clinical_address, clinical_snapshots.get(patient_id, []),
+                                                           merge=mode == "merge")
             if patient is not None:
-                patient._set_unresolved_clinical(clinical_address, clinical_records)
-            if clinical_records:
-                graph.unresolved_records[clinical_address] = [
-                    {"record": r, "reason": r.reason, "kind": r.kind} for r in clinical_records
-                ]
-            else:
-                graph.unresolved_records.pop(clinical_address, None)
+                patient.replace_unresolved_clinical_records(clinical_address, clinical_stored)
     return result
 
 
@@ -702,13 +691,10 @@ def _retain_unkeyed_findings(
             if not records:
                 continue
             issues.append(issue("unkeyed_merge_requires_identity", "Incoming unkeyed assessments appended without identity matching", subject=("exam", accession), context={"accession_number": accession}))
-            records = [*exam._unkeyed_findings.get(table, ()), *records]
-        exam._unkeyed_findings[table] = tuple(records)
         address = ("unkeyed_finding", table, ("exam", accession))
-        if records:
-            graph.unresolved_records[address] = [{"record": r, "reason": r.reason, "kind": "finding"} for r in records]
-        else:
-            graph.unresolved_records.pop(address, None)
+        _, stored = graph._replace_unresolved(address, records, merge=mode == "merge",
+                                              extra=lambda _record: {"kind": "finding"})
+        exam.replace_unkeyed_findings(table, stored)
     return keyed
 
 

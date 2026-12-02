@@ -245,8 +245,43 @@ class Patient(MutableEntity):
 
         return tuple(record for records in self._unresolved_clinical.values() for record in records)
 
-    def _set_unresolved_clinical(self, address: Any, records: Iterable[UnresolvedClinicalRecord]) -> None:
-        """Replace this patient's records at one unresolved-record address; used by loaders."""
+    def replace_invalid_accession_records(self, table: str, records: Iterable[InvalidAccessionRecord]) -> None:
+        """Replace this patient's invalid-accession snapshot from one source table.
+
+        Parameters
+        ----------
+        table : str
+            The ``load_embed`` table the rows came from.
+        records : iterable of InvalidAccessionRecord
+            The complete new snapshot; empty clears the table's records.
+
+        Notes
+        -----
+        Mutates this patient only. ``load_embed`` keeps
+        ``graph.unresolved_records`` in step; a caller editing a loaded
+        patient by hand owns that consistency.
+        """
+
+        stored = tuple(records)
+        if stored:
+            self._invalid_accessions[table] = stored
+        else:
+            self._invalid_accessions.pop(table, None)
+
+    def replace_unresolved_clinical_records(self, address: Any, records: Iterable[UnresolvedClinicalRecord]) -> None:
+        """Replace this patient's unresolved clinical records at one attachment address.
+
+        Parameters
+        ----------
+        address : hashable
+            The ``graph.unresolved_records`` address the records were stored under.
+        records : iterable of UnresolvedClinicalRecord
+            The complete new snapshot; empty clears the address.
+
+        Notes
+        -----
+        Mutates this patient only, as ``replace_invalid_accession_records``.
+        """
 
         stored = list(records)
         if stored:

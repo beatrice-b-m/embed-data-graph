@@ -730,6 +730,14 @@ Incomplete source rows are available through `Exam.unkeyed_findings` and
 `embed_data_graph.clinical.incomplete`. Use `Patient.claimed_exams` to include
 contested contacts and `Exam.contested` to identify them. See the incomplete
 contacts contract for snapshot, partition and invalid-accession behavior.
+Each snapshot has one replace method, the one the loader uses:
+`Exam.replace_unkeyed_findings(table, records)`,
+`Patient.replace_invalid_accession_records(table, records)` and
+`Patient.replace_unresolved_clinical_records(address, records)`. Each replaces
+one table's (or address's) records on that entity only and an empty iterable
+clears them; `graph.unresolved_records` is kept in step by `load_embed`, not by
+these methods. Every `graph.unresolved_records` entry has the keys `record`,
+`reason` and `kind`; clinical entries add `payload` and `attachment`.
 
 `DatasetGraph` and `Selection` expose `records(name)`, `table(name)`, `tables()`
 and `table_schema(name)`. `TableSchema` and the scalar cell alias `Scalar` live in

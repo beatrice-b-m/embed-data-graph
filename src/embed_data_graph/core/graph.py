@@ -1386,6 +1386,46 @@ class DatasetGraph:
         records = self._record_index()
         return {group: self._copy(selected, records) for group, selected in groups.items()}
 
+    def _replace_unresolved(
+        self, address: Hashable, records: Iterable[Any], *, merge: bool, append: bool = True,
+        extra: Optional[Callable[[Any], Mapping[str, Any]]] = None,
+    ) -> Tuple[Tuple[Any, ...], Tuple[Any, ...]]:
+        """Replace the unresolved records stored at ``address``; the one writer of the store.
+
+        Every entry has one shape, ``{"record", "reason", "kind", **extra(record)}``,
+        where ``kind`` is the record's own ``kind`` (falling back to the
+        address's first part). Refresh replaces the address's records and
+        removes the address when none remain. Merge leaves the address alone
+        when no records arrive; otherwise it appends to the stored records
+        (``append=True``) or replaces them (``append=False``, for snapshots
+        whose rows have no identity to merge by).
+
+        Returns
+        -------
+        (previous, current) : tuple of tuples of records
+            The records stored before and after, for mirroring onto entities.
+        """
+
+        incoming = list(records)
+        previous = tuple(entry["record"] for entry in self.unresolved_records.get(address, ()))
+        if merge and not incoming:
+            return previous, previous
+        if merge and append:
+            entries = [*self.unresolved_records.get(address, ())]
+        else:
+            entries = []
+        for record in incoming:
+            kind = getattr(record, "kind", None) or (address[0] if isinstance(address, tuple) else None)
+            entry: Dict[str, Any] = {"record": record, "reason": getattr(record, "reason", None), "kind": kind}
+            if extra is not None:
+                entry.update(extra(record))
+            entries.append(entry)
+        if entries:
+            self.unresolved_records[address] = entries
+        else:
+            self.unresolved_records.pop(address, None)
+        return previous, tuple(entry["record"] for entry in entries)
+
     def _unresolved_for(
         self, entities: Iterable[MutableEntity], records: Optional[Dict[Any, List[Tuple[int, Any]]]] = None,
     ) -> Dict[Any, Any]:
