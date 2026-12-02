@@ -647,7 +647,24 @@ Image rows also load `manufacturer` (`Manufacturer`), `series_description`
 (`SeriesDescription`), `dicom_image_type` (`ImageType`, serialized as recorded),
 `view_modifier` (the first view-modifier code meaning) and `spot_magnification`
 (`spot_mag`: 1 is True and 0 False; anything else is None with a
-`value_parse` issue; None is not a negative determination). The supplied
+`value_parse` issue; None is not a negative determination). They also load
+the DICOM fields `pixel_spacing` (`PixelSpacing`) and `imager_pixel_spacing`
+(`ImagerPixelSpacing`), each a `(row, column)` pair of floats in mm in the
+stored frame, read from tuple or list text with any quoting (v1 writes
+`("0.07", "0.07")`, V2 `('0.07', '0.07')`), DICOM backslash text or a real
+sequence; `breast_implant_present` (`BreastImplantPresent` `YES`/`NO`; a
+missing value is None, never False); `bits_stored`, `series_number` and
+`instance_number` as whole numbers (`12.0` reads as 12; `SeriesNumber`
+sentinels such as -1 and 999999999 are kept as recorded);
+`body_part_thickness` (mm), `compression_force` (N), `slice_thickness` and
+`spacing_between_slices` (mm) as numbers; and `images_in_acquisition`. An
+absent column leaves its attribute None (v1 Hologic DBT has no spacing; GE 2D
+has only `ImagerPixelSpacing`), and a populated value the parser cannot read is
+None with `value_parse`. `frame_count` is DICOM `NumberOfFrames`, None when the
+column is absent: `ImagesInAcquisition` is not a frame count outside Hologic v1
+(it is 1 for GE DBT and counts Siemens slices), so it is only
+`images_in_acquisition`. `core.parsers` exposes the readers as `PIXEL_SPACING`
+(`pixel_spacing`) and `YES_NO`. The supplied
 view text is kept, trimmed and uppercased, as `source_view_position`; a view
 code outside `ViewPosition` (`XCCM`, `AT`, `SPECIMEN` ...) reads as UNKNOWN
 without an issue, `FinalImageType` codes such as `ROI_SSC` or `other` stay in
