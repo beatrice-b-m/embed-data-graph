@@ -219,8 +219,10 @@ Waiting:
     blocked (imaging adapter; after C10 merges).
   - `loader.py` was not split further (LOAD-7).
   - C7/C9/C11 inherit the notes in the C6 hand-over (outside git).
-- **C10 open item:** an ROI box outside the image makes `realigned()`
-  raise `ValueError` rather than clip (Q-A2, maintainer to confirm). Pixel
+- **C10, Q-A2 decided (maintainer, 2026-12-02):** out-of-bounds ROIs are
+  common and must not be rejected by default. `realigned()` takes
+  `out_of_bounds="clip"` (default, clipped ROIs listed) or `"raise"`; the
+  stored ROI is never changed. Pixel
   spacing stays `None` until C8 plugs into `_stored_pixel_spacing()`.
 - **C4 → C6/C11 hand-off:** the router must store raw columns from the
   pre-rewrite row (C4's identity pre-pass rewrites bound columns to the
