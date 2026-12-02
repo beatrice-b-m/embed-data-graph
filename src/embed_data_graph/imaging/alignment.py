@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, Generic, Optional, Tuple, TypeVar
+from typing import TYPE_CHECKING, Any, Dict, Generic, Literal, Optional, Tuple, TypeVar
 
 from mammo_aligner import Alignment
 
@@ -31,6 +31,9 @@ if TYPE_CHECKING:
 __all__ = ["AlignmentUnknownError", "RealignedImage"]
 
 _PixelsT = TypeVar("_PixelsT")
+
+# What realigned() does with an ROI box that extends past its image.
+_OutOfBounds = Literal["clip", "raise"]
 
 # DICOM keywords read to infer an alignment, in the order they are reported.
 _ALIGNMENT_INPUTS: Tuple[str, ...] = (
@@ -147,6 +150,11 @@ class RealignedImage(Generic[_PixelsT]):
     coordinate_frame_id : str
         Label of the target frame, ``"alignment:<chest_wall>,<superior>"``,
         for example ``"alignment:left,top"`` for the reference alignment.
+    clipped_rois : tuple of str
+        ``roi_key`` of every ROI whose box extended past the image and was
+        clamped to it before realigning (``out_of_bounds="clip"``), in
+        ``rois`` order. Empty when every box fit, or with ``"raise"``. A box
+        wholly outside the image clamps to zero area on the nearest edge.
     """
 
     image: "MammogramImage"
@@ -157,6 +165,7 @@ class RealignedImage(Generic[_PixelsT]):
     alignment: Alignment
     transform: Tuple[bool, bool, bool]
     coordinate_frame_id: str
+    clipped_rois: Tuple[str, ...] = ()
 
 
 def _frame_label(alignment: Alignment) -> str:
@@ -225,16 +234,42 @@ def _check_same_frame(roi: "RegionOfInterest", image: "MammogramImage") -> None:
                          f"not image {image.image_id!r}'s frame {image.coordinate_frame_id!r}")
 
 
-def _realign_roi[R: RegionOfInterest](roi: R, source: Alignment, size: Tuple[int, int], target: Alignment) -> R:
-    """Return a detached copy of ``roi`` with its box realigned from ``source`` to ``target``."""
+def _clamp_box(box: Tuple[float, float, float, float], size: Tuple[int, int]) -> Tuple[Tuple[float, float, float, float], bool]:
+    """Clamp a half-open ``(y_min, x_min, y_stop, x_stop)`` box to ``[0, height] x [0, width]``.
 
+    Returns the clamped box and whether any coordinate moved. A box wholly
+    outside the image becomes a zero-area box on the nearest edge.
+    """
+
+    height, width = size
+    limits = (height, width, height, width)
+    clamped = tuple(min(max(value, 0.0), float(limit)) for value, limit in zip(box, limits))
+    return clamped, clamped != tuple(box)  # type: ignore[return-value]
+
+
+def _check_out_of_bounds(out_of_bounds: str) -> None:
+    if out_of_bounds not in ("clip", "raise"):
+        raise ValueError(f"out_of_bounds must be 'clip' or 'raise', got {out_of_bounds!r}")
+
+
+def _realign_roi[R: RegionOfInterest](roi: R, source: Alignment, size: Tuple[int, int], target: Alignment,
+                                      out_of_bounds: _OutOfBounds) -> Tuple[R, bool]:
+    """Return a detached copy of ``roi`` realigned from ``source`` to ``target``, and whether it was clipped.
+
+    ``roi`` itself is never changed; clipping applies to the copy's box only.
+    """
+
+    box = roi.coordinates
+    clipped = False
+    if out_of_bounds == "clip":
+        box, clipped = _clamp_box(box, size)
     try:
-        box = source.realign_box(roi.coordinates, size=size, half_open=True, target=target)
+        realigned = source.realign_box(box, size=size, half_open=True, target=target)
     except ValueError as error:
         raise ValueError(f"ROI {roi.roi_key!r} of image {roi.image_id!r} cannot be realigned: {error}") from error
     result = copy.deepcopy(roi)
-    result.update(coordinates=box, coordinate_frame_id=_frame_label(target))
-    return result
+    result.update(coordinates=realigned, coordinate_frame_id=_frame_label(target))
+    return result, clipped
 
 
 def _missing(value: Any) -> bool:

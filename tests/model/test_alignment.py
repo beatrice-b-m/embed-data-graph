@@ -228,15 +228,72 @@ def test_pixels_must_match_the_stored_shape():
         image.realigned(np.zeros((6, 4)))
 
 
-def test_out_of_bounds_and_foreign_frame_rois_are_named():
+def test_out_of_bounds_rois_are_clipped_by_default_and_listed():
+    graph = DatasetGraph()
+    image = chest_wall_top_image(graph)  # 4 x 6, transposed into 6 x 4
+    inside = image.add_roi(RegionOfInterest((1, 2, 3, 5), "I", "inside"))
+    wide = image.add_roi(RegionOfInterest((-1, 2, 3, 9), "I", "wide", source_coordinates=(-1, 2, 2, 8),
+                                          source_coordinate_convention="inclusive_maxima"))
+    view = image.realigned()
+    assert view.clipped_rois == ("wide",)
+    clamped = RegionOfInterest((0, 2, 3, 6), "I", "same")
+    graph.register(clamped)
+    assert view.rois[1].coordinates == clamped.realigned().coordinates
+    assert wide.coordinates == (-1.0, 2.0, 3.0, 9.0)
+    assert wide.source_coordinates == (-1.0, 2.0, 2.0, 8.0)
+    assert view.rois[1].source_coordinates == (-1.0, 2.0, 2.0, 8.0)
+    assert (inside.in_bounds, wide.in_bounds, clamped.in_bounds) == (True, False, True)
+    assert view.rois[1].in_bounds is None
+
+
+def test_out_of_bounds_raise_mode_names_the_roi():
     graph = DatasetGraph()
     image = chest_wall_top_image(graph)
     roi = image.add_roi(RegionOfInterest((1, 2, 3, 9), "I", "wide"))
     with pytest.raises(ValueError, match="'wide'"):
-        image.realigned()
-    roi.update(coordinates=(1, 2, 3, 5), coordinate_frame_id="alignment:left,top")
+        image.realigned(out_of_bounds="raise")
+    with pytest.raises(ValueError, match="'wide'"):
+        roi.realigned(out_of_bounds="raise")
+    assert roi.coordinates == (1.0, 2.0, 3.0, 9.0)
+    with pytest.raises(ValueError, match="out_of_bounds"):
+        image.realigned(out_of_bounds="drop")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="out_of_bounds"):
+        roi.realigned(out_of_bounds="drop")  # type: ignore[arg-type]
+
+
+def test_a_box_wholly_outside_clamps_to_zero_area_on_the_nearest_edge():
+    graph = DatasetGraph()
+    image = graph.register(MammogramImage("I", laterality="L", patient_orientation=("A", "R"), height=4, width=6))
+    far = image.add_roi(RegionOfInterest((10, 8, 12, 9), "I", "far"))
+    view = image.realigned()
+    assert view.clipped_rois == ("far",)
+    assert view.rois[0].coordinates == (4.0, 6.0, 4.0, 6.0) and view.rois[0].area == 0
+    assert far.realigned().coordinates == (4.0, 6.0, 4.0, 6.0)
+    assert far.coordinates == (10.0, 8.0, 12.0, 9.0) and far.in_bounds is False
+
+
+def test_inverted_boxes_raise_in_both_modes():
+    graph = DatasetGraph()
+    image = chest_wall_top_image(graph)
+    image.add_roi(RegionOfInterest((3, 2, 1, 5), "I", "inverted"))
+    for mode in ("clip", "raise"):
+        with pytest.raises(ValueError, match="'inverted'"):
+            image.realigned(out_of_bounds=mode)  # type: ignore[arg-type]
+
+
+def test_foreign_frame_rois_are_named():
+    graph = DatasetGraph()
+    image = chest_wall_top_image(graph)
+    image.add_roi(RegionOfInterest((1, 2, 3, 5), "I", "0", coordinate_frame_id="alignment:left,top"))
     with pytest.raises(ValueError, match="frame"):
         image.realigned()
+
+
+def test_in_bounds_is_none_without_an_image_shape():
+    assert RegionOfInterest((1, 2, 3, 5), "I", "0").in_bounds is None
+    graph = DatasetGraph()
+    image = graph.register(MammogramImage("I"))
+    assert image.add_roi(RegionOfInterest((1, 2, 3, 5), "I", "0")).in_bounds is None
 
 
 # -- roi.realigned ---------------------------------------------------------------

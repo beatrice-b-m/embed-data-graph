@@ -413,7 +413,37 @@ class RegionOfInterest(MutableEntity):
 
         return (self.y_min + self.y_stop) / 2.0, (self.x_min + self.x_stop) / 2.0
 
-    def realigned(self: _RoiT, target: Optional["Alignment"] = None) -> _RoiT:
+    @property
+    def in_bounds(self) -> Optional[bool]:
+        """Whether the box lies within its image, ``[0, height] x [0, width]``.
+
+        False when any coordinate is outside, which is common in EMBED; such
+        a box is clamped by :meth:`realigned` with ``out_of_bounds="clip"``.
+        None when the ROI has no registered image or the image's height or
+        width is unknown (so a detached ``realigned()`` copy reads None).
+        Reads the stored coordinates and changes nothing.
+
+        Examples
+        --------
+        >>> from embed_data_graph import DatasetGraph, MammogramImage
+        >>> graph = DatasetGraph()
+        >>> image = graph.register(MammogramImage("I1", height=100, width=80))
+        >>> image.add_roi(RegionOfInterest((10, 70, 30, 95), "I1", "0")).in_bounds
+        False
+        >>> RegionOfInterest((10, 70, 30, 95), "I1", "1").in_bounds is None
+        True
+        """
+
+        image = self.image
+        size = image.image_shape if image is not None else None
+        if size is None:
+            return None
+        from embed_data_graph.imaging.alignment import _clamp_box
+
+        return not _clamp_box(self.coordinates, size)[1]
+
+    def realigned(self: _RoiT, target: Optional["Alignment"] = None, *,
+                  out_of_bounds: Literal["clip", "raise"] = "clip") -> _RoiT:
         """Return a detached copy of this ROI with its box in ``target``'s frame.
 
         The single-ROI form of :meth:`MammogramImage.realigned`: the box is
@@ -425,6 +455,13 @@ class RegionOfInterest(MutableEntity):
         target : mammo_aligner.Alignment, optional
             The frame to realign into. Default None: ``Alignment.reference()``,
             chest wall on the left and superior (lateral for CC) at the top.
+        out_of_bounds : {"clip", "raise"}, optional
+            What to do when the box extends past its image (``in_bounds`` is
+            False), which is common in EMBED. ``"clip"`` (the default) clamps
+            the copy's box to ``[0, height] x [0, width]`` before realigning;
+            a box wholly outside becomes a zero-area box on the nearest edge.
+            ``"raise"`` raises ValueError naming the ROI. Keyword-only. Read
+            ``in_bounds`` on this ROI to know whether the copy was clipped.
 
         Returns
         -------
@@ -433,7 +470,7 @@ class RegionOfInterest(MutableEntity):
             ``coordinates`` in the target frame, and ``coordinate_frame_id``
             set to the target frame label (such as ``"alignment:left,top"``).
             ``source_coordinates`` stay as EMBED gave them, in the stored
-            frame. This ROI is not changed.
+            frame. This ROI, including its stored coordinates, is not changed.
 
         Raises
         ------
@@ -441,9 +478,10 @@ class RegionOfInterest(MutableEntity):
             The image's alignment is unknown, or it is an MR image.
         ValueError
             The ROI has no registered image, the image's height or width is
-            unknown, ``target`` is unknown, the ROI is labeled with a frame
-            other than its image's, or the box lies outside the image (it is
-            not clipped).
+            unknown, ``target`` or ``out_of_bounds`` is invalid, the ROI is
+            labeled with a frame other than its image's, the box is inverted
+            (a minimum above its stop), or it extends past the image under
+            ``out_of_bounds="raise"``.
 
         Examples
         --------
@@ -455,6 +493,9 @@ class RegionOfInterest(MutableEntity):
         >>> moved = roi.realigned()
         >>> moved.coordinates, moved.coordinate_frame_id, roi.coordinates
         ((70.0, 40.0, 90.0, 60.0), 'alignment:left,top', (10.0, 20.0, 30.0, 40.0))
+        >>> wide = image.add_roi(RegionOfInterest((10, 70, 30, 95), "I1", "wide"))
+        >>> wide.in_bounds, wide.realigned().coordinates, wide.coordinates
+        (False, (70.0, 0.0, 90.0, 10.0), (10.0, 70.0, 30.0, 95.0))
         """
 
         from mammo_aligner import Alignment
@@ -473,8 +514,9 @@ class RegionOfInterest(MutableEntity):
         size = image.image_shape
         if size is None:
             raise ValueError(f"Realigning ROI {self.roi_key!r} needs image {image.image_id!r}'s height and width")
+        _alignment._check_out_of_bounds(out_of_bounds)
         _alignment._check_same_frame(self, image)
-        return _alignment._realign_roi(self, source, size, target)
+        return _alignment._realign_roi(self, source, size, target, out_of_bounds)[0]
 
     def _to_dict_data(self) -> Dict[str, Any]:
         return {

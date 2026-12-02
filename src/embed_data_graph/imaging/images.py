@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, Iterable, Mapping, Optional, Set, Tuple, TypeVar, TYPE_CHECKING, overload
+from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Set, Tuple, TypeVar, TYPE_CHECKING, overload
 
 from mammo_aligner import Alignment
 
@@ -391,12 +391,15 @@ class MammogramImage(MutableEntity):
         return Alignment.from_metadata(record)
 
     @overload
-    def realigned(self, pixels: None = None, target: Optional[Alignment] = None) -> RealignedImage[None]: ...
+    def realigned(self, pixels: None = None, target: Optional[Alignment] = None, *,
+                  out_of_bounds: Literal["clip", "raise"] = "clip") -> RealignedImage[None]: ...
 
     @overload
-    def realigned(self, pixels: _PixelsT, target: Optional[Alignment] = None) -> RealignedImage[_PixelsT]: ...
+    def realigned(self, pixels: _PixelsT, target: Optional[Alignment] = None, *,
+                  out_of_bounds: Literal["clip", "raise"] = "clip") -> RealignedImage[_PixelsT]: ...
 
-    def realigned(self, pixels: Any = None, target: Optional[Alignment] = None) -> RealignedImage[Any]:
+    def realigned(self, pixels: Any = None, target: Optional[Alignment] = None, *,
+                  out_of_bounds: Literal["clip", "raise"] = "clip") -> RealignedImage[Any]:
         """Return this image's pixels, ROIs, shape and spacing in ``target``'s frame.
 
         Parameters
@@ -410,6 +413,13 @@ class MammogramImage(MutableEntity):
         target : mammo_aligner.Alignment, optional
             The frame to realign into. Default None: ``Alignment.reference()``,
             chest wall on the left and superior (lateral for CC) at the top.
+        out_of_bounds : {"clip", "raise"}, optional
+            What to do with an ROI box that extends past ``[0, height] x
+            [0, width]``, which is common in EMBED. ``"clip"`` (the default)
+            clamps the copy's box to the image before realigning it and lists
+            the ROI in ``clipped_rois``; a box wholly outside the image becomes
+            a zero-area box on the nearest edge. ``"raise"`` raises ValueError
+            naming the ROI. Keyword-only.
 
         Returns
         -------
@@ -418,7 +428,9 @@ class MammogramImage(MutableEntity):
             copies in the target frame, labeled with its
             ``coordinate_frame_id``), ``shape`` and ``pixel_spacing``
             (swapped when the realignment transposes), ``alignment`` (the
-            target) and ``transform``. The image and its ROIs are not changed.
+            target), ``transform`` and ``clipped_rois`` (keys of the ROIs
+            that were clamped to the image). The image and its ROIs, including
+            their stored coordinates, are not changed.
 
         Raises
         ------
@@ -427,16 +439,17 @@ class MammogramImage(MutableEntity):
             error names the missing inputs.
         ValueError
             ``target`` is unknown; ``pixels`` do not match the stored
-            ``height``/``width``; the image has ROIs but no known shape; an
-            ROI lies outside the image or is labeled with a frame other than
-            the image's (the error names the ROI).
+            ``height``/``width``; the image has ROIs but no known shape;
+            ``out_of_bounds`` is not ``"clip"`` or ``"raise"``; or an ROI box
+            is inverted (a minimum above its stop), extends past the image
+            under ``"raise"``, or is labeled with a frame other than the
+            image's (the error names the ROI).
 
         Notes
         -----
         ROIs are realigned with mammo-aligner's
         ``realign_box(..., half_open=True, size=(height, width))``, so a flip
-        maps ``v`` to ``n - v`` on their half-open coordinates. Out-of-bounds
-        boxes are not clipped; clip them first if that suits the analysis.
+        maps ``v`` to ``n - v`` on their half-open coordinates.
 
         Examples
         --------
@@ -450,6 +463,10 @@ class MammogramImage(MutableEntity):
         ((False, True, True), (100, 80), 'alignment:left,top')
         >>> view.rois[0].coordinates
         (70.0, 40.0, 90.0, 60.0)
+        >>> _ = image.add_roi(RegionOfInterest((10, 70, 30, 95), "I1", "wide"))
+        >>> view = image.realigned()
+        >>> view.clipped_rois, view.rois[1].coordinates
+        (('wide',), (70.0, 0.0, 90.0, 10.0))
         """
 
         source = self.alignment
@@ -469,19 +486,25 @@ class MammogramImage(MutableEntity):
             realigned_pixels = source.realign_image(pixels, target)
         label = _alignment._frame_label(target)
         rois = self.rois
-        copies: Tuple["RegionOfInterest", ...] = ()
+        _alignment._check_out_of_bounds(out_of_bounds)
+        copies: List["RegionOfInterest"] = []
+        clipped: List[str] = []
         if rois:
             if size is None:
                 raise ValueError(f"Realigning the ROIs of image {self.image_id!r} needs its height and width")
             for roi in rois:
                 _alignment._check_same_frame(roi, self)
-            copies = tuple(_alignment._realign_roi(roi, source, size, target) for roi in rois)
+            for roi in rois:
+                moved, was_clipped = _alignment._realign_roi(roi, source, size, target, out_of_bounds)
+                copies.append(moved)
+                if was_clipped:
+                    clipped.append(roi.roi_key)
         spacing = self._stored_pixel_spacing()
         if transpose:
             size = (size[1], size[0]) if size is not None else None
             spacing = (spacing[1], spacing[0]) if spacing is not None else None
-        return RealignedImage(self, realigned_pixels, copies, size, spacing, target,
-                              (transpose, flip_x, flip_y), label)
+        return RealignedImage(self, realigned_pixels, tuple(copies), size, spacing, target,
+                              (transpose, flip_x, flip_y), label, tuple(clipped))
 
     def _stored_pixel_spacing(self) -> Optional[Tuple[float, float]]:
         """``(row, column)`` pixel spacing in mm in the stored frame, or None.
