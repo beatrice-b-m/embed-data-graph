@@ -19,11 +19,12 @@ declarations, so the typed attribute and the raw value cannot drift apart:
 Several views may read one field: ``view_position`` feeds both the lenient
 ``ViewPosition`` enum and the verbatim ``source_view_position`` code.
 
-``VIEWS`` covers the exam and image kinds. Three image attributes are derived
+``VIEWS`` covers the exam and image kinds. Two image attributes are derived
 from views rather than declared, because they combine fields: ``modality``
-(``FinalImageType`` first, then ``Modality``), ``frame_count`` (kept only for
-DBT images) and the study and series UIDs (from the path when their columns
-give none). Findings, patients, procedures, pathology and registry entries
+(``FinalImageType`` first, then ``Modality``) and the study and series UIDs
+(from the path when their columns give none). ``frame_count`` reads
+``NumberOfFrames`` only; ``ImagesInAcquisition`` is not a frame count outside
+Hologic v1 and loads as ``images_in_acquisition``. Findings, patients, procedures, pathology and registry entries
 are still typed by their adapters, through the same parsers.
 
 Examples
@@ -47,8 +48,10 @@ from embed_data_graph.core.parsers import (
     FLAG01,
     IDENTIFIER,
     NUMBER,
+    PIXEL_SPACING,
     TEXT,
     WHOLE_NUMBER,
+    YES_NO,
     Parser,
     lenient_enum_parser,
     vocabulary_parser,
@@ -125,6 +128,17 @@ VIEWS: Mapping[str, Tuple[View, ...]] = MappingProxyType({
         View("dicom_image_type", "dicom_image_type", TEXT),
         View("view_modifier", "view_modifier", TEXT),
         View("spot_magnification", "spot_magnification", FLAG01),
+        View("images_in_acquisition", "images_in_acquisition", WHOLE_NUMBER),
+        View("pixel_spacing", "pixel_spacing", PIXEL_SPACING),
+        View("imager_pixel_spacing", "imager_pixel_spacing", PIXEL_SPACING),
+        View("breast_implant_present", "breast_implant_present", YES_NO),
+        View("bits_stored", "bits_stored", WHOLE_NUMBER),
+        View("series_number", "series_number", WHOLE_NUMBER),
+        View("instance_number", "instance_number", WHOLE_NUMBER),
+        View("body_part_thickness", "body_part_thickness", NUMBER),
+        View("compression_force", "compression_force", NUMBER),
+        View("slice_thickness", "slice_thickness", NUMBER),
+        View("spacing_between_slices", "spacing_between_slices", NUMBER),
     ),
 })
 """Read-only map from entity kind to its declared views, in projection order."""

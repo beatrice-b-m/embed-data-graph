@@ -15,7 +15,7 @@ from embed_data_graph.core.tabular import TABLE_NAMES, Scalar, TableName, TableS
 from embed_data_graph.sources.embed.columns import ResolvedTable, resolve_columns
 from embed_data_graph.sources.embed.specs import TABLE_SPECS, ColumnLevel, ColumnRule, EmbedTable, TableSpec
 from embed_data_graph.sources.embed.views import VIEWS, View
-from embed_data_graph.core.parsers import Parser
+from embed_data_graph.core.parsers import PIXEL_SPACING, YES_NO, Parser, pixel_spacing
 from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding
 from embed_data_graph.clinical.attributes import AttributeResolution
 from embed_data_graph.clinical.histories import CancerHistoryObservation, PatientHistoryObservation
@@ -83,6 +83,17 @@ assert_type(MammogramImage("I").dbt_form, Optional[DbtForm])
 assert_type(MammogramImage("I").view_modification, ViewModification)
 assert_type(MammogramImage("I").recovered_view_position, ViewPosition)
 assert_type(MammogramImage("I", spot_magnification=True).spot_magnification, Optional[bool])
+c8_image = MammogramImage("I", pixel_spacing=(0.07, 0.07), breast_implant_present=False, series_number=1)
+assert_type(c8_image.pixel_spacing, Optional[Tuple[float, float]])
+assert_type(c8_image.imager_pixel_spacing, Optional[Tuple[float, float]])
+assert_type(c8_image.breast_implant_present, Optional[bool])
+assert_type(c8_image.series_number, Optional[int])
+assert_type(c8_image.images_in_acquisition, Optional[int])
+assert_type(c8_image.compression_force, Optional[float])
+assert_type(PIXEL_SPACING, Parser[Tuple[float, float]])
+assert_type(YES_NO.parse("YES"), Optional[bool])
+assert_type(pixel_spacing("0.1\\0.1"), Optional[Tuple[float, float]])
+assert_type(Pathology(patient_id="P", record_id="R").biopsy_location, Optional[Code])
 assert_type(Exam("C").imaged_laterality, Laterality)
 assert_type(Patient("P").registry_entries, Tuple[CancerRegistryEntry, ...])
 assert_type(Patient("P").unkeyed_registry_entries, Tuple[UnkeyedRegistryEntry, ...])

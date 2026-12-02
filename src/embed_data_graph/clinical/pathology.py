@@ -131,6 +131,12 @@ class Pathology(MutableEntity):
         stripped text when it is outside the clinical date grammar.
     descriptors : iterable of PathologyObservation, optional
         Descriptor slots in source order, duplicates kept.
+    biopsy_location : Code or None, optional
+        Reported biopsy location, MagView ``loc``: clock hours and location
+        letters from the breast-location list, comma-separated and unordered,
+        so a list keeps its ``tokens`` and any unlisted ones in ``unknown``.
+        Not an image coordinate; the side is the procedure's laterality.
+        None means not recorded. Keyword-only. Default: None.
     procedure_references, finding_references, exam_references : iterable, optional
         Keys of the procedures, findings ``(accession, finding_number)`` and
         exams (accessions) the bundle is attached to. Targets may be missing.
@@ -196,6 +202,9 @@ class Pathology(MutableEntity):
     """Provisional report date; never a diagnosis or event date."""
     descriptors: Tuple[PathologyObservation, ...]
     """Descriptor slots in source order."""
+    biopsy_location: Optional[Code]
+    """Reported biopsy location (MagView ``loc``) as breast-location codes; None
+    means not recorded."""
     procedure_references: Set[Hashable]
     """Keys of procedures the bundle is attached to."""
     finding_references: Set[Tuple[str, str]]
@@ -222,6 +231,7 @@ class Pathology(MutableEntity):
         *,
         patient_id: Optional[str] = None,
         record_id: Optional[Hashable] = None,
+        biopsy_location: Optional[Code] = None,
     ) -> None:
         super().__init__()
         if identity is None:
@@ -236,6 +246,7 @@ class Pathology(MutableEntity):
         self.raw_severity = raw_severity
         self.report_documented_date = report_documented_date
         self.descriptors = tuple(descriptors)
+        self.biopsy_location = biopsy_location
         self.procedure_references = set(procedure_references or ())
         self.finding_references = set(finding_references or ())
         self.exam_references = set(exam_references or ())
@@ -251,6 +262,8 @@ class Pathology(MutableEntity):
                 raise TypeError("Pathology identity must be hashable") from exc
         elif name == "descriptors":
             return tuple(value or ())
+        elif name == "biopsy_location":
+            return Code.coerce(value)
         elif name == "procedure_references":
             return set(value or ())
         elif name == "finding_references":
@@ -369,6 +382,7 @@ class Pathology(MutableEntity):
             "raw_severity": self.raw_severity,
             "report_documented_date": self.report_documented_date,
             "descriptors": self.descriptors,
+            "biopsy_location": self.biopsy_location,
             "procedure_references": self.procedure_references,
             "finding_references": self.finding_references,
             "exam_references": self.exam_references,

@@ -137,10 +137,10 @@ def chest_wall_top_image(graph: DatasetGraph) -> MammogramImage:
     return graph.register(MammogramImage("I", laterality="L", patient_orientation=("L", "A"), height=4, width=6))
 
 
-def test_realigned_without_pixels_transposes_shape_and_spacing(monkeypatch):
+def test_realigned_without_pixels_transposes_shape_and_spacing():
     image = chest_wall_top_image(DatasetGraph())
     assert image.alignment == Alignment(Edge.TOP, Edge.RIGHT)
-    monkeypatch.setattr(MammogramImage, "_stored_pixel_spacing", lambda self: (0.07, 0.05))
+    image.update(pixel_spacing=(0.07, 0.05))
     view = image.realigned()
     assert isinstance(view, RealignedImage)
     assert view.transform == (True, False, True)
@@ -152,8 +152,13 @@ def test_realigned_without_pixels_transposes_shape_and_spacing(monkeypatch):
     assert view.image is image
 
 
-def test_pixel_spacing_is_none_until_the_image_has_parsed_spacing():
-    assert chest_wall_top_image(DatasetGraph()).realigned().pixel_spacing is None
+def test_realigned_spacing_prefers_pixel_spacing_then_imager_spacing():
+    image = chest_wall_top_image(DatasetGraph())
+    assert image.realigned().pixel_spacing is None
+    image.update(imager_pixel_spacing=(0.1, 0.2))
+    assert image.realigned().pixel_spacing == (0.2, 0.1)
+    image.update(pixel_spacing=(0.07, 0.05))
+    assert image.realigned().pixel_spacing == (0.05, 0.07)
 
 
 def test_realigned_pixels_and_rois_agree():
@@ -345,7 +350,19 @@ def test_images_table_projects_the_alignment_edges():
     graph.register(MammogramImage("unknown", laterality="L"))
     graph.register(with_source(MammogramImage("mr", source_modality="MR"), PatientOrientation="('P', 'L')"))
     rows = {row["image_id"]: row for row in graph.records("images")}
-    assert list(rows["known"])[-2:] == ["alignment_chest_wall", "alignment_superior"]
+    columns = list(rows["known"])
+    assert columns[columns.index("alignment_chest_wall") + 1] == "alignment_superior"
     assert (rows["known"]["alignment_chest_wall"], rows["known"]["alignment_superior"]) == ("right", "bottom")
     assert (rows["unknown"]["alignment_chest_wall"], rows["unknown"]["alignment_superior"]) == ("unknown", "unknown")
     assert (rows["mr"]["alignment_chest_wall"], rows["mr"]["alignment_superior"]) == (None, None)
+
+
+def test_images_table_splits_each_spacing_into_row_and_column():
+    graph = DatasetGraph()
+    graph.register(MammogramImage("I", imager_pixel_spacing=(0.1, 0.2), breast_implant_present=True))
+    (row,) = graph.records("images")
+    assert (row["imager_pixel_spacing_row"], row["imager_pixel_spacing_column"]) == (0.1, 0.2)
+    assert (row["pixel_spacing_row"], row["pixel_spacing_column"], row["breast_implant_present"]) == (None, None, True)
+    schema = graph.table_schema("images").columns
+    assert (schema["pixel_spacing_row"], schema["series_number"], schema["breast_implant_present"]) == (
+        "number", "integer", "boolean")

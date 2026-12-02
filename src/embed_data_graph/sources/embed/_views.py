@@ -166,15 +166,12 @@ def _apply(graph: Any, kind: str, entity: Any, tables: Mapping[str, Mapping[str,
 
 
 def _derive_image(image: Any, values: Dict[str, Any], conflicts: Set[str], supplied: Mapping[str, List[Any]]) -> None:
-    """Image attributes that combine fields: modality, the DBT-only frame count and path UIDs."""
+    """Image attributes that combine fields: modality and path UIDs."""
 
     if "derived_image_type" in values or "source_modality" in values:
         inferred = ImageModality.coerce(values.get("derived_image_type"))
         values["modality"] = (inferred if inferred is not ImageModality.UNKNOWN
                               else ImageModality.coerce(values.get("source_modality")))
-    if "frame_count" in values and values.get("modality", image.modality) is not ImageModality.DBT:
-        # ImagesInAcquisition is a frame count only for DBT images.
-        values["frame_count"] = None
     from embed_data_graph.sources.embed.imaging import _parse_embed_path
 
     parsed = [found for raw in supplied.get("source_path", ())

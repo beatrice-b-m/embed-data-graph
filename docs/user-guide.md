@@ -362,10 +362,10 @@ The supported default map is:
 | `exams` | `accession <- acc_anon`; `patient_id <- empi_anon`; `exam_date <- studydate_anon`; `exam_description <- desc`; `density <- tissueden`; `exam_type <- mg_exam_type`; `visit_type <- vtype`; `modality <- modality_desc`; `patient_age <- age_at_study_anon`; `location_id <- loc_num_anon` (opaque) |
 | `body_measurements` | patient `empi_anon`; required date `collection_date_anon`; `height_inches`, `weight_pounds`, `bmi` as dated attribute observations of the same names |
 | `findings` | `(accession, finding_number) <- (acc_anon, numfind)`; `patient_id <- empi_anon`; `laterality <- side` (a supplied null side is bilateral, like `B`); `assessment <- asses`; `recommendation <- recc`; `location <- location`; `depth <- depth`; `distance <- distance` (negative values are exceptional codes, kept raw only); descriptors `massshape`, `massmargin`, `massdens`, `calcfind`, `calcdistri`, `calcnumber`, `otherfind`, `implanfind` into `finding.descriptors` as source codes; the legacy derived flags `mass`, `asymmetry`, `arch_distortion` and `calc` are unbound |
-| `images` | source path `anon_dicom_path`; patient/accession `empi_anon`/`acc_anon`; laterality/view `ImageLateralityFinal`/`ViewPosition`; modality `Modality`; derived type `FinalImageType`; dimensions `Rows`/`Columns`; frames `ImagesInAcquisition` (DBT images only); study/series UIDs from the path; `manufacturer <- Manufacturer`; `series_description <- SeriesDescription`; `dicom_image_type <- ImageType`; `view_modifier <- 0_ViewCodeSequence_0_ViewModifierCodeSequence_CodeMeaning`; `spot_magnification <- spot_mag` |
+| `images` | source path `anon_dicom_path`; patient/accession `empi_anon`/`acc_anon`; laterality/view `ImageLateralityFinal`/`ViewPosition`; modality `Modality`; derived type `FinalImageType`; dimensions `Rows`/`Columns`; frames `NumberOfFrames` (never `ImagesInAcquisition`, which loads as `images_in_acquisition`); spacing `PixelSpacing`/`ImagerPixelSpacing`; `breast_implant_present <- BreastImplantPresent`; `bits_stored`, `series_number`, `instance_number`, `body_part_thickness`, `compression_force`, `slice_thickness`, `spacing_between_slices` from their DICOM keywords; study/series UIDs from the path; `manufacturer <- Manufacturer`; `series_description <- SeriesDescription`; `dicom_image_type <- ImageType`; `view_modifier <- 0_ViewCodeSequence_0_ViewModifierCodeSequence_CodeMeaning`; `spot_magnification <- spot_mag` |
 | `rois` | source path `anon_dicom_path`; coordinates `ROI_coords`; frame facts `ROI_frames`; depth flag `ROI_depth_derived` |
 | `procedures` | identity `(empi_anon, procdate_anon, type, bside)`; optional accession/finding `(acc_anon, numfind)` |
-| `pathology` | optional record ID, otherwise the procedure `(empi_anon, procdate_anon, type, bside)` plus the finding `(acc_anon, numfind)`; procedure date `procdate_anon`; report date `pdate_anon`; severity `path_severity`; descriptors `path1` through `path10`; `diagnosis`, `result_category` and `malignant` unbound |
+| `pathology` | optional record ID, otherwise the procedure `(empi_anon, procdate_anon, type, bside)` plus the finding `(acc_anon, numfind)`; procedure date `procdate_anon`; report date `pdate_anon`; severity `path_severity`; descriptors `path1` through `path10`; biopsy location `loc` (breast-location codes, comma-separated; a location alone creates no pathology); `diagnosis`, `result_category` and `malignant` unbound |
 | `hormone_history` | patient `empi_anon`; category/code `type`/`code`; accession `acc_anon`; timing `first_age`, `mfirst`, `yfirst`, `last_age`, `mlast`, `ylast` |
 | `procedure_history` | patient `empi_anon`; category/procedure `type`/`pcode`; accession `acc_anon`; laterality `side`; result `result` |
 | `cancer_history` | patient `empi_anon`; accession `acc_anon`; subject `patient` (1 patient, 0 relative); relationship `rel`; category/code `type`/`cancercode` (source codes, no meanings); raw text `side`, `bilat`, `premen`, `diag_age`, `month`, `year`, `curr_age`, `brca1`, `brca2`, `comment` |
@@ -396,6 +396,45 @@ assert image.view_modification is ViewModification.STANDARD
 
 A spot or magnification view loads with its base `view_position` but
 `view_modification` MODIFIED, so it stays out of standard CC and MLO coverage.
+
+DICOM acquisition fields load typed. Each pixel spacing is a `(row, column)`
+pair in mm, read from either release's tuple text, and `realigned()` reports
+`pixel_spacing`, else `imager_pixel_spacing`. Either may be None: v1 Hologic
+DBT rows carry neither, and GE 2D rows only `ImagerPixelSpacing`. A missing
+`BreastImplantPresent` is None, never False. `frame_count` reads
+`NumberOfFrames` only; `ImagesInAcquisition` is kept as
+`images_in_acquisition` because it is not a frame count outside Hologic v1.
+
+```python
+from embed_data_graph import load_embed
+
+
+(image,) = load_embed(
+    images=[
+        {
+            "anon_dicom_path": "cohort1/P-005/S/SE/U-005.dcm", "acc_anon": "A-005",
+            "FinalImageType": "2D", "ImagerPixelSpacing": "('0.1', '0.1')",
+            "BreastImplantPresent": "NO", "SeriesNumber": "71100000.0", "ImagesInAcquisition": "1.0",
+        }
+    ]
+).graph.images
+assert image.pixel_spacing is None and image.imager_pixel_spacing == (0.1, 0.1)
+assert image.breast_implant_present is False and image.series_number == 71100000
+assert image.frame_count is None and image.images_in_acquisition == 1
+```
+
+Time columns such as `ContentTime`, `SeriesTime` and `StudyTime` stay raw
+text; the library parses no time of day. Upstream stored them as numbers, so
+leading zeros were dropped (`93015.0` is 09:30:15). Read them as text
+(`dtype=str` in pandas) and left-pad the whole-second part to six digits
+before reading a clock time from them:
+
+```python
+raw = "93015.0"
+whole, _, fraction = raw.partition(".")
+hhmmss = whole.zfill(6)
+assert (hhmmss[:2], hhmmss[2:4], hhmmss[4:]) == ("09", "30", "15")
+```
 
 The MagView `mass`, `asymmetry`, `arch_distortion` and `calc`
 columns were computed by a legacy labeling rule rather than recorded by

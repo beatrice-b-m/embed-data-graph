@@ -158,3 +158,23 @@ def test_patient_view_matches_graph_records_and_follows_refresh():
     load_embed(pathology=[procedure_row()], into=graph)
     assert patient.unresolved_clinical_records == ()
     assert len(patient.pathology) == 1
+
+
+def test_magview_loc_is_a_breast_location_code_list():
+    (pathology,) = load_embed(magview=[procedure_row(loc="3, ou")]).graph.pathology
+    location = pathology.biopsy_location
+    assert (location.tokens, location.meaning, location.unknown) == (("3", "OU"), "3 o'clock; Outer", ())
+    assert location.matches("OU,3")
+    (row,) = load_embed(magview=[procedure_row(loc=12.0)]).graph.records("pathology")
+    assert (row["biopsy_location"], row["biopsy_location_meaning"]) == ("12", "12 o'clock")
+
+
+def test_unlisted_loc_tokens_are_kept_and_missing_loc_is_none():
+    (pathology,) = load_embed(magview=[procedure_row(loc="O")]).graph.pathology
+    assert (pathology.biopsy_location.code, pathology.biopsy_location.meaning) == ("O", None)
+    assert load_embed(magview=[procedure_row()]).graph.pathology[0].biopsy_location is None
+
+
+def test_a_biopsy_location_alone_does_not_create_a_pathology_result():
+    graph = load_embed(magview=[procedure_row(path1=None, path_severity=None, loc="3")]).graph
+    assert not graph.pathology

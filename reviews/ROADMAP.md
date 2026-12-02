@@ -195,6 +195,7 @@ Each commit carries its golden diff and one draft migration line.
 | C1 | `fc86da9` |
 | C2 | `eec869c` (`TableSpec` per table, `sources.embed.specs`), `2c084f9` (spec structure tests), `4dd9bc9` (public `resolve_columns(columns=, *, levels=)` → `ResolvedTable`; reversed-map errors), `d5cf917` (docs), `0714117` (typing). Golden unchanged. |
 | C3 | `3721aaf` |
+| C8 | Branch `claude/c8-parsers-356fe6`: `9eccf40` (`PIXEL_SPACING`, `YES_NO`), `e6eb9ff` (image fields as views; spacing feeds `realigned()`), `fe236e8` (D-d: `frame_count` from `NumberOfFrames` only) ◆, `01c1dae` (13 image columns), `e51a7f9` (MagView `loc` → `Pathology.biopsy_location`, `BREAST_LOCATION` codes), `ce0b009`, `aa7ac51`, `2ec2b72`. |
 | C7 | Branch `claude/c7-views-7b8995`: `94eee87` (`source_code` in parsers; `YYYYMMDD.0`), `db5ed6a` (registry decimal codes; NAACCR laterality), `c2bc4cc` (views for exam and image attributes; lenient enums; `CLINICAL_DAY`), `ef41dc7` (zero life-event ages missing), `a0d5990`, `5c65102` (location warnings as issues; depth grid codes) ◆, `f167ca4`, `1125353` (`unexpected_finding_number`), `33036be` (multi-release compare by meaning), `1eb43b8` (every parse failure is `value_parse`) ◆, `c9dd4fc`. |
 | C11 | Branch `claude/c11-projection-5dbc16`: `7ba16cc` (`SourceValues.to_dict(spaces=)`, `core.identity.projection_spaces`), `a4052fa`/`cfe01b6` (`DatasetGraph.without_space`), `5df1c1f` (`primary_space`/`contains_phi` in `repr`), `121209d`, `f4f6ab3` (reduced ID-2 tests), `38b0795`, `3969c44`, `1013c91`. Golden unchanged. Conflicts with C7 only in `core/source_store.py`. |
 | C6 | `7226cd0` (one public `TableInput`), `5e5274e` (repeated CSV header rows skipped, INFO), `569c1c5` (D-a registry key) ◆, `4cb7cf1` (D-b pathology key) ◆, `82d8b1d` (level router, `load_embed(levels=, release=)`), `d1cbdff` (K17 `exam_patient_conflict`/`series_patient_conflict`), `b71cad0` (LOAD-8), `983a367` (issue subjects), `5d3cdc2`. Retained memory about 3.3 GB per million images, inside the 4 GB budget. |
@@ -221,6 +222,20 @@ Waiting:
     blocked (imaging adapter; after C10 merges).
   - `loader.py` was not split further (LOAD-7).
   - C7/C9/C11 inherit the notes in the C6 hand-over (outside git).
+- **C8 open items (2026-12-03):**
+  - `realigned()` falls back to `ImagerPixelSpacing` when `PixelSpacing`
+    is absent, so GE 2D images report detector-plane spacing.
+  - No EMBED table has `NumberOfFrames`, so `frame_count` is None on real
+    loads; `images_in_acquisition` keeps the old value.
+  - MagView `loc` is stored as a code, not a breast position, because the
+    position needs `bdepth`. `bside`, `bdepth` and `bdistance` are not
+    parsed, and `LossyImageCompression` is not bound.
+  - **Tooling:** `tools/generate_embed_vocabulary.py` no longer runs: the
+    `embed-context` CLI has no `feature` subcommand. The `BREAST_LOCATION`
+    block was written by hand in the generator's format. Fix the generator
+    against the current CLI before Stage D.
+  - C9 must keep the `_row`/`_column` spacing columns, or treat a change as
+    ◆. `biopsy_location` is typed in the adapter, not in a view.
 - **C7 open items (2026-12-03):**
   - Views cover exam and image attributes only. Findings, patients,
     procedures, pathology and registry keep adapter parsing: their

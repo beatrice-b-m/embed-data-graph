@@ -29,7 +29,7 @@ from datetime import date, datetime
 from enum import Enum
 from math import isfinite
 from numbers import Integral, Real
-from typing import Any, Callable, Dict, FrozenSet, Hashable, Mapping, Optional, Tuple, Type
+from typing import Any, Callable, Dict, FrozenSet, Hashable, List, Mapping, Optional, Tuple, Type
 
 from embed_data_graph.core.codes import Code, Vocabulary
 from embed_data_graph.core.dates import parse_clinical_date, parse_clinical_day
@@ -50,17 +50,20 @@ __all__ = [
     "LIFE_EVENT_AGE",
     "MONTH",
     "NUMBER",
+    "PIXEL_SPACING",
     "PLAUSIBILITY",
     "ParseError",
     "Parser",
     "TEXT",
     "WHOLE_NUMBER",
+    "YES_NO",
     "code",
     "enum_parser",
     "identifier",
     "is_missing",
     "lenient_enum_parser",
     "number",
+    "pixel_spacing",
     "plausibility_checks",
     "scalar",
     "source_code",
@@ -208,6 +211,78 @@ def number(value: Any) -> Optional[float]:
     return int(numeric) if numeric.is_integer() else numeric
 
 
+_SPACING_SEPARATORS = re.compile(r"[,\\]")
+
+
+def pixel_spacing(value: Any) -> Optional[Tuple[float, float]]:
+    r"""Return a DICOM ``(row, column)`` spacing pair in mm, or None.
+
+    Accepts every form EMBED writes: tuple-repr text with double or single
+    quotes, or none (``("0.07", "0.07")``, ``('0.07', '0.07')``,
+    ``(0.07, 0.07)``), list text, DICOM backslash text (``0.07\0.07``), and
+    actual tuples, lists or other sequences of two numbers or numeric text.
+
+    Parameters
+    ----------
+    value : object
+        One raw cell.
+
+    Returns
+    -------
+    tuple of (float, float) or None
+        ``(row, column)`` spacing; None when missing or when the value is not
+        exactly two finite positive numbers.
+
+    Examples
+    --------
+    >>> pixel_spacing("('0.065', '0.07')")
+    (0.065, 0.07)
+    >>> pixel_spacing("0.1\\0.1")
+    (0.1, 0.1)
+    >>> pixel_spacing("0.1") is None
+    True
+    """
+
+    value = scalar(value)
+    if is_missing(value):
+        return None
+    parts: List[Any]
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped[:1] in "([" and stripped[-1:] in ")]":
+            stripped = stripped[1:-1]
+        parts = [part.strip().strip("'\"").strip() for part in _SPACING_SEPARATORS.split(stripped)]
+        if parts and parts[-1] == "":  # A one-element tuple's trailing comma.
+            parts.pop()
+    elif isinstance(value, (bytes, bytearray)) or not hasattr(value, "__iter__"):
+        return None
+    else:
+        parts = list(value)
+    if len(parts) != 2:
+        return None
+    pair: List[float] = []
+    for part in parts:
+        if isinstance(part, bool):
+            return None
+        try:
+            numeric = float(scalar(part))
+        except (TypeError, ValueError):
+            return None
+        if not isfinite(numeric) or numeric <= 0:
+            return None
+        pair.append(numeric)
+    return pair[0], pair[1]
+
+
+_YES_NO = {"YES": True, "Y": True, "NO": False, "N": False}
+
+
+def _yes_no(value: Any) -> Optional[bool]:
+    if isinstance(value, bool):
+        return value
+    return _YES_NO.get(code(value) or "")
+
+
 # -- parsers -------------------------------------------------------------------
 
 def _comparing(normalize: Callable[[Any], Any]) -> Callable[[Any], Hashable]:
@@ -310,6 +385,15 @@ WHOLE_NUMBER: Parser[int] = Parser("whole_number", whole_number, "integer",
 """Whole number; ``"3.0"`` reads as 3, ``"3.5"`` fails."""
 FLAG01: Parser[bool] = Parser("flag01", _flag01, "boolean")
 """DICOM/EMBED 0/1 flag as bool; True and False pass through."""
+YES_NO: Parser[bool] = Parser("yes_no", _yes_no, "boolean", compare=_comparing(_yes_no))
+"""``YES``/``NO`` text flag (``Y``/``N`` too, any case) as bool, such as DICOM
+``BreastImplantPresent``; True and False pass through. A missing value is None,
+never False."""
+PIXEL_SPACING: Parser[Tuple[float, float]] = Parser("pixel_spacing", pixel_spacing, "scalar",
+                                                     compare=_comparing(pixel_spacing))
+"""DICOM ``(row, column)`` spacing in mm, from tuple or list text with any
+quoting, backslash text, or a sequence (``pixel_spacing``); the spellings of one
+pair agree."""
 CLINICAL_DAY: Parser[date] = Parser("clinical_day", parse_clinical_day, "datetime",
                                     compare=_comparing(parse_clinical_day))
 """Reported calendar day, by the shared clinical date grammar."""

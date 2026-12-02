@@ -45,7 +45,11 @@ Attachment = Optional[Tuple[str, Any]]
 _PROCEDURE_IDENTITY_FIELDS = frozenset(
     {"patient_id", "performed_date", "procedure_date", "procedure_type", "laterality", "accession", "finding_number"}
 )
-_PATHOLOGY_FIELDS = ("diagnosis", "result_category", "malignant", "severity", "report_documented_date")
+_PATHOLOGY_FIELDS = ("diagnosis", "result_category", "malignant", "severity", "report_documented_date",
+                     "biopsy_location")
+# A biopsy location alone does not make a row a pathology result: which
+# pathology entities exist is decided by the result fields, as before C8.
+_LOCATION_ONLY = frozenset({"biopsy_location"})
 _REFERENCE_FIELDS = {"finding": "finding_references", "exam": "exam_references", "procedure": "procedure_references"}
 
 
@@ -214,7 +218,7 @@ def _collect_pathology(
 ) -> None:
     fields, descriptors = normalize_pathology(row, columns)
     record_id = _id_at(row, columns.get("record_id"))
-    if not fields and not descriptors and record_id is None:
+    if not fields.keys() - _LOCATION_ONLY and not descriptors and record_id is None:
         return
     _claim(state, row, table, columns)
     attachment = _attachment(row, columns)
@@ -544,7 +548,7 @@ def _invalid_accession_clinical_records(
     if table in {"magview", "pathology"}:
         pathology_columns = columns["pathology"]
         facts, descriptors = normalize_pathology(row, pathology_columns)
-        if facts or descriptors or cell(row, pathology_columns.get("record_id")) is not None:
+        if facts.keys() - _LOCATION_ONLY or descriptors or cell(row, pathology_columns.get("record_id")) is not None:
             records.append(_unresolved_record("pathology", "invalid_accession", dict(row), pathology_columns))
     return tuple(records)
 

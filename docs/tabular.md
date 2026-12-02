@@ -103,6 +103,13 @@ the stored pixel array (`left`, `right`, `top`, `bottom` or `unknown`) that
 CC-type views). `unknown` is an expected value, not a load error; MR images,
 which have no mammographic alignment, are null.
 
+The `images` DICOM columns after the alignment edges are the image's typed
+attributes. `pixel_spacing` and `imager_pixel_spacing` are each split into
+`_row` and `_column` mm in the stored frame; either may be null (v1 Hologic
+DBT carries neither, GE 2D only the imager spacing). `frame_count` is DICOM
+`NumberOfFrames`; `images_in_acquisition` is not a frame count.
+`breast_implant_present` null means not recorded, not False.
+
 For entity rows, `incomplete` marks a missing resolved parent/owner, or pathology
 with no procedure date/side in its identity. It does not certify clinical
 completeness. A source claim is never promoted to ownership by projection.
@@ -313,6 +320,8 @@ Key: `entity_key`
 | `descriptor_9_meaning` | string |
 | `descriptor_10` | string |
 | `descriptor_10_meaning` | string |
+| `biopsy_location` | string |
+| `biopsy_location_meaning` | string |
 
 ### registry
 
@@ -375,6 +384,19 @@ Key: `entity_key`
 | `source_view_position` | string |
 | `alignment_chest_wall` | string |
 | `alignment_superior` | string |
+| `images_in_acquisition` | integer |
+| `pixel_spacing_row` | number |
+| `pixel_spacing_column` | number |
+| `imager_pixel_spacing_row` | number |
+| `imager_pixel_spacing_column` | number |
+| `breast_implant_present` | boolean |
+| `bits_stored` | integer |
+| `series_number` | integer |
+| `instance_number` | integer |
+| `body_part_thickness` | number |
+| `compression_force` | number |
+| `slice_thickness` | number |
+| `spacing_between_slices` | number |
 
 ### rois
 

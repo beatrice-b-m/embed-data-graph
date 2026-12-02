@@ -14,7 +14,7 @@ from embed_data_graph.core.dates import parse_clinical_day
 from embed_data_graph.core.source import Issue, SourceRef
 from embed_data_graph.sources.embed.issue_codes import issue
 from embed_data_graph.sources.embed._values import cell, identifier, source_code, text
-from embed_data_graph.sources.embed.vocabulary import PATHOLOGY_DESCRIPTOR, PROCEDURE_TYPE
+from embed_data_graph.sources.embed.vocabulary import BREAST_LOCATION, PATHOLOGY_DESCRIPTOR, PROCEDURE_TYPE
 
 
 def physical_columns(columns: Mapping[str, Optional[str]], fields: Iterable[str]) -> dict[str, Optional[str]]:
@@ -124,7 +124,7 @@ def normalize_pathology(
     dict, tuple of PathologyObservation
         Supplied non-null Pathology fields (``diagnosis``, ``result_category``,
         ``malignant``, ``severity``, ``raw_severity``,
-        ``report_documented_date``), and descriptor slots 1-10 in slot order
+        ``report_documented_date``, ``biopsy_location``), and descriptor slots 1-10 in slot order
         with duplicates kept. A severity outside the 0-5 scale is kept only as
         ``raw_severity``. No clinical event identity is inferred.
     """
@@ -149,6 +149,8 @@ def normalize_pathology(
         "raw_severity": raw_severity,
         # The reported day as ISO text, like the procedure date (S3-014).
         "report_documented_date": canonical_procedure_date(cell(row, columns.get("report_documented_date")))[0],
+        # MagView loc: breast-location codes, comma-separated (S4-009).
+        "biopsy_location": BREAST_LOCATION.decode(source_code(cell(row, columns.get("biopsy_location")))),
     }
     return {name: value for name, value in values.items() if value is not None}, observations
 

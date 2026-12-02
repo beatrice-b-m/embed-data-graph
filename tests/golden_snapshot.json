@@ -301,6 +301,10 @@
   "images": [
    {
     "accession_number": "A1",
+    "bits_stored": null,
+    "body_part_thickness": null,
+    "breast_implant_present": null,
+    "compression_force": null,
     "coordinate_frame_id": null,
     "derived_from": null,
     "derived_image_type": "2D",
@@ -308,20 +312,27 @@
     "frame_count": null,
     "height": 4096,
     "image_id": "1.2.3",
+    "imager_pixel_spacing": null,
+    "images_in_acquisition": null,
+    "instance_number": null,
     "laterality": "L",
     "manufacturer": "HOLOGIC, Inc.",
     "metadata": {},
     "modality": "2D",
     "patient_id": "P1",
     "patient_orientation": null,
+    "pixel_spacing": null,
     "series_description": null,
     "series_instance_uid": "SE1",
+    "series_number": null,
+    "slice_thickness": null,
     "source_modality": "MG",
     "source_paths": [
      "/d/cohort1/P1/S1/SE1/1.2.3.dcm"
     ],
     "source_sop_instance_uid": "1.2.3",
     "source_view_position": "CC",
+    "spacing_between_slices": null,
     "spot_magnification": null,
     "study_instance_uid": "S1",
     "view_modifier": null,
@@ -330,27 +341,38 @@
    },
    {
     "accession_number": "A1",
+    "bits_stored": null,
+    "body_part_thickness": null,
+    "breast_implant_present": null,
+    "compression_force": null,
     "coordinate_frame_id": null,
     "derived_from": null,
     "derived_image_type": "3D",
     "dicom_image_type": null,
-    "frame_count": 60,
+    "frame_count": null,
     "height": 2457,
     "image_id": "1.2.4",
+    "imager_pixel_spacing": null,
+    "images_in_acquisition": 60,
+    "instance_number": null,
     "laterality": "L",
     "manufacturer": null,
     "metadata": {},
     "modality": "3D",
     "patient_id": "P1",
     "patient_orientation": null,
+    "pixel_spacing": null,
     "series_description": null,
     "series_instance_uid": "SE2",
+    "series_number": null,
+    "slice_thickness": null,
     "source_modality": "MG",
     "source_paths": [
      "/d/cohort1/P1/S1/SE2/1.2.4.dcm"
     ],
     "source_sop_instance_uid": "1.2.4",
     "source_view_position": "MLO",
+    "spacing_between_slices": null,
     "spot_magnification": null,
     "study_instance_uid": "S1",
     "view_modifier": null,
@@ -360,6 +382,7 @@
   ],
   "pathology": [
    {
+    "biopsy_location": null,
     "descriptors": [
      {
       "descriptor": {
@@ -1261,6 +1284,10 @@
     "accession_number": "A1",
     "alignment_chest_wall": "unknown",
     "alignment_superior": "unknown",
+    "bits_stored": null,
+    "body_part_thickness": null,
+    "breast_implant_present": null,
+    "compression_force": null,
     "coordinate_frame_id": null,
     "derived_from": null,
     "derived_image_type": "2D",
@@ -1268,16 +1295,25 @@
     "frame_count": null,
     "height": 4096,
     "image_id": "1.2.3",
+    "imager_pixel_spacing_column": null,
+    "imager_pixel_spacing_row": null,
+    "images_in_acquisition": null,
     "incomplete": false,
+    "instance_number": null,
     "laterality": "L",
     "manufacturer": "HOLOGIC, Inc.",
     "modality": "2D",
     "patient_id": "P1",
+    "pixel_spacing_column": null,
+    "pixel_spacing_row": null,
     "series_description": null,
     "series_instance_uid": "SE1",
+    "series_number": null,
+    "slice_thickness": null,
     "source_modality": "MG",
     "source_sop_instance_uid": "1.2.3",
     "source_view_position": "CC",
+    "spacing_between_slices": null,
     "spot_magnification": null,
     "study_instance_uid": "S1",
     "view_modifier": null,
@@ -1288,23 +1324,36 @@
     "accession_number": "A1",
     "alignment_chest_wall": "unknown",
     "alignment_superior": "unknown",
+    "bits_stored": null,
+    "body_part_thickness": null,
+    "breast_implant_present": null,
+    "compression_force": null,
     "coordinate_frame_id": null,
     "derived_from": null,
     "derived_image_type": "3D",
     "entity_key": "[\"str\",\"1.2.4\"]",
-    "frame_count": 60,
+    "frame_count": null,
     "height": 2457,
     "image_id": "1.2.4",
+    "imager_pixel_spacing_column": null,
+    "imager_pixel_spacing_row": null,
+    "images_in_acquisition": 60,
     "incomplete": false,
+    "instance_number": null,
     "laterality": "L",
     "manufacturer": null,
     "modality": "3D",
     "patient_id": "P1",
+    "pixel_spacing_column": null,
+    "pixel_spacing_row": null,
     "series_description": null,
     "series_instance_uid": "SE2",
+    "series_number": null,
+    "slice_thickness": null,
     "source_modality": "MG",
     "source_sop_instance_uid": "1.2.4",
     "source_view_position": "MLO",
+    "spacing_between_slices": null,
     "spot_magnification": null,
     "study_instance_uid": "S1",
     "view_modifier": null,
@@ -1496,6 +1545,8 @@
   ],
   "pathology": [
    {
+    "biopsy_location": null,
+    "biopsy_location_meaning": null,
     "descriptor_1": "IDC",
     "descriptor_10": null,
     "descriptor_10_meaning": null,
@@ -3178,6 +3229,30 @@
    },
    {
     "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/bits_stored",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/body_part_thickness",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/breast_implant_present",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/compression_force",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
     "field": "/coordinate_frame_id",
     "kind": "image",
     "value": null
@@ -3220,6 +3295,24 @@
    },
    {
     "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/imager_pixel_spacing",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/images_in_acquisition",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/instance_number",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
     "field": "/laterality",
     "kind": "image",
     "value": "L"
@@ -3250,6 +3343,12 @@
    },
    {
     "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/pixel_spacing",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
     "field": "/series_description",
     "kind": "image",
     "value": null
@@ -3259,6 +3358,18 @@
     "field": "/series_instance_uid",
     "kind": "image",
     "value": "SE1"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/series_number",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/slice_thickness",
+    "kind": "image",
+    "value": null
    },
    {
     "entity_key": "[\"str\",\"1.2.3\"]",
@@ -3283,6 +3394,12 @@
     "field": "/source_view_position",
     "kind": "image",
     "value": "CC"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.3\"]",
+    "field": "/spacing_between_slices",
+    "kind": "image",
+    "value": null
    },
    {
     "entity_key": "[\"str\",\"1.2.3\"]",
@@ -3322,6 +3439,30 @@
    },
    {
     "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/bits_stored",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/body_part_thickness",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/breast_implant_present",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/compression_force",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
     "field": "/coordinate_frame_id",
     "kind": "image",
     "value": null
@@ -3348,7 +3489,7 @@
     "entity_key": "[\"str\",\"1.2.4\"]",
     "field": "/frame_count",
     "kind": "image",
-    "value": 60
+    "value": null
    },
    {
     "entity_key": "[\"str\",\"1.2.4\"]",
@@ -3361,6 +3502,24 @@
     "field": "/image_id",
     "kind": "image",
     "value": "1.2.4"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/imager_pixel_spacing",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/images_in_acquisition",
+    "kind": "image",
+    "value": 60
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/instance_number",
+    "kind": "image",
+    "value": null
    },
    {
     "entity_key": "[\"str\",\"1.2.4\"]",
@@ -3394,6 +3553,12 @@
    },
    {
     "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/pixel_spacing",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
     "field": "/series_description",
     "kind": "image",
     "value": null
@@ -3403,6 +3568,18 @@
     "field": "/series_instance_uid",
     "kind": "image",
     "value": "SE2"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/series_number",
+    "kind": "image",
+    "value": null
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/slice_thickness",
+    "kind": "image",
+    "value": null
    },
    {
     "entity_key": "[\"str\",\"1.2.4\"]",
@@ -3427,6 +3604,12 @@
     "field": "/source_view_position",
     "kind": "image",
     "value": "MLO"
+   },
+   {
+    "entity_key": "[\"str\",\"1.2.4\"]",
+    "field": "/spacing_between_slices",
+    "kind": "image",
+    "value": null
    },
    {
     "entity_key": "[\"str\",\"1.2.4\"]",
@@ -3457,6 +3640,12 @@
     "field": "/width",
     "kind": "image",
     "value": 1996
+   },
+   {
+    "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
+    "field": "/biopsy_location",
+    "kind": "pathology",
+    "value": null
    },
    {
     "entity_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",

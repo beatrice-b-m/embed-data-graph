@@ -411,7 +411,7 @@ exam exam_date/description/location_id (an opaque identifier); finding lateralit
 source anatomy codes/descriptors/record_type; image laterality/view/modality,
 source modality/derived type, dimensions/frame_count, study/series IDs and coordinate
 frame; procedure non-key adapter payload; pathology diagnosis/result_category,
-malignant/severity/raw_severity/report_documented_date and ordered descriptors;
+malignant/severity/raw_severity/report_documented_date/biopsy_location and ordered descriptors;
 registry explicitly mapped payload fields. Source aliases and source identity,
 source patient claims, keys, children and assignment sets have separate rules.
 History snapshots replace each addressed patient's supplied history kind when no
@@ -647,7 +647,24 @@ Image rows also load `manufacturer` (`Manufacturer`), `series_description`
 (`SeriesDescription`), `dicom_image_type` (`ImageType`, serialized as recorded),
 `view_modifier` (the first view-modifier code meaning) and `spot_magnification`
 (`spot_mag`: 1 is True and 0 False; anything else is None with a
-`value_parse` issue; None is not a negative determination). The supplied
+`value_parse` issue; None is not a negative determination). They also load
+the DICOM fields `pixel_spacing` (`PixelSpacing`) and `imager_pixel_spacing`
+(`ImagerPixelSpacing`), each a `(row, column)` pair of floats in mm in the
+stored frame, read from tuple or list text with any quoting (v1 writes
+`("0.07", "0.07")`, V2 `('0.07', '0.07')`), DICOM backslash text or a real
+sequence; `breast_implant_present` (`BreastImplantPresent` `YES`/`NO`; a
+missing value is None, never False); `bits_stored`, `series_number` and
+`instance_number` as whole numbers (`12.0` reads as 12; `SeriesNumber`
+sentinels such as -1 and 999999999 are kept as recorded);
+`body_part_thickness` (mm), `compression_force` (N), `slice_thickness` and
+`spacing_between_slices` (mm) as numbers; and `images_in_acquisition`. An
+absent column leaves its attribute None (v1 Hologic DBT has no spacing; GE 2D
+has only `ImagerPixelSpacing`), and a populated value the parser cannot read is
+None with `value_parse`. `frame_count` is DICOM `NumberOfFrames`, None when the
+column is absent: `ImagesInAcquisition` is not a frame count outside Hologic v1
+(it is 1 for GE DBT and counts Siemens slices), so it is only
+`images_in_acquisition`. `core.parsers` exposes the readers as `PIXEL_SPACING`
+(`pixel_spacing`) and `YES_NO`. The supplied
 view text is kept, trimmed and uppercased, as `source_view_position`; a view
 code outside `ViewPosition` (`XCCM`, `AT`, `SPECIMEN` ...) reads as UNKNOWN
 without an issue, `FinalImageType` codes such as `ROI_SSC` or `other` stay in
@@ -688,7 +705,8 @@ whose `source_modality` is `MR` have `alignment` None.
 `RealignedImage` in the target frame (default `Alignment.reference()`, chest
 wall left and superior top): `pixels` (a view of the array passed, or None),
 `rois` (detached ROI copies), `shape` and `pixel_spacing` (swapped on a
-transpose; spacing is None until it is parsed), `alignment`, `transform`
+transpose; spacing is `image.pixel_spacing`, else `image.imager_pixel_spacing`,
+else None), `alignment`, `transform`
 (`(transpose, flip_x, flip_y)`), `coordinate_frame_id` and `clipped_rois`.
 `roi.realigned(target=None, *, out_of_bounds="clip")` returns one ROI copy.
 Copies carry `coordinate_frame_id = "alignment:<chest_wall>,<superior>"`;

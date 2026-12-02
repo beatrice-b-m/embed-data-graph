@@ -280,6 +280,42 @@ PROCEDURE_TYPE = Vocabulary(
 )
 """Procedure type (type)."""
 
+BREAST_LOCATION = Vocabulary(
+    "breast_location",
+    {'1': "1 o'clock",
+     '10': "10 o'clock",
+     '11': "11 o'clock",
+     '12': "12 o'clock",
+     '2': "2 o'clock",
+     '3': "3 o'clock",
+     '4': "4 o'clock",
+     '5': "5 o'clock",
+     '6': "6 o'clock",
+     '7': "7 o'clock",
+     '8': "8 o'clock",
+     '9': "9 o'clock",
+     'A': 'Axillary Tail',
+     'AN': 'Anterior',
+     'C': 'Central',
+     'D': 'Medial',
+     'I': 'Inferior',
+     'IN': 'Inner',
+     'L': 'Lateral',
+     'LO': 'Lower',
+     'MD': 'Middle',
+     'OU': 'Outer',
+     'S': 'Sub-areolar',
+     'T': 'Axillary Tail',
+     'U': 'Superior',
+     'UP': 'Upper',
+     'W': 'Upper outer',
+     'X': 'Upper inner',
+     'Y': 'Lower outer',
+     'Z': 'Lower inner'},
+    delimited=True,
+)
+"""Biopsy location (loc); clock hours and location letters, comma-separated, unordered."""
+
 PATHOLOGY_DESCRIPTOR = Vocabulary(
     "pathology_descriptor",
     {'AB': 'Abscess',

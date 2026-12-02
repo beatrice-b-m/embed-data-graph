@@ -17,25 +17,22 @@ def image_row(**fields):
     return row
 
 
-def test_images_in_acquisition_is_the_frame_count_of_a_dbt_image():
-    graph = load_embed(images=[image_row(FinalImageType="3D")]).graph
+@pytest.mark.parametrize("final_type, modality", [("3D", ImageModality.DBT), ("2D", ImageModality.FFDM)])
+def test_images_in_acquisition_is_never_the_frame_count(final_type, modality):
+    # D-d: ImagesInAcquisition is 1 for GE DBT and counts slices for Siemens.
+    (image,) = load_embed(images=[image_row(FinalImageType=final_type)]).graph.images
+    assert image.modality is modality
+    assert (image.frame_count, image.images_in_acquisition) == (None, 60)
 
-    (image,) = graph.images
-    assert image.modality is ImageModality.DBT
-    assert image.frame_count == 60
 
-
-def test_images_in_acquisition_is_not_a_frame_count_for_2d_images():
-    graph = load_embed(images=[image_row(FinalImageType="2D")]).graph
-
-    (image,) = graph.images
-    assert image.modality is ImageModality.FFDM
-    assert image.frame_count is None
+def test_number_of_frames_is_the_frame_count():
+    (image,) = load_embed(images=[image_row(FinalImageType="3D", NumberOfFrames="70.0")]).graph.images
+    assert (image.frame_count, image.images_in_acquisition) == (70, 60)
 
 
 def test_pixel_dimensions_and_frames_load_as_integers():
     graph = load_embed(
-        images=[image_row(FinalImageType="3D", Rows="3328", Columns=2560.0, ImagesInAcquisition="60")]
+        images=[image_row(FinalImageType="3D", Rows="3328", Columns=2560.0, NumberOfFrames="60")]
     ).graph
 
     (image,) = graph.images
@@ -125,3 +122,41 @@ def test_codes_outside_the_enums_keep_their_raw_code_without_parse_issues(view, 
     assert image.view_position.value == "UNKNOWN" and image.source_view_position == view
     assert image.derived_image_type == final_type and image.laterality.value == "UNKNOWN"
     assert "value_parse" not in {issue.code for issue in report.issues}
+
+
+def test_c8_dicom_fields_load_typed_from_their_observed_forms():
+    graph = load_embed(images=[image_row(
+        FinalImageType="2D", PixelSpacing='("0.07", "0.065")', ImagerPixelSpacing="('0.1', '0.1')",
+        BreastImplantPresent="NO", BitsStored="12.0", SeriesNumber="999999999.0", InstanceNumber=31.0,
+        BodyPartThickness="-0.0", CompressionForce="101.5", SliceThickness="1.0", SpacingBetweenSlices=1,
+    )]).graph
+
+    (image,) = graph.images
+    assert (image.pixel_spacing, image.imager_pixel_spacing) == ((0.07, 0.065), (0.1, 0.1))
+    assert image.breast_implant_present is False
+    assert (image.bits_stored, image.series_number, image.instance_number) == (12, 999999999, 31)
+    assert (image.body_part_thickness, image.compression_force) == (0, 101.5)
+    assert (image.slice_thickness, image.spacing_between_slices) == (1, 1)
+    assert image.images_in_acquisition == 60
+    assert image.source_values.raw("PixelSpacing") == '("0.07", "0.065")'
+
+
+def test_absent_dicom_fields_stay_none_and_a_missing_implant_flag_is_not_false():
+    (image,) = load_embed(images=[image_row(BreastImplantPresent=None)]).graph.images
+    assert image.breast_implant_present is None
+    assert (image.pixel_spacing, image.imager_pixel_spacing, image.series_number) == (None, None, None)
+
+
+@pytest.mark.parametrize("column, raw", [("PixelSpacing", "0.07"), ("BreastImplantPresent", "UNKNOWN"),
+                                         ("SeriesNumber", "1.5"), ("BodyPartThickness", "thick")])
+def test_unreadable_c8_values_are_value_parse_not_silent_none(column, raw):
+    report = load_embed(images=[image_row(**{column: raw})])
+    (parse,) = [issue for issue in report.issues if issue.code == "value_parse"]
+    assert (parse.context["column"], parse.context["value"]) == (column, raw)
+
+
+def test_quote_styles_of_one_spacing_from_two_releases_agree():
+    report = load_embed(images=[image_row(PixelSpacing='("0.07", "0.07")'),
+                                image_row(PixelSpacing=("0.07", "0.07"))])
+    assert report.graph.images[0].pixel_spacing == (0.07, 0.07)
+    assert not [issue for issue in report.issues if issue.code in {"value_parse", "conflicting_value"}]

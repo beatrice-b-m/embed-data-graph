@@ -66,7 +66,7 @@ _CODES = {
                  "calcification", "mass_shape", "mass_margin", "mass_density", "calcification_morphology",
                  "calcification_distribution", "calcification_number", "other_finding", "implant_finding"),
     "procedures": ("procedure_type",),
-    "pathology": ("procedure_type", *(f"descriptor_{i}" for i in range(1, 11))),
+    "pathology": ("procedure_type", *(f"descriptor_{i}" for i in range(1, 11)), "biopsy_location"),
     "registry": ("estrogen_receptor", "progesterone_receptor", "her2"),
 }
 _FINDING_DESCRIPTORS = tuple(name for name in _CODES["findings"] if name not in {"assessment", "recommendation"})
@@ -78,14 +78,18 @@ _FIELDS = {
     "procedures": "patient_id performed_date laterality",
     "pathology": "patient_id record_id performed_date laterality diagnosis result_category malignant severity raw_severity report_documented_date",
     "registry": "patient_id record_id registry_id diagnosis_date laterality source_laterality histology behavior icdo3 primary_site t_stage n_stage m_stage stage_group vital_status",
-    "images": "image_id accession_number patient_id source_sop_instance_uid derived_from laterality view_position modality source_modality derived_image_type height width frame_count study_instance_uid series_instance_uid coordinate_frame_id manufacturer series_description view_modifier spot_magnification source_view_position alignment_chest_wall alignment_superior",
+    "images": "image_id accession_number patient_id source_sop_instance_uid derived_from laterality view_position modality source_modality derived_image_type height width frame_count study_instance_uid series_instance_uid coordinate_frame_id manufacturer series_description view_modifier spot_magnification source_view_position alignment_chest_wall alignment_superior "
+              "images_in_acquisition pixel_spacing_row pixel_spacing_column imager_pixel_spacing_row imager_pixel_spacing_column breast_implant_present bits_stored series_number instance_number body_part_thickness compression_force slice_thickness spacing_between_slices",
     "rois": "image_id roi_key accession_number patient_id source_path collection_position annotation_source confidence coordinate_frame_id source_coordinate_convention frame_provenance frame_derivation_method y_min x_min y_stop x_stop source_y_min source_x_min source_y_max source_x_max",
 }
 _DATES = {"exam_date", "performed_date", "diagnosis_date", "report_documented_date"}
-_INTS = {"birth_year", "height", "width", "frame_count", "collection_position", "clock_hour"}
+_INTS = {"birth_year", "height", "width", "frame_count", "collection_position", "clock_hour",
+         "images_in_acquisition", "bits_stored", "series_number", "instance_number"}
 _NUMBERS = {"patient_age", "total_left_findings", "total_right_findings", "distance_from_nipple_cm",
-            "confidence", "y_min", "x_min", "y_stop", "x_stop", "source_y_min", "source_x_min", "source_y_max", "source_x_max", "age_at_diagnosis"}
-_BOOLS = {"contested", "owner_explicit", "malignant", "spot_magnification", "incomplete"}
+            "confidence", "y_min", "x_min", "y_stop", "x_stop", "source_y_min", "source_x_min", "source_y_max", "source_x_max", "age_at_diagnosis",
+            "pixel_spacing_row", "pixel_spacing_column", "imager_pixel_spacing_row", "imager_pixel_spacing_column",
+            "body_part_thickness", "compression_force", "slice_thickness", "spacing_between_slices"}
+_BOOLS = {"contested", "owner_explicit", "malignant", "spot_magnification", "incomplete", "breast_implant_present"}
 _LINKS = {
     "exam_registry": ("exam", "registry_references", "registry"),
     "exam_links": ("exam", "linked_accessions", "exam"),
@@ -263,6 +267,10 @@ def _entity_row(entity: Any, table: str, exam_at: Callable[[str], Any]) -> Dict[
         alignment = entity.alignment
         if alignment is not None:
             row.update(alignment_chest_wall=alignment.chest_wall.value, alignment_superior=alignment.superior.value)
+        for name in ("pixel_spacing", "imager_pixel_spacing"):
+            spacing = getattr(entity, name, None)
+            if spacing is not None:
+                row.update({name + "_row": spacing[0], name + "_column": spacing[1]})
     if table == "registry":
         row["diagnosis_date"] = entity.payload.get("diagnosis_date")
     if table == "findings":
