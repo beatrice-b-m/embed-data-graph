@@ -25,7 +25,10 @@ from dataclasses import dataclass
 from math import isfinite
 from numbers import Real
 from types import MappingProxyType
-from typing import Any, Callable, Dict, Hashable, Iterator, List, Mapping, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, Hashable, Iterable, Iterator, List, Mapping, Optional, Tuple
+
+if TYPE_CHECKING:
+    from embed_data_graph.core.identity import Space
 
 __all__ = [
     "ABSENT",
@@ -198,6 +201,20 @@ class Segment:
         for slot, value in zip(self.layout, self.values):
             if value is not ABSENT:
                 yield slot, value
+
+    def without_space(self, space: str, pool: Optional["LayoutPool"] = None) -> "Segment":
+        """Return this segment without the slots of identity space ``space``.
+
+        Returns ``self`` when no slot is in ``space``. The new layout is
+        interned through ``pool`` when given.
+        """
+
+        if all(slot[1] != space for slot in self.layout):
+            return self
+        kept = [(slot, value) for slot, value in zip(self.layout, self.values) if slot[1] != space]
+        layout = tuple(slot for slot, _ in kept)
+        return Segment(self.provenance, pool.layout(layout) if pool is not None else layout,
+                       tuple(value for _, value in kept))
 
     def __getstate__(self) -> Tuple[Provenance, Layout, Tuple[Any, ...]]:
         return self.provenance, self.layout, self.values
@@ -381,6 +398,9 @@ class SourceValues(Mapping[str, SourceValue]):
         Equality test between two raw values from different segments. Default
         None: ``raw_values_agree`` for the column, so spellings of one value
         (``2153`` and ``"2153.0"``) merge.
+    primary_space : {"anon", "orig"} or None, optional
+        Primary space of the owning graph, which sets the default spaces of
+        ``to_dict``. Default None (a detached entity), read as ``"anon"``.
 
     Examples
     --------
@@ -394,13 +414,15 @@ class SourceValues(Mapping[str, SourceValue]):
     'L'
     """
 
-    __slots__ = ("_segments", "_same", "_merged")
+    __slots__ = ("_segments", "_same", "_merged", "_primary_space")
 
     def __init__(self, segments: Tuple[Segment, ...] = (),
-                 same: Optional[Callable[[Any, Any], bool]] = None) -> None:
+                 same: Optional[Callable[[Any, Any], bool]] = None, *,
+                 primary_space: Optional["Space"] = None) -> None:
         self._segments = tuple(segments)
         self._same = same
         self._merged: Optional[Dict[str, SourceValue]] = None
+        self._primary_space = primary_space
 
     def _values(self) -> Dict[str, SourceValue]:
         if self._merged is None:
@@ -492,13 +514,54 @@ class SourceValues(Mapping[str, SourceValue]):
                 slots = [(slot, value) for slot, value in zip(segment.layout, segment.values) if slot[1] == space]
                 segment = Segment(segment.provenance, tuple(slot for slot, _ in slots), tuple(v for _, v in slots))
             kept.append(segment)
-        return SourceValues(tuple(kept), self._same)
+        return SourceValues(tuple(kept), self._same, primary_space=self._primary_space)
 
-    def to_dict(self) -> Dict[str, Any]:
-        """Return ``{column: JSON-safe value}``; a conflict becomes ``{"conflict": [...]}``."""
+    def to_dict(self, *, spaces: Optional[Iterable["Space"]] = None) -> Dict[str, Any]:
+        """Project the raw values as ``{column: JSON-safe value}``, filtered by space.
+
+        Parameters
+        ----------
+        spaces : iterable of {"anon", "orig"}, optional
+            Identity spaces whose identifier columns to include. Default None
+            includes the graph's primary space plus ``"anon"``, matching what
+            a default ``load_embed`` reads, so an original-space column
+            appears only when asked for (``spaces=("anon", "orig")``) or when
+            the graph is keyed in ``"orig"``. Columns that are not identifiers
+            (space None) are always included.
+
+        Returns
+        -------
+        dict
+            A new dict in column order. A conflicted column becomes
+            ``{"conflict": [candidate, ...]}``; nulls become None; values are
+            ``json.dumps``-ready.
+
+        Raises
+        ------
+        TypeError, ValueError
+            ``spaces`` is a bare string, or names an unknown space.
+
+        Notes
+        -----
+        A projection filter, not an access control: the mapping itself
+        (``values[column]``) still returns every stored column. Use
+        ``DatasetGraph.without_space`` to remove a space from the graph.
+
+        Examples
+        --------
+        >>> from embed_data_graph import load_embed
+        >>> rows = [{"empi_anon": "P1", "empi": "M1", "acc_anon": "A1", "accession": "X1"}]
+        >>> exam = load_embed(magview=rows, spaces=("anon", "orig")).graph.exam("A1")
+        >>> exam.source_values.to_dict()
+        {'acc_anon': 'A1'}
+        >>> exam.source_values.to_dict(spaces=("anon", "orig"))
+        {'acc_anon': 'A1', 'accession': 'X1'}
+        """
 
         from embed_data_graph.core.entity import plain_value
+        from embed_data_graph.core.identity import projection_spaces
 
+        kept = projection_spaces(spaces, self._primary_space)
         return {column: ({"conflict": plain_value(found.conflict.candidates)} if found.conflict is not None
                          else plain_value(found.value))
-                for column, found in self._values().items()}
+                for column, found in self._values().items() if found.space is None or found.space in kept}

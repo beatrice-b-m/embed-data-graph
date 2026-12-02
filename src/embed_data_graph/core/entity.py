@@ -109,7 +109,8 @@ class MutableEntity:
         """
 
         from embed_data_graph.core.source_store import SourceValues
-        return SourceValues(self._source_segments)
+        graph = self.graph
+        return SourceValues(self._source_segments, primary_space=None if graph is None else graph.primary_space)
 
     @property
     def ids(self) -> Mapping[Space, SpaceIds]:

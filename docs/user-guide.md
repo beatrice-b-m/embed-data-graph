@@ -803,6 +803,15 @@ load_embed(registry=[{"empi_anon": "P1", "cancer_outcome_registry_id": "R1",
 assert original.exam("X1").exam_date == "2019-03-01"
 assert original.registry_entries[0].patient_id == "M1"
 assert original.patient("P1", space="anon").patient_id == "M1"
+
+# Raw values project the primary and anon spaces unless asked; without_space
+# gives a copy to share with people who may not see PHI.
+exam = graph.exam("A1")
+assert "accession" not in exam.source_values.to_dict()
+assert exam.source_values.to_dict(spaces=("anon", "orig"))["accession"] == "X1"
+shared = graph.without_space("orig")
+assert not shared.contains_phi and shared.source_image("9.4", space="orig") is None
+print(shared)  # DatasetGraph(patient=1, ..., primary_space='anon', contains_phi=False)
 ```
 
 Without `spaces=("anon", "orig")`, original columns are left out of every row,
@@ -811,6 +820,12 @@ identifier only in the other space resolves through pairs learned earlier, or is
 reported with `missing_primary_identity`. Declare image table versions with
 `table_versions=`, and name a non-standard original column with
 `phi_pairs={"magview": {"acc_anon": "ACCESSION_NUM"}}`.
+
+Raw values (`source_values.to_dict()`) project only the primary and `anon`
+spaces unless `spaces=` asks for more, and `graph.without_space("orig")` gives a
+copy to share with people who may not see PHI. This is a convenience on
+approved servers, not a security boundary: free text and unclassified columns
+are not inspected, so outputs still go through the usual anonymization.
 
 ## Serialization and diagnostics
 

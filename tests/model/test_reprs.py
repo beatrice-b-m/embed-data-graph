@@ -14,7 +14,8 @@ def test_entity_reprs_show_keys_only():
 def test_graph_selection_and_report_reprs_summarize():
     graph = DatasetGraph(source_scope="demo")
     graph.register(Patient("P"))
-    assert repr(graph).startswith("DatasetGraph(patient=1, exam=0,") and "source_scope='demo'" in repr(graph)
+    assert repr(graph).startswith("DatasetGraph(patient=1, exam=0,")
+    assert repr(graph).endswith("source_scope='demo', primary_space='anon', contains_phi=False)")
     assert repr(graph.select(level="patient", predicate=bool)) == "Selection(level='patient', selected=1)"
     report = load_embed(exams=[{"acc_anon": "A1"}, {"acc_anon": "A2"}])
     assert "rows=(exams=2)" in repr(report) and "issues=(" in repr(report)

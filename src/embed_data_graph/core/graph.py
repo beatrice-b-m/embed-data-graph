@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from collections import defaultdict
 from copy import deepcopy
+from dataclasses import replace
 from typing import (
     TYPE_CHECKING,
     Any,
     Callable,
     Dict,
+    FrozenSet,
     Hashable,
     Iterable,
     List,
@@ -94,6 +96,9 @@ class DatasetGraph:
     ``graph.patient(pid, space="orig")`` never matches an anonymized ID, even
     one with the same text.
 
+    ``repr(graph)`` shows entity counts, ``source_scope``, ``primary_space``
+    and ``contains_phi``; it never shows identifiers or values.
+
     Examples
     --------
     >>> from embed_data_graph import DatasetGraph, Exam, Finding
@@ -107,6 +112,12 @@ class DatasetGraph:
     def __init__(self, source_scope: Optional[str] = None, *, primary_space: Space = "anon") -> None:
         self._primary_space: Space = check_space(primary_space, "primary_space")
         self._read_phi = False
+        # An explicit columns= binding read an original column as a primary key:
+        # keys may be PHI, so without_space never clears this.
+        self._phi_keys = False
+        # Column names each load classified per identity space (names only), so
+        # without_space can drop them from row snapshots.
+        self._space_columns: Dict[str, Set[str]] = {}
         # load_embed calls into this graph; orders source-value provenance.
         self._loads = 0
         self.source_scope = source_scope or "in-memory"
@@ -127,7 +138,10 @@ class DatasetGraph:
 
     def __repr__(self) -> str:
         counts = ", ".join(f"{kind}={len(self._entities[kind])}" for kind in KINDS)
-        return f"DatasetGraph({counts}, source_scope={self.source_scope!r})"
+        # The PHI label is always shown, so a notebook says at a glance whether
+        # the graph may hold original identifiers.
+        return (f"DatasetGraph({counts}, source_scope={self.source_scope!r}, "
+                f"primary_space={self._primary_space!r}, contains_phi={self.contains_phi})")
 
     def __getstate__(self) -> Dict[str, Any]:
         # Indexes are keyed by object identity, which does not survive pickling
@@ -137,6 +151,8 @@ class DatasetGraph:
             "source_scope": self.source_scope,
             "primary_space": self._primary_space,
             "read_phi": self._read_phi,
+            "phi_keys": self._phi_keys,
+            "space_columns": {space: sorted(names) for space, names in self._space_columns.items()},
             "loads": self._loads,
             "entities": [list(self._entities[kind].values()) for kind in KINDS],
             "context": [(entity.kind, entity.key) for kind in KINDS
@@ -148,6 +164,8 @@ class DatasetGraph:
     def __setstate__(self, state: Dict[str, Any]) -> None:
         self.__init__(state["source_scope"], primary_space=state["primary_space"])  # type: ignore[misc]
         self._read_phi = state["read_phi"]
+        self._phi_keys = state.get("phi_keys", False)
+        self._space_columns = {space: set(names) for space, names in state.get("space_columns", {}).items()}
         self._loads = state.get("loads", 0)
         for entities in state["entities"]:
             for entity in entities:
@@ -176,8 +194,11 @@ class DatasetGraph:
         graph, or into the graph it was copied from, read an original-space
         column: a requested ``orig`` space or an explicit ``columns=``
         binding of an original-space column. It is a label, not an access
-        control; a graph that read original columns never returns to False.
-        Kept by pickle, partitions and selections.
+        control. A graph that read original columns stays True, except in
+        the copy ``without_space("orig")`` returns, which is False unless
+        its keys themselves came from original columns (an ``orig``-primary
+        graph or an explicit ``columns=`` binding). Kept by pickle,
+        partitions and selections.
 
         Examples
         --------
@@ -185,8 +206,105 @@ class DatasetGraph:
         >>> DatasetGraph().contains_phi, DatasetGraph(primary_space="orig").contains_phi
         (False, True)
         """
-        return self._primary_space == "orig" or self._read_phi or any(
+        return self._primary_space == "orig" or self._read_phi or self._phi_keys or any(
             holders for index, holders in self._space_holders.items() if index.endswith("@orig"))
+
+    def without_space(self, space: Space) -> DatasetGraph:
+        """Return a deep copy with every identifier and raw value of ``space`` removed.
+
+        Use ``graph.without_space("orig")`` to share a graph loaded with
+        original identifiers (``load_embed(spaces=("anon", "orig"))``) with
+        people who may not see PHI. The copy has:
+
+        - no ``entity.ids[space]`` entries, and no ``space=`` index for that
+          space, so those lookups return None;
+        - no source-value column tagged with that space;
+        - no column a load classified in that space inside the row snapshots
+          of ``unresolved_records`` and of issue contexts;
+        - no ``load_issues`` about that space's identifiers: those whose
+          context ``space`` or ``partner_space`` is ``space``, or whose
+          ``field`` is under ``ids.<space>.``.
+
+        Removing ``"orig"`` from an anonymized-primary graph makes
+        ``contains_phi`` False, unless an explicit ``columns=`` binding
+        keyed entities by original columns (the curation remap): those keys
+        are the entities' identity and stay, and so does the label.
+
+        Parameters
+        ----------
+        space : {"anon", "orig"}
+            The non-primary space to remove.
+
+        Returns
+        -------
+        DatasetGraph
+            A new, independent graph with the same primary space, scope,
+            entities, keys and typed fields, and the remaining issues and
+            unresolved records. This graph is not modified.
+
+        Raises
+        ------
+        ValueError
+            ``space`` is unknown or is the primary space (keys live there),
+            or consumer state on an entity cannot be deep-copied.
+
+        Notes
+        -----
+        A correctness convenience for approved servers, not a redaction
+        tool. It removes what the library tagged with ``space``: identifier
+        slots, columns a load classified in that space, and issues about
+        it. Unclassified columns and free text (``comment``, descriptions,
+        report text) are not inspected. Outputs leaving the server still go
+        through the usual anonymization review.
+
+        Examples
+        --------
+        >>> from embed_data_graph import load_embed
+        >>> rows = [{"empi_anon": "P1", "empi": "M1", "acc_anon": "A1", "accession": "X1"}]
+        >>> graph = load_embed(magview=rows, spaces=("anon", "orig")).graph
+        >>> shared = graph.without_space("orig")
+        >>> graph.contains_phi, shared.contains_phi
+        (True, False)
+        >>> shared.exam("X1", space="orig") is None, list(shared.exam("A1").ids)
+        (True, ['anon'])
+        """
+
+        from embed_data_graph.core.source_store import LayoutPool
+
+        if check_space(space) == self._primary_space:
+            raise ValueError(f"Cannot remove the primary space {space!r}: every key is in it")
+        try:
+            state = deepcopy(self.__getstate__())
+        except Exception as exc:
+            raise ValueError("Consumer state cannot be independently copied; provide a __deepcopy__ hook") from exc
+        # Strip the copied entities before indexing, so indexes are rebuilt
+        # without the space and registration order is kept.
+        pool = LayoutPool()
+        for entities in state["entities"]:
+            for entity in entities:
+                if space in entity._space_ids:
+                    object.__setattr__(entity, "_space_ids",
+                                       {name: ids for name, ids in entity._space_ids.items() if name != space})
+                segments = tuple(segment.without_space(space, pool) for segment in entity._source_segments)
+                if any(new is not old for new, old in zip(segments, entity._source_segments)):
+                    object.__setattr__(entity, "_source_segments", segments)
+        output = DatasetGraph.__new__(DatasetGraph)
+        output.__setstate__(state)
+        names = frozenset(output._space_columns.pop(space, ()))
+        if names:
+            for entries in output.unresolved_records.values():
+                for entry in entries:
+                    _drop_columns_in_place(entry, names)
+            for patient in output._values("patient"):
+                for records in getattr(patient, "_unresolved_clinical", {}).values():
+                    for record in records:
+                        _drop_columns_in_place(record, names)
+        output.load_issues = tuple(
+            replace(issue, context=_without_columns(dict(issue.context), names)) if names else issue
+            for issue in output.load_issues if not _about_space(issue, space))
+        if space == "orig":
+            output._read_phi = False
+        return output
 
     def _space_index(self, index: str, space: Optional[Space]) -> Optional[str]:
         """Alias index name for ``space``: None for the primary space's own registry."""
@@ -720,6 +838,8 @@ class DatasetGraph:
 
         output = DatasetGraph(source_scope=self.source_scope, primary_space=self._primary_space)
         output._read_phi = self._read_phi
+        output._phi_keys = self._phi_keys
+        output._space_columns = {space: set(names) for space, names in self._space_columns.items()}
         output._loads = self._loads
         return output
 
@@ -1554,6 +1674,38 @@ class DatasetGraph:
         """
 
         return {kind: [entity.to_dict() for entity in self._entities[kind].values()] for kind in KINDS}
+
+
+def _about_space(issue: Issue, space: str) -> bool:
+    """True when an issue reports on identifiers of ``space`` (dropped with it)."""
+
+    context = issue.context
+    field = context.get("field")
+    return (context.get("space") == space or context.get("partner_space") == space
+            or (isinstance(field, str) and field.startswith(f"ids.{space}.")))
+
+
+def _without_columns(value: Any, names: FrozenSet[str]) -> Any:
+    """``value`` with every mapping key in ``names`` removed, at any depth."""
+
+    if isinstance(value, Mapping):
+        return {key: _without_columns(item, names) for key, item in value.items() if key not in names}
+    if isinstance(value, (list, tuple)):
+        return type(value)(_without_columns(item, names) for item in value)
+    return value
+
+
+def _drop_columns_in_place(holder: Any, names: FrozenSet[str]) -> None:
+    """Remove ``names`` from a row snapshot dict, and from its ``payload``/``record``."""
+
+    if isinstance(holder, dict):
+        for name in names & holder.keys():
+            del holder[name]
+        for key in ("payload", "record"):
+            if key in holder:
+                _drop_columns_in_place(holder[key], names)
+    elif isinstance(getattr(holder, "payload", None), dict):
+        _drop_columns_in_place(holder.payload, names)
 
 
 def _unique(items: Iterable[Any]) -> List[Any]:
