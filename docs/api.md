@@ -77,7 +77,7 @@ module of their own:
 | `embed_data_graph.core.anatomy` | Anatomical position, quadrant and clock values |
 | `embed_data_graph.core.identity` | `SpaceIds` (what `entity.ids` holds), the `Space` type and `SPACES` |
 | `embed_data_graph.core.parsers` | `Parser`, `ParseError`, scalar parsers and plausibility ranges |
-| `embed_data_graph.core.source_store` | `SourceConflictError` and the segment types behind `source_values` |
+| `embed_data_graph.core.source_store` | `SourceConflictError`, `raw_values_agree` and the segment types behind `source_values` |
 | `embed_data_graph.sources.embed.issue_codes` | `ISSUE_SEVERITY` and the `IssueCode` type |
 | `embed_data_graph.core.tabular` | `TableSchema`, `TableName`, `TABLE_NAMES`, `Scalar` |
 | `embed_data_graph.sources.embed.columns` | `DEFAULT_COLUMNS`, the `resolve_columns` resolver and `ResolvedTable` |
@@ -324,6 +324,10 @@ columns for one load (forwarded to `resolve_columns(levels=)`).
   merge, a null yields to a populated value, and different populated values
   are kept as a `Conflict` with every candidate (`raw()` raises
   `SourceConflictError`). Typed attributes still report `conflicting_value`.
+  Spellings of one value are equal here and across releases
+  (`core.source_store.raw_values_agree`): `2153`, `2153.0` and `"2153.0"`; list
+  text and tuples (`"[[1, 2, 3, 4]]"`, `((1, 2, 3, 4),)`); `ContentTime` with
+  and without fractional seconds. Leading zeros and case still count.
 - Refresh replaces the entity's values for `(table, release)`; merge combines
   with them. Values from another table or release are kept alongside.
 - A row that names no entity at a column's level stores the column on the

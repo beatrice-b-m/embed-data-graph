@@ -10,7 +10,7 @@ after unrequested original-space columns were dropped) in one ``Segment`` per
 Rules
 -----
 * Several rows of one table that reach one entity combine column by column:
-  equal values merge, a supplied null yields to a populated value, and
+  equal values merge (spellings of one value too: ``raw_values_agree``), a supplied null yields to a populated value, and
   different populated values are kept as a ``Conflict`` with every candidate.
 * ``refresh`` replaces the entity's segment for ``(table, release)``;
   ``merge`` combines the new rows with that segment's values.
@@ -42,6 +42,7 @@ from embed_data_graph.core.source_store import (
     Provenance,
     Segment,
     put_segment,
+    raw_values_agree,
 )
 from embed_data_graph.sources.embed.issue_codes import issue
 from embed_data_graph.sources.embed.specs import ColumnLevel, TableSpec
@@ -57,15 +58,6 @@ _UNROUTED_LEVELS = frozenset({"history", "measurement"})
 _FULLY_MAPPED = frozenset({"magview"})
 _ROLE_LEVELS: Dict[str, ColumnLevel] = {"patient_id": "patient", "accession": "exam", "finding_number": "finding"}
 _PARENT_ORDER: Tuple[ColumnLevel, ...] = ("image", "finding", "exam", "patient")
-
-
-def _same(left: Any, right: Any) -> bool:
-    if left is right:
-        return True
-    try:
-        return bool(left == right)
-    except (TypeError, ValueError):
-        return False
 
 
 _PLAIN = frozenset({str, int, bool, type(None)})
@@ -90,10 +82,10 @@ def _combine(store: Dict[str, Any], column: str, value: Any) -> None:
     if value is None:
         return
     if isinstance(existing, Conflict):
-        if not any(_same(value, seen) for seen in existing.candidates):
+        if not any(raw_values_agree(column, value, seen) for seen in existing.candidates):
             store[column] = Conflict((*existing.candidates, value))
         return
-    if not _same(existing, value):
+    if existing is not value and not raw_values_agree(column, existing, value):
         store[column] = Conflict((existing, value))
 
 
