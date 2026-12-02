@@ -79,7 +79,7 @@ module of their own:
 | `embed_data_graph.core.parsers` | `Parser`, `ParseError`, scalar parsers and plausibility ranges |
 | `embed_data_graph.core.source_store` | `SourceConflictError`, `raw_values_agree` and the segment types behind `source_values` |
 | `embed_data_graph.sources.embed.issue_codes` | `ISSUE_SEVERITY` and the `IssueCode` type |
-| `embed_data_graph.core.tabular` | `TableSchema`, `TableName`, `TABLE_NAMES`, `Scalar` |
+| `embed_data_graph.core.tabular` | `TableSchema`, `TableName`, `TABLE_NAMES`, `Scalar`, `SourceColumns`, `SOURCE_PREFIX` |
 | `embed_data_graph.sources.embed.columns` | `DEFAULT_COLUMNS`, the `resolve_columns` resolver and `ResolvedTable` |
 | `embed_data_graph.sources.embed.spaces` | `classify_columns`, `TableSpaces`, `PHI_EXCEPTIONS`, `TableVersion` and the original-only name sets |
 | `embed_data_graph.sources.embed.specs` | `TableSpec`, `ColumnRule`, `TABLE_SPECS` and the level, role and space types |
@@ -838,8 +838,49 @@ these methods. Every `graph.unresolved_records` entry has the keys `record`,
 
 `DatasetGraph` and `Selection` expose `records(name)`, `table(name)`, `tables()`
 and `table_schema(name)`. `TableSchema` and the scalar cell alias `Scalar` live in
-`embed_data_graph.core.tabular`. See [tabular schemas](tabular.md) for the stable
-column lists, datetime rules, supplementary tables and key encoding.
+`embed_data_graph.core.tabular`. See [tabular schemas](tabular.md) for datetime
+rules, supplementary tables and key encoding, and the generated
+[column reference](columns.md) for every table's columns. Grain-table schemas
+are generated from the typed views (`sources.embed.views.VIEWS`) plus declared
+structural, view-derived and adapter-typed columns, so a typed attribute and
+its column cannot disagree.
+
+Raw source columns are opt-in. `records`, `table` and `tables` take
+keyword-only `source_columns=` (`SourceColumns`): `True` appends one
+`src.<column>` column per source column the projected entities hold, in
+first-loaded order, and a collection of names appends exactly those, in that
+order (null where absent). Cells are the raw values as
+`entity.source_values.to_dict(spaces=)` gives them; a column in conflict is the
+JSON text `{"conflict": [candidate, ...]}`, and any other non-scalar value its
+JSON text. `spaces=` filters identifier columns exactly as on
+`SourceValues.to_dict`. The columns depend on what was loaded, so they are not
+in `table_schema`. They apply to entity grain tables: `records`/`table` raise
+`ValueError` for any other table, and `tables` adds them to its grain tables
+only. There is no long source-values table. `entity.to_dict(source=True)` and
+`graph.to_dict(source=True)` add each entity's `"source_values"` the same way.
+
+`exam_pathology` is the one resolved link table: each exam with each
+pathology result `exam.pathology` returns (attached to the exam, its
+procedures or its findings), so researchers need no pathology → procedure →
+finding → exam join.
+
+```python
+import json
+
+from embed_data_graph import load_embed
+
+rows = [{"empi_anon": "P", "acc_anon": "A", "numfind": "1", "desc": "MG Left", "side": "L",
+         "studydate_anon": "2020-01-02", "type": "B", "procdate_anon": "2020-01-09", "bside": "L",
+         "path1": "IDC"},
+        {"empi_anon": "P", "acc_anon": "A", "numfind": "2", "desc": "MG Right"}]
+graph = load_embed(magview=rows).graph
+(exam,) = graph.records("exams", source_columns=["studydate_anon", "desc"])
+assert exam["src.studydate_anon"] == "2020-01-02" and exam["description"] is None
+assert json.loads(exam["src.desc"]) == {"conflict": ["MG Left", "MG Right"]}
+assert graph.exam("A").to_dict(source=True)["source_values"]["desc"] == {"conflict": ["MG Left", "MG Right"]}
+(link,) = graph.records("exam_pathology")
+assert link["target_key"] == graph.records("pathology")[0]["entity_key"]
+```
 
 `UnresolvedClinicalRecord.accession_number` and `.finding_number` preserve
 reported parent identifiers. `UnkeyedFinding.reported_laterality` is the source
