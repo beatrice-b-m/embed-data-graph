@@ -273,18 +273,27 @@ text or integers, and US `MM/DD/YYYY`. Other text, such as ISO week dates, is
 not a date. Day-level uses (identity, validation, `history_as_of`,
 `attribute_as_of`) take the calendar day as reported, so an offset never moves
 the clinical day. Projection normalizes to naive UTC, within 1678-01-01 inclusive to 2262-01-01 exclusive. Missing or
-invalid dates are null with projection issues. `graph.load_issues` retains
-historical load diagnostics, deduplicated across loads; projection issues are
-computed on demand and do not mutate it. Partitions/selections retain load issues
+invalid dates are null. Dates are checked when they load: an unreadable one is a
+`value_parse` issue, and projection adds no issues. `graph.load_issues` retains
+historical load diagnostics, deduplicated across loads, and the `issues` table
+projects exactly those. Partitions/selections retain load issues
 that address included entities; unaddressed batch diagnostics remain on the full
 graph. See [tabular schemas](tabular.md) for types and relationship contracts.
+
+Grain-table columns are generated from the typed views plus declared columns,
+so their names, order and types change only with a declaration and a migration
+note. Raw source values are never dropped from projection either: they are
+opt-in `src.<column>` columns (`source_columns=`), whose set depends on what was
+loaded and is therefore not part of the stable schema, and `to_dict(source=True)`.
+A raw value in conflict projects as `{"conflict": [...]}`, never as one candidate.
 
 Incomplete clinical records preserve their reported accession and finding number
 as optional source facts, not new identities. Subsets retain unresolved records
 through their reported exam even when their referenced finding is absent.
 The unresolved projection exposes typed registry facts for unkeyed entries and
-checks date validity only for fields applicable to the record type; unrelated
-columns in the shared schema remain null without missing-date issues.
+fills only the date columns applicable to the record type; unrelated columns in
+the shared schema remain null. An unreadable applicable date was reported at load
+as `value_parse` on the record's row.
 
 
 When a finding number is split, clinical entities retain their unambiguous exam

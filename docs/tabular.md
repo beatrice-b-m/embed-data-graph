@@ -2,7 +2,7 @@
 
 `graph.records(name)` returns flat scalar dictionaries without pandas.
 `graph.table(name)` returns one pandas DataFrame; `graph.tables()` returns all
-20 tables from one snapshot, and `graph.tables(names)` only the named ones,
+21 tables from one snapshot, and `graph.tables(names)` only the named ones,
 faster than one `table` call per name. Selections expose the same methods. Install pandas
 separately for DataFrames. `graph.table_schema(name)` returns an immutable
 `TableSchema(name, columns, key)`; schemas do not depend on present data.
@@ -47,6 +47,15 @@ direction; the graph's symmetric linked-exam accessor is a different view.
 | pathology_procedures | pathology | procedures |
 | pathology_findings | pathology | findings |
 | pathology_exams | pathology | exams |
+
+`exam_pathology` is the one **resolved** link table: one row per exam and
+pathology result that `exam.pathology` returns, from exams (`source_key`) to
+pathology (`target_key`). It resolves pathology attached to the exam itself,
+to one of its procedures, or to one of its findings, so it replaces the
+pathology → procedure → finding → exam join. Unlike the supplied link tables
+above, it lists only pairs whose exam and pathology are both registered (and
+in a selection, both members). It does not say when the pathology result was
+available relative to the exam; use the pathology dates for that.
 
 ## Values and incomplete records
 
@@ -114,36 +123,57 @@ For entity rows, `incomplete` marks a missing resolved parent/owner, or patholog
 with no procedure date/side in its identity. It does not certify clinical
 completeness. A source claim is never promoted to ownership by projection.
 
+## Raw source columns
+
+Every source column the loader bound stays on its entity (`entity.source_values`).
+To project them, pass `source_columns=` to `records`, `table` or `tables`:
+`True` appends one `src.<column>` column per source column the projected
+entities hold, in first-loaded order; a list such as `["PixelSpacing", "KVP"]`
+appends exactly those, in that order, null where an entity holds none. They
+follow the typed columns, keep the physical source name after the `src.`
+prefix (so `src.Rows` never collides with `height`), have logical type
+`scalar` (object dtype) and are the raw values: unparsed text or numbers as
+read, dates as ISO text. A column the sources disagree on is the JSON text
+`{"conflict": [candidate, ...]}`; parse it with `json.loads`. `spaces=` chooses
+which identity spaces' identifier columns appear, as on
+`SourceValues.to_dict` (default: the primary space plus `anon`).
+
+They are opt-in and not part of `table_schema`, because they change with the
+tables and releases loaded. Only entity grain tables take them; `tables()`
+leaves its other tables unchanged. There is no long source-values table:
+`entity.to_dict(source=True)` exports the same values per entity.
+
 ## Dates, codes and diagnostics
 
 Date columns use the library's clinical date grammar: ISO dates/timestamps
 (including UTC offsets), `YYYYMMDD` text or integers, and US `MM/DD/YYYY`,
 normalized to naive UTC. Other text, such as ISO week dates, is not a date. Supported range is 1678-01-01 inclusive
 through 2262-01-01 exclusive, so records and nanosecond DataFrames agree.
-Unparseable, out-of-range and missing dates become null and produce `invalid_date`
-or `missing_date` rows in `issues`. An unparseable `exam_date` is already
-caught at load (`value_parse`), so the exam holds None and its source text
-stays in `exam.source_values`. For the shared `unresolved` schema, only
-applicable fields are checked: registry diagnosis date; procedure performed
-date; pathology performed and report-documented dates. Unkeyed findings and
-raw invalid-accession wrappers have no applicable date columns. Their typed
-clinical records use the ordinary procedure/pathology date checks. Other date columns
-remain null without emitting diagnostics. Source date text is still retained in the
-supplementary values table for audit. No ambiguous formats are guessed.
+Unparseable, out-of-range and missing dates project as null. Projection
+reports nothing: dates are checked when they load, and a populated date
+outside the grammar is a WARNING `value_parse` naming the entity, field and
+raw value (exam date, procedure date, pathology report date, registry
+diagnosis date, and the dates of unresolved clinical records, whose issue
+appears on their `unresolved` row). The entity holds None and the source text
+stays in its `source_values`. A missing date is not an issue. A readable day
+outside the supported range keeps its value on the entity and projects as
+null. For the shared `unresolved` schema, only applicable date columns are
+filled: registry diagnosis date; procedure performed date; pathology performed
+and report-documented dates. No ambiguous formats are guessed.
 
 Coded fields become strings and companion `<field>_meaning` columns; absent
 codes and unknown meanings are null. Multi-code strings use sorted unique tokens
 joined with commas. Meanings retain the vocabulary's supplied text/order.
 Enums become their values, including numeric pathology severity.
 
-`issues` combines deduplicated historical `graph.load_issues` and current date
-projection diagnostics. Entity-addressed issues carry `kind` and `entity_key`,
+`issues` holds the deduplicated `graph.load_issues`, one row each; projection
+adds none. Entity-addressed issues carry `kind` and `entity_key`,
 including `conflicting_value` on the procedure, pathology or registry
 record whose value the conflict nulled;
-unresolved-date issues use the snapshot record_key. Unaddressed batch issues
-have null keys. `context` is canonical JSON text. Corrections do not erase load
-history; current projection diagnostics are recomputed without mutating the
-graph. Subsets retain load diagnostics addressed to included entities; global
+issues about an unresolved clinical record use its snapshot record_key.
+Unaddressed batch issues have null keys. `context` is canonical JSON text.
+Corrections do not erase load history. Subsets retain load diagnostics
+addressed to included entities; global
 batch diagnostics remain on the full graph.
 
 ROI `y_min`, `x_min`, `y_stop`, `x_stop` are pixel coordinates with exclusive
@@ -170,461 +200,14 @@ performed.
 
 ## Column lists
 
-The following schemas are the versioned public column lists. Keys are stated for
-each table. Columns appear in this order even when the table is empty.
-
-### patients
-
-Key: `entity_key`
-
-| Column | Logical type |
-|---|---|
-| `entity_key` | string |
-| `incomplete` | boolean |
-| `patient_id` | string |
-| `sex` | string |
-| `race` | string |
-| `ethnicity` | string |
-| `birth_year` | integer |
-| `cohort_number` | string |
-
-### exams
-
-Key: `entity_key`
-
-| Column | Logical type |
-|---|---|
-| `entity_key` | string |
-| `incomplete` | boolean |
-| `accession_number` | string |
-| `patient_id` | string |
-| `exam_date` | datetime |
-| `description` | string |
-| `patient_age` | number |
-| `location_id` | string |
-| `accession_type` | string |
-| `total_left_findings` | number |
-| `total_right_findings` | number |
-| `contested` | boolean |
-| `owner_explicit` | boolean |
-| `imaged_laterality` | string |
-| `density` | string |
-| `density_meaning` | string |
-| `exam_type` | string |
-| `exam_type_meaning` | string |
-| `visit_type` | string |
-| `visit_type_meaning` | string |
-| `modality` | string |
-| `modality_meaning` | string |
-
-### findings
-
-Key: `entity_key`
-
-| Column | Logical type |
-|---|---|
-| `entity_key` | string |
-| `incomplete` | boolean |
-| `accession_number` | string |
-| `finding_number` | string |
-| `patient_id` | string |
-| `laterality` | string |
-| `finding_type` | string |
-| `record_type` | string |
-| `quadrant_ml` | string |
-| `quadrant_si` | string |
-| `depth` | string |
-| `clock_hour` | integer |
-| `location_category` | string |
-| `distance_from_nipple_cm` | number |
-| `assessment` | string |
-| `assessment_meaning` | string |
-| `recommendation` | string |
-| `recommendation_meaning` | string |
-| `mass` | string |
-| `mass_meaning` | string |
-| `asymmetry` | string |
-| `asymmetry_meaning` | string |
-| `architectural_distortion` | string |
-| `architectural_distortion_meaning` | string |
-| `calcification` | string |
-| `calcification_meaning` | string |
-| `mass_shape` | string |
-| `mass_shape_meaning` | string |
-| `mass_margin` | string |
-| `mass_margin_meaning` | string |
-| `mass_density` | string |
-| `mass_density_meaning` | string |
-| `calcification_morphology` | string |
-| `calcification_morphology_meaning` | string |
-| `calcification_distribution` | string |
-| `calcification_distribution_meaning` | string |
-| `calcification_number` | string |
-| `calcification_number_meaning` | string |
-| `other_finding` | string |
-| `other_finding_meaning` | string |
-| `implant_finding` | string |
-| `implant_finding_meaning` | string |
-
-### procedures
-
-Key: `entity_key`
-
-| Column | Logical type |
-|---|---|
-| `entity_key` | string |
-| `incomplete` | boolean |
-| `patient_id` | string |
-| `performed_date` | datetime |
-| `laterality` | string |
-| `procedure_type` | string |
-| `procedure_type_meaning` | string |
-
-### pathology
-
-Key: `entity_key`
-
-| Column | Logical type |
-|---|---|
-| `entity_key` | string |
-| `incomplete` | boolean |
-| `patient_id` | string |
-| `record_id` | string |
-| `performed_date` | datetime |
-| `laterality` | string |
-| `diagnosis` | string |
-| `result_category` | string |
-| `malignant` | boolean |
-| `severity` | scalar |
-| `raw_severity` | scalar |
-| `report_documented_date` | datetime |
-| `procedure_type` | string |
-| `procedure_type_meaning` | string |
-| `descriptor_1` | string |
-| `descriptor_1_meaning` | string |
-| `descriptor_2` | string |
-| `descriptor_2_meaning` | string |
-| `descriptor_3` | string |
-| `descriptor_3_meaning` | string |
-| `descriptor_4` | string |
-| `descriptor_4_meaning` | string |
-| `descriptor_5` | string |
-| `descriptor_5_meaning` | string |
-| `descriptor_6` | string |
-| `descriptor_6_meaning` | string |
-| `descriptor_7` | string |
-| `descriptor_7_meaning` | string |
-| `descriptor_8` | string |
-| `descriptor_8_meaning` | string |
-| `descriptor_9` | string |
-| `descriptor_9_meaning` | string |
-| `descriptor_10` | string |
-| `descriptor_10_meaning` | string |
-| `biopsy_location` | string |
-| `biopsy_location_meaning` | string |
-
-### registry
-
-Key: `entity_key`
-
-| Column | Logical type |
-|---|---|
-| `entity_key` | string |
-| `incomplete` | boolean |
-| `patient_id` | string |
-| `record_id` | string |
-| `registry_id` | string |
-| `diagnosis_date` | datetime |
-| `laterality` | string |
-| `source_laterality` | string |
-| `histology` | string |
-| `behavior` | string |
-| `icdo3` | string |
-| `primary_site` | string |
-| `t_stage` | string |
-| `n_stage` | string |
-| `m_stage` | string |
-| `stage_group` | string |
-| `vital_status` | string |
-| `estrogen_receptor` | string |
-| `estrogen_receptor_meaning` | string |
-| `progesterone_receptor` | string |
-| `progesterone_receptor_meaning` | string |
-| `her2` | string |
-| `her2_meaning` | string |
-
-### images
-
-Key: `entity_key`
-
-| Column | Logical type |
-|---|---|
-| `entity_key` | string |
-| `incomplete` | boolean |
-| `image_id` | string |
-| `accession_number` | string |
-| `patient_id` | string |
-| `source_sop_instance_uid` | string |
-| `derived_from` | string |
-| `laterality` | string |
-| `view_position` | string |
-| `modality` | string |
-| `source_modality` | string |
-| `derived_image_type` | string |
-| `height` | integer |
-| `width` | integer |
-| `frame_count` | integer |
-| `study_instance_uid` | string |
-| `series_instance_uid` | string |
-| `coordinate_frame_id` | string |
-| `manufacturer` | string |
-| `series_description` | string |
-| `view_modifier` | string |
-| `spot_magnification` | boolean |
-| `source_view_position` | string |
-| `alignment_chest_wall` | string |
-| `alignment_superior` | string |
-| `images_in_acquisition` | integer |
-| `pixel_spacing_row` | number |
-| `pixel_spacing_column` | number |
-| `imager_pixel_spacing_row` | number |
-| `imager_pixel_spacing_column` | number |
-| `breast_implant_present` | boolean |
-| `bits_stored` | integer |
-| `series_number` | integer |
-| `instance_number` | integer |
-| `body_part_thickness` | number |
-| `compression_force` | number |
-| `slice_thickness` | number |
-| `spacing_between_slices` | number |
-
-### rois
-
-Key: `entity_key`
-
-| Column | Logical type |
-|---|---|
-| `entity_key` | string |
-| `incomplete` | boolean |
-| `image_id` | string |
-| `roi_key` | string |
-| `accession_number` | string |
-| `patient_id` | string |
-| `source_path` | string |
-| `collection_position` | integer |
-| `annotation_source` | string |
-| `confidence` | number |
-| `coordinate_frame_id` | string |
-| `source_coordinate_convention` | string |
-| `frame_provenance` | string |
-| `frame_derivation_method` | string |
-| `y_min` | number |
-| `x_min` | number |
-| `y_stop` | number |
-| `x_stop` | number |
-| `source_y_min` | number |
-| `source_x_min` | number |
-| `source_y_max` | number |
-| `source_x_max` | number |
-
-### exam_registry
-
-Key: `source_key`, `target_key`
-
-| Column | Logical type |
-|---|---|
-| `source_key` | string |
-| `target_key` | string |
-
-### exam_links
-
-Key: `source_key`, `target_key`
-
-| Column | Logical type |
-|---|---|
-| `source_key` | string |
-| `target_key` | string |
-
-### exam_patients
-
-Key: `source_key`, `target_key`
-
-| Column | Logical type |
-|---|---|
-| `source_key` | string |
-| `target_key` | string |
-
-### procedure_findings
-
-Key: `source_key`, `target_key`
-
-| Column | Logical type |
-|---|---|
-| `source_key` | string |
-| `target_key` | string |
-
-### procedure_exams
-
-Key: `source_key`, `target_key`
-
-| Column | Logical type |
-|---|---|
-| `source_key` | string |
-| `target_key` | string |
-
-### pathology_procedures
-
-Key: `source_key`, `target_key`
-
-| Column | Logical type |
-|---|---|
-| `source_key` | string |
-| `target_key` | string |
-
-### pathology_findings
-
-Key: `source_key`, `target_key`
-
-| Column | Logical type |
-|---|---|
-| `source_key` | string |
-| `target_key` | string |
-
-### pathology_exams
-
-Key: `source_key`, `target_key`
-
-| Column | Logical type |
-|---|---|
-| `source_key` | string |
-| `target_key` | string |
-
-### values
-
-Key: `kind`, `entity_key`, `field`
-
-| Column | Logical type |
-|---|---|
-| `kind` | string |
-| `entity_key` | string |
-| `field` | string |
-| `value` | scalar |
-
-### unresolved
-
-Key: `record_key`
-
-| Column | Logical type |
-|---|---|
-| `record_key` | string |
-| `address` | string |
-| `kind` | string |
-| `reason` | string |
-| `patient_id` | string |
-| `accession_number` | string |
-| `incomplete` | boolean |
-| `assessment` | string |
-| `assessment_meaning` | string |
-| `recommendation` | string |
-| `recommendation_meaning` | string |
-| `performed_date` | datetime |
-| `procedure_type` | string |
-| `procedure_type_meaning` | string |
-| `laterality` | string |
-| `severity` | scalar |
-| `report_documented_date` | datetime |
-| `finding_number` | string |
-| `reported_laterality` | string |
-| `registry_id` | string |
-| `diagnosis_date` | datetime |
-| `source_laterality` | string |
-| `histology` | string |
-| `behavior` | string |
-| `icdo3` | string |
-| `primary_site` | string |
-| `t_stage` | string |
-| `n_stage` | string |
-| `m_stage` | string |
-| `stage_group` | string |
-| `vital_status` | string |
-| `estrogen_receptor` | string |
-| `estrogen_receptor_meaning` | string |
-| `progesterone_receptor` | string |
-| `progesterone_receptor_meaning` | string |
-| `her2` | string |
-| `her2_meaning` | string |
-| `raw_severity` | scalar |
-| `mass` | string |
-| `mass_meaning` | string |
-| `asymmetry` | string |
-| `asymmetry_meaning` | string |
-| `architectural_distortion` | string |
-| `architectural_distortion_meaning` | string |
-| `calcification` | string |
-| `calcification_meaning` | string |
-| `mass_shape` | string |
-| `mass_shape_meaning` | string |
-| `mass_margin` | string |
-| `mass_margin_meaning` | string |
-| `mass_density` | string |
-| `mass_density_meaning` | string |
-| `calcification_morphology` | string |
-| `calcification_morphology_meaning` | string |
-| `calcification_distribution` | string |
-| `calcification_distribution_meaning` | string |
-| `calcification_number` | string |
-| `calcification_number_meaning` | string |
-| `other_finding` | string |
-| `other_finding_meaning` | string |
-| `implant_finding` | string |
-| `implant_finding_meaning` | string |
-| `record_id` | string |
-| `descriptor_1` | string |
-| `descriptor_1_meaning` | string |
-| `descriptor_2` | string |
-| `descriptor_2_meaning` | string |
-| `descriptor_3` | string |
-| `descriptor_3_meaning` | string |
-| `descriptor_4` | string |
-| `descriptor_4_meaning` | string |
-| `descriptor_5` | string |
-| `descriptor_5_meaning` | string |
-| `descriptor_6` | string |
-| `descriptor_6_meaning` | string |
-| `descriptor_7` | string |
-| `descriptor_7_meaning` | string |
-| `descriptor_8` | string |
-| `descriptor_8_meaning` | string |
-| `descriptor_9` | string |
-| `descriptor_9_meaning` | string |
-| `descriptor_10` | string |
-| `descriptor_10_meaning` | string |
-
-### unresolved_values
-
-Key: `record_key`, `field`
-
-| Column | Logical type |
-|---|---|
-| `record_key` | string |
-| `field` | string |
-| `value` | scalar |
-
-### issues
-
-Key: `issue_key`
-
-| Column | Logical type |
-|---|---|
-| `issue_key` | string |
-| `kind` | string |
-| `entity_key` | string |
-| `field` | string |
-| `code` | string |
-| `message` | string |
-| `severity` | string |
-| `context` | string |
-
+The versioned public column lists, with each table's key, are generated from
+the table schemas into the [column reference](columns.md). Columns appear in
+that order even when the table is empty. Grain-table columns are generated
+from the typed views (`sources.embed.views.VIEWS`) plus declared structural,
+view-derived and adapter-typed columns, so a column's type is its parser's
+type and a new view appends its column automatically; a golden test pins the
+order. Regenerate the reference with
+`uv run --frozen python -m tools.generate_column_reference`.
 
 The `findings` table appends `source_finding_number` (nullable string). It is
 populated when repeated source numbers were split by side; `finding_number` then

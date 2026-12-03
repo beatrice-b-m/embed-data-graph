@@ -195,6 +195,7 @@ Each commit carries its golden diff and one draft migration line.
 | C1 | `fc86da9` |
 | C2 | `eec869c` (`TableSpec` per table, `sources.embed.specs`), `2c084f9` (spec structure tests), `4dd9bc9` (public `resolve_columns(columns=, *, levels=)` → `ResolvedTable`; reversed-map errors), `d5cf917` (docs), `0714117` (typing). Golden unchanged. |
 | C3 | `3721aaf` |
+| C9 | Branch `claude/c9-schemas`: `55df003` (load-time date checks), `e1a403f` (projection-time `missing_date`/`invalid_date` removed) ◆, `fdc93f5` (golden schema order test), `402bee4` (schemas generated from views), `959fd0c` (`dbt_form`, `view_modification`, `recovered_*`), `0224b3b` (`exam_pathology`), `72891d2` (`source_columns=`/`spaces=` → `src.<column>`), `26ffd40` (`to_dict(source=True)`), `48d97f4` (generated `docs/columns.md`), `1b8723e`, `e673bc7`, `ed14a60`. Stage C complete once merged. |
 | C8 | Branch `claude/c8-parsers-356fe6`: `9eccf40` (`PIXEL_SPACING`, `YES_NO`), `e6eb9ff` (image fields as views; spacing feeds `realigned()`), `fe236e8` (D-d: `frame_count` from `NumberOfFrames` only) ◆, `01c1dae` (13 image columns), `e51a7f9` (MagView `loc` → `Pathology.biopsy_location`, `BREAST_LOCATION` codes), `ce0b009`, `aa7ac51`, `2ec2b72`. |
 | C7 | Branch `claude/c7-views-7b8995`: `94eee87` (`source_code` in parsers; `YYYYMMDD.0`), `db5ed6a` (registry decimal codes; NAACCR laterality), `c2bc4cc` (views for exam and image attributes; lenient enums; `CLINICAL_DAY`), `ef41dc7` (zero life-event ages missing), `a0d5990`, `5c65102` (location warnings as issues; depth grid codes) ◆, `f167ca4`, `1125353` (`unexpected_finding_number`), `33036be` (multi-release compare by meaning), `1eb43b8` (every parse failure is `value_parse`) ◆, `c9dd4fc`. |
 | C11 | Branch `claude/c11-projection-5dbc16`: `7ba16cc` (`SourceValues.to_dict(spaces=)`, `core.identity.projection_spaces`), `a4052fa`/`cfe01b6` (`DatasetGraph.without_space`), `5df1c1f` (`primary_space`/`contains_phi` in `repr`), `121209d`, `f4f6ab3` (reduced ID-2 tests), `38b0795`, `3969c44`, `1013c91`. Golden unchanged. Conflicts with C7 only in `core/source_store.py`. |
@@ -222,6 +223,20 @@ Waiting:
     blocked (imaging adapter; after C10 merges).
   - `loader.py` was not split further (LOAD-7).
   - C7/C9/C11 inherit the notes in the C6 hand-over (outside git).
+- **C9 notes (2026-12-04):**
+  - A conflicted raw value projects as JSON text `{"conflict": [...]}`
+    (the design said None, which would drop data).
+  - An unreadable pathology report date is now None, with `value_parse`;
+    its text stays in `source_values`. A missing date is no longer an
+    issue.
+  - `exam_pathology` shifts positional `TABLE_NAMES` indexes (21 tables;
+    migration line).
+  - `core/tabular.py` imports `sources.embed` lazily to avoid a cycle.
+  - The adapter grains (patients, findings, procedures, pathology,
+    registry) still have hand-declared typed columns, not views.
+  - Projection benchmark against `main`: all-tables time and peak and
+    retained memory are unchanged; load memory is about 24% higher in the
+    largest case.
 - **C8 open items (2026-12-03):**
   - `realigned()` falls back to `ImagerPixelSpacing` when `PixelSpacing`
     is absent, so GE 2D images report detector-plane spacing.

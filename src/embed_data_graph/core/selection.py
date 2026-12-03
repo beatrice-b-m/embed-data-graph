@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Dict, Generic, Iterable, Iterator, List, Optional, Tuple, TypeVar
 
-from embed_data_graph.core.tabular import Scalar, TableName, TableSchema
+from embed_data_graph.core.identity import Space
+from embed_data_graph.core.tabular import Scalar, SourceColumns, TableName, TableSchema
 
 if TYPE_CHECKING:
     from pandas import DataFrame  # type: ignore[import-untyped]
@@ -47,13 +48,18 @@ class Selection(Generic[_SelectedT]):
                 members.setdefault(id(ancestor), ancestor)
         return list(members.values())
 
-    def records(self, name: TableName) -> List[Dict[str, Scalar]]:
+    def records(self, name: TableName, *, source_columns: SourceColumns = False,
+                spaces: Optional[Iterable[Space]] = None) -> List[Dict[str, Scalar]]:
         """Project selected roots, descendants and ancestor context as flat rows.
 
         Parameters
         ----------
         name : TableName
             Table name accepted by DatasetGraph.records (see ``TABLE_NAMES``).
+        source_columns, spaces : optional, keyword-only
+            Raw ``src.<column>`` columns for an entity grain table, as in
+            ``DatasetGraph.records``; True takes the columns the selected
+            entities hold.
 
         Returns
         -------
@@ -66,12 +72,13 @@ class Selection(Generic[_SelectedT]):
         Raises
         ------
         ValueError, TypeError
-            Same table/key errors as DatasetGraph.records.
+            Same table, key and ``source_columns`` errors as DatasetGraph.records.
         """
 
-        from embed_data_graph.core.tabular import project, table_schema
+        from embed_data_graph.core.tabular import project, source_request, table_schema
         table_schema(name)
-        return project(self.graph, (name,), self._projected_members())[name]
+        request = source_request((name,), source_columns, spaces, strict=True)
+        return project(self.graph, (name,), self._projected_members(), request, spaces)[name]
 
     def table_schema(self, name: TableName) -> TableSchema:
         """Return a graph-compatible schema, including for an empty selection.
@@ -89,13 +96,16 @@ class Selection(Generic[_SelectedT]):
 
         return self.graph.table_schema(name)
 
-    def table(self, name: TableName) -> DataFrame:
+    def table(self, name: TableName, *, source_columns: SourceColumns = False,
+              spaces: Optional[Iterable[Space]] = None) -> DataFrame:
         """Return selected records as a detached pandas DataFrame.
 
         Parameters
         ----------
         name : TableName
             Projection table name (see ``TABLE_NAMES``).
+        source_columns, spaces : optional, keyword-only
+            As in ``records``.
 
         Returns
         -------
@@ -105,15 +115,19 @@ class Selection(Generic[_SelectedT]):
         """
 
         from embed_data_graph.core.tabular import frames
-        return frames(self.graph, (name,), self._projected_members())[name]
+        return frames(self.graph, (name,), self._projected_members(), source_columns=source_columns,
+                      spaces=spaces, strict=True)[name]
 
-    def tables(self, names: Optional[Iterable[TableName]] = None) -> Dict[str, DataFrame]:
+    def tables(self, names: Optional[Iterable[TableName]] = None, *, source_columns: SourceColumns = False,
+               spaces: Optional[Iterable[Space]] = None) -> Dict[str, DataFrame]:
         """Return selection tables with DatasetGraph.tables semantics.
 
         Parameters
         ----------
         names : iterable of TableName, optional
             Tables to build, in order. Default None builds every table.
+        source_columns, spaces : optional, keyword-only
+            As in ``DatasetGraph.tables``: raw columns on the grain tables.
 
         Returns
         -------
@@ -124,7 +138,7 @@ class Selection(Generic[_SelectedT]):
         """
 
         from embed_data_graph.core.tabular import frames
-        return frames(self.graph, names, self._projected_members())
+        return frames(self.graph, names, self._projected_members(), source_columns=source_columns, spaces=spaces)
 
     def __iter__(self) -> Iterator[_SelectedT]:
         return iter(self.objects)

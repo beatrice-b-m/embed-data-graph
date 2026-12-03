@@ -366,14 +366,51 @@ class MutableEntity:
 
         return {name: getattr(self, name) for name in self.__key_fields__}
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self, *, source: bool = False, spaces: Optional[Iterable[Space]] = None) -> Dict[str, Any]:
         """Return this entity's fields as JSON-compatible values.
 
         Related entities appear as their keys, not nested objects. Consumer
         attributes are not exported. This is an export, not a round trip.
+
+        Parameters
+        ----------
+        source : bool, optional, keyword-only
+            Also export the raw source values under the key
+            ``"source_values"``, as ``self.source_values.to_dict(spaces=spaces)``
+            gives them: ``{column: raw value}`` in column order, a column in
+            conflict as ``{"conflict": [candidate, ...]}``. Default False
+            exports the typed fields only, unchanged.
+        spaces : iterable of {"anon", "orig"}, optional, keyword-only
+            Identity spaces whose identifier columns the source values
+            include. Default None: the graph's primary space plus ``"anon"``.
+            Only valid with ``source=True``.
+
+        Returns
+        -------
+        dict
+            A new ``json.dumps``-ready dict.
+
+        Raises
+        ------
+        ValueError
+            ``spaces`` without ``source=True``, or an unknown space.
+        TypeError
+            ``spaces`` is a bare string.
+
+        Examples
+        --------
+        >>> from embed_data_graph import load_embed
+        >>> exam = load_embed(exams=[{"acc_anon": "A", "studydate_anon": "20200102"}]).graph.exam("A")
+        >>> exam.to_dict()["exam_date"], exam.to_dict(source=True)["source_values"]
+        ('2020-01-02', {'acc_anon': 'A', 'studydate_anon': '20200102'})
         """
 
-        return {name: plain_value(value) for name, value in self._to_dict_data().items()}
+        if spaces is not None and not source:
+            raise ValueError("spaces= selects the identity spaces of the source values; pass source=True too")
+        data = {name: plain_value(value) for name, value in self._to_dict_data().items()}
+        if source:
+            data["source_values"] = self.source_values.to_dict(spaces=spaces)
+        return data
 
 
 def readonly_mapping(values: Optional[Mapping[Any, Any]] = None) -> Mapping[Any, Any]:

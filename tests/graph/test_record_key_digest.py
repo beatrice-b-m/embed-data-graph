@@ -7,7 +7,10 @@ from support.golden import tables
 
 
 def test_record_keys_are_fixed_length_and_join_across_tables():
-    graph = load_embed(**tables()).graph
+    inputs = tables()
+    # An unreadable report date gives the unresolved pathology record an issue.
+    inputs["pathology"] = [{**row, "pdate_anon": "unreadable"} for row in inputs["pathology"]]
+    graph = load_embed(**inputs).graph
     unresolved = graph.records("unresolved")
     keys = {row["record_key"] for row in unresolved}
     assert keys and all(re.fullmatch(r"[0-9a-f]{32}:\d+", key) for key in keys)

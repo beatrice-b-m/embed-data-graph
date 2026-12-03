@@ -11,7 +11,7 @@ from embed_data_graph import (
     CancerRegistryEntry, MammogramImage, Patient, Pathology, RegionOfInterest,
     Provenance, Selection, SourceValues, TableInput, UnkeyedRegistryEntry, UnresolvedClinicalRecord, load_embed,
 )
-from embed_data_graph.core.tabular import TABLE_NAMES, Scalar, TableName, TableSchema
+from embed_data_graph.core.tabular import SOURCE_PREFIX, TABLE_NAMES, Scalar, SourceColumns, TableName, TableSchema
 from embed_data_graph.sources.embed.columns import ResolvedTable, resolve_columns
 from embed_data_graph.sources.embed.specs import TABLE_SPECS, ColumnLevel, ColumnRule, EmbedTable, TableSpec
 from embed_data_graph.sources.embed.views import VIEWS, View
@@ -111,6 +111,13 @@ assert_type(graph.records("exams"), List[Dict[str, Scalar]])
 assert_type(graph.table_schema("exams"), TableSchema)
 assert_type(selected.records("findings"), List[Dict[str, Scalar]])
 assert_type(selected.table_schema("exams"), TableSchema)
+assert_type(graph.records("images", source_columns=["KVP"], spaces=("anon",)), List[Dict[str, Scalar]])
+assert_type(selected.records("images", source_columns=True), List[Dict[str, Scalar]])
+assert_type(graph.records("exam_pathology"), List[Dict[str, Scalar]])
+assert_type(Exam("A").to_dict(source=True, spaces=("anon", "orig")), Dict[str, Any])
+assert_type(graph.to_dict(source=True), Dict[str, Any])
+source_request: SourceColumns = ("KVP",)
+assert_type(SOURCE_PREFIX, str)
 assert_type(patient.claimed_exams, Tuple[Exam, ...])
 assert_type(patient.invalid_accession_records, Tuple[InvalidAccessionRecord, ...])
 assert_type(Exam("D").unkeyed_findings, Tuple[UnkeyedFinding, ...])

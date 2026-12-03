@@ -115,21 +115,23 @@ def test_unknown_schema_rejected_and_schemas_cannot_be_mutated():
         graph.table_schema("exams").columns["new"] = "string"
 
 
-@pytest.mark.parametrize("value, expected", [
-    ("2020-01-02T03:00:00+03:00", datetime(2020, 1, 2)),
-    ("01/02/2020", datetime(2020, 1, 2)),
-    ("2020-01-02garbage", None),
-    ("1500-01-01", None),
-    (None, None),
+@pytest.mark.parametrize("value, expected, reported", [
+    ("2020-01-02T03:00:00+03:00", datetime(2020, 1, 2), False),
+    ("01/02/2020", datetime(2020, 1, 2), False),
+    ("2020-01-02garbage", None, True),
+    # A readable day outside the nanosecond range projects as null; the entity keeps it.
+    ("1500-01-01", None, False),
+    (None, None, False),
 ])
-def test_date_contract_is_shared_by_records_and_frames(value, expected):
+def test_date_contract_is_shared_by_records_and_frames(value, expected, reported):
     graph = load_embed(registry=[{"empi_anon": "P", "TUMOR_RECORD_NUMBER": "1", "DATE_OF_DIAGNOSIS_ANON": value}]).graph
     row, = graph.records("registry")
     assert row["diagnosis_date"] == expected
     frame_value = graph.table("registry").diagnosis_date.iloc[0]
     assert pd.isna(frame_value) if expected is None else frame_value == pd.Timestamp(expected)
     diagnostics = graph.records("issues")
-    assert any(r["entity_key"] == row["entity_key"] and r["field"] == "diagnosis_date" for r in diagnostics) == (expected is None)
+    found = [r["code"] for r in diagnostics if r["entity_key"] == row["entity_key"] and r["field"] == "diagnosis_date"]
+    assert found == (["value_parse"] if reported else [])
 
 
 def test_issue_history_is_deduplicated_and_subset_addressed():
@@ -312,8 +314,8 @@ def test_unkeyed_registry_projects_same_typed_facts_as_keyed_registry():
         assert subset.records("unresolved") == graph.records("unresolved")
 
 
-@pytest.mark.parametrize("value, expected_code", [(None, "missing_date"), ("bad", "invalid_date"), ("2021-05-01junk", "invalid_date"), ("2021-05-01", None)])
-def test_unresolved_date_diagnostics_only_check_applicable_fields(value, expected_code):
+@pytest.mark.parametrize("value, reported", [(None, False), ("bad", True), ("2021-05-01junk", True), ("2021-05-01", False)])
+def test_unresolved_dates_are_checked_at_load_for_applicable_fields_only(value, reported):
     graph = load_embed(
         registry=[{"empi_anon": "P", "DATE_OF_DIAGNOSIS_ANON": value}],
         magview=[{"empi_anon": "P", "acc_anon": "A", "numfind": None, "asses": "A"},
@@ -324,11 +326,13 @@ def test_unresolved_date_diagnostics_only_check_applicable_fields(value, expecte
     ).graph
     issues = graph.records("issues")
     for record in graph.records("unresolved"):
-        relevant = [r for r in issues if r["entity_key"] == record["record_key"] and r["code"] in {"missing_date", "invalid_date"}]
-        applicable = {"registry": {"diagnosis_date"}, "procedure": {"performed_date"},
+        relevant = [r for r in issues if r["entity_key"] == record["record_key"] and r["code"] == "value_parse"]
+        applicable = {"procedure": {"performed_date"},
                       "pathology": {"performed_date", "report_documented_date"}}.get(record["kind"], set())
-        assert {r["field"] for r in relevant} == (applicable if expected_code else set())
-        assert all(r["code"] == expected_code for r in relevant)
+        assert {r["field"] for r in relevant} == (applicable if reported else set())
+    # Unkeyed registry entries are patient records: their date issue names the patient.
+    registry = [r for r in issues if r["code"] == "value_parse" and r["field"] == "diagnosis_date"]
+    assert [r["kind"] for r in registry] == (["patient"] if reported else [])
 
 
 def test_incomplete_evidence_respects_column_overrides_and_refresh():

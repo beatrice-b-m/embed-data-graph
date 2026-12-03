@@ -913,7 +913,8 @@ supported semantics.
 `tables()` returns all tables from one snapshot, importing optional pandas only
 when called. Each grain has one row per entity, string codes and parsed dates.
 Relationships, nested collections, unresolved rows and diagnostics have separate
-tables. The [tabular schema reference](tabular.md) lists every column and type.
+tables. The [tabular schema reference](tabular.md) describes them, and the
+generated [column reference](columns.md) lists every column and type.
 
 ```python
 from embed_data_graph import load_embed
@@ -936,6 +937,29 @@ Do not count only the keyed `findings` table when reviewing all assessments:
 records. `exam_patients` preserves contested claims; `exams.patient_id` still
 represents ownership. No projection reduces BI-RADS, chooses outcomes or defines
 a cohort. For records without pandas, run `python -m examples.tabular_views`.
+
+To see the source columns next to the typed ones, ask for them: nothing is
+dropped at load, so every bound EMBED column of an entity is available as a raw
+`src.<column>` column. They are opt-in because they change with the tables and
+releases loaded. A value the sources disagree on is the JSON text
+`{"conflict": [...]}` rather than one candidate. `exam_pathology` gives each
+exam's pathology results without a manual join; it does not mean the result was
+known at exam time.
+
+```python
+from embed_data_graph import load_embed
+
+graph = load_embed(images=[
+    {"empi_anon": "P1", "acc_anon": "A1", "anon_dicom_path": "/d/cohort1/P1/S1/SE1/1.2.3.dcm",
+     "PixelSpacing": "(0.07, 0.07)", "KVP": "29"},
+]).graph
+images = graph.table("images", source_columns=["PixelSpacing", "KVP"])
+assert images.pixel_spacing_row.tolist() == [0.07]  # typed, from the view
+assert images["src.PixelSpacing"].tolist() == ["(0.07, 0.07)"]  # raw text
+assert images["src.KVP"].tolist() == ["29"]  # a column no view parses
+everything = graph.records("images", source_columns=True)[0]
+assert "src.anon_dicom_path" in everything
+```
 
 Incomplete records retain usable evidence without requiring address parsing:
 
