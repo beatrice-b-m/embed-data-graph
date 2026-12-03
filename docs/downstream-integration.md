@@ -12,11 +12,13 @@ For local development, install an editable checkout:
 python -m pip install -e /path/to/embed-data-graph
 ```
 
-For a reproducible source dependency, use the release tag or a qualified commit SHA:
+For a reproducible source dependency, use a release tag from the
+[tag list](https://github.com/beatrice-b-m/embed-data-graph/tags) or a
+qualified commit SHA:
 
 ```bash
 python -m pip install \
-  "git+https://github.com/beatrice-b-m/embed-data-graph.git@v0.3.1"
+  "git+https://github.com/beatrice-b-m/embed-data-graph.git@<tag-or-sha>"
 ```
 
 If the consumer uses `uv`, configure the repository URL and exact revision as its

@@ -11,19 +11,23 @@ into a standard vocabulary or aggregate source values. Coded fields keep their
 source code next to its meaning, conflicting values are reported rather than
 silently resolved, and no diagnosis is inferred.
 
-The package is version `0.3.1`. Its distribution name is `embed-data-graph` and
-its Python namespace is `embed_data_graph`. The source repository is
-[beatrice-b-m/embed-data-graph](https://github.com/beatrice-b-m/embed-data-graph).
+Its distribution name is `embed-data-graph` and its Python namespace is
+`embed_data_graph`. The source repository is
+[beatrice-b-m/embed-data-graph](https://github.com/beatrice-b-m/embed-data-graph);
+releases are its [tags](https://github.com/beatrice-b-m/embed-data-graph/tags),
+and `CHANGELOG.md` gives the migration steps between them.
 
-## Install from the checkout
+## Install
 
-The current source release is tagged `v0.3.1`. From a clone, install the
-development environment at the repository root:
+Releases are git tags; pick the latest from the
+[tag list](https://github.com/beatrice-b-m/embed-data-graph/tags) and use it
+as `<tag>` below. From a clone, install the development environment at the
+repository root:
 
 ```bash
 git clone https://github.com/beatrice-b-m/embed-data-graph.git
 cd embed-data-graph
-git checkout v0.3.1
+git checkout <tag>
 uv sync --frozen
 uv run --frozen python -m examples.researcher_journeys
 ```
@@ -38,12 +42,16 @@ Add the `[pandas]` extra to any of these installs, for example
 `"embed-data-graph[pandas] @ git+..."`, to get DataFrame output from
 `graph.table` and `graph.tables`.
 
-To install the tagged source release into a downstream environment:
+To install a tagged release into a downstream environment:
 
 ```bash
 python -m pip install \
-  "git+https://github.com/beatrice-b-m/embed-data-graph.git@v0.3.1"
+  "git+https://github.com/beatrice-b-m/embed-data-graph.git@<tag>"
 ```
+
+The one required dependency,
+[mammo-aligner](https://github.com/beatrice-b-m/mammo-aligner), installs with
+it.
 
 For a reproducible source install from another revision, pin the exact commit
 you qualified:

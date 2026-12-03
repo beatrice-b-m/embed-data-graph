@@ -35,9 +35,11 @@ behavior, and observed behavior.
 
 ## Public API and compatibility
 
-The current version is `0.3.1`. Pin an exact source revision or a qualified wheel
-and record that dependency in the consumer's lockfile or environment specification.
-The [README](README.md) documents installation from the tagged source release.
+Releases are the repository's git tags; `pyproject.toml` holds the version, and
+the docs name no version, so a release needs no docs edit. Pin an exact tag,
+source revision or qualified wheel and record that dependency in the
+consumer's lockfile or environment specification. The [README](README.md)
+documents installation from a tag.
 
 Prefer the documented exports from `embed_data_graph`. Use documented specialist
 modules when a type is not exported at the root. Undocumented implementation
