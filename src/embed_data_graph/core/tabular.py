@@ -398,10 +398,10 @@ def _code_fields(row: Dict[str, Any], name: str, value: Any) -> None:
     row[name + "_meaning"] = value.meaning if isinstance(value, Code) else None
 
 
-def _entity_row(entity: Any, table: str, exam_at: Callable[[str], Any]) -> Dict[str, Any]:
+def _entity_row(entity: Any, table: str, exam_at: Callable[[str], Any], key: str) -> Dict[str, Any]:
     columns = _grain_columns(table)
     row = {c.name: getattr(entity, c.name, None) for c in columns if c.shape == "plain"}
-    row.update(entity_key=_encode(entity.key), incomplete=False)
+    row.update(entity_key=key, incomplete=False)
     if table in {"procedures", "pathology"}:
         identity = entity.identity
         if table == "pathology" and isinstance(identity, tuple) and len(identity) in (2, 3) and identity[0] == "procedure":
@@ -594,6 +594,18 @@ def project(
                 normalized[name] = str(cell) if dtype == "string" and cell is not None else cell
         return normalized
 
+    # Canonical key text of each projected entity, encoded once per call and
+    # shared by its grain row, values and link rows. Keyed by object identity:
+    # the entities stay alive for the call, and equal keys of different types
+    # (1 and 1.0) must not share an encoding.
+    encoded_keys: Dict[int, str] = {}
+
+    def key_of(entity: Any) -> str:
+        key = encoded_keys.get(id(entity))
+        if key is None:
+            key = encoded_keys[id(entity)] = _encode(entity.key)
+        return key
+
     for table, kind in _GRAINS.items():
         if table not in wanted and "values" not in wanted:
             continue
@@ -601,9 +613,9 @@ def project(
         for entity in graph._values(kind):
             if not included(entity):
                 continue
-            key = _encode(entity.key)
+            key = key_of(entity)
             if table in wanted:
-                grain_row = normalize(_entity_row(entity, table, exam_at), table)
+                grain_row = normalize(_entity_row(entity, table, exam_at, key), table)
                 output[table].append(grain_row)
                 if source_columns:
                     raw_pairs.append((grain_row, entity.source_values.to_dict(spaces=spaces)))
@@ -634,8 +646,9 @@ def project(
                 for group in entity.registry_group_references:
                     members = [item.key for item in graph._resolve_reference("registry_group", group) if included(item)]
                     targets.update(members or (group,))
+            source = key_of(entity)
             for target in targets:
-                output[table].append(dict(source_key=_encode(entity.key), target_key=_encode(target)))
+                output[table].append(dict(source_key=source, target_key=_encode(target)))
 
     if "exam_pathology" in wanted:
         # Resolved, not supplied: exactly exam.pathology (pathology attached
@@ -643,10 +656,10 @@ def project(
         for exam in graph._values("exam"):
             if not included(exam):
                 continue
-            source = _encode(exam.key)
+            source = key_of(exam)
             for item in exam.pathology:
                 if included(item):
-                    output["exam_pathology"].append(dict(source_key=source, target_key=_encode(item.key)))
+                    output["exam_pathology"].append(dict(source_key=source, target_key=key_of(item)))
 
     unresolved: List[Tuple[Any, Any, str, str]] = []
     include_unresolved = bool(wanted & {"unresolved", "unresolved_values", "issues"})
