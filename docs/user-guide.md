@@ -680,8 +680,8 @@ text such as `"('P', 'L')"`. An unknown alignment is an ordinary outcome for
 some images (GE Pristina DBT in v1, Fuji images without Patient Orientation,
 Siemens DBT slices); MR images have none (`None`).
 
-`image.realigned(pixels=None, target=None)` moves the image's pixels, ROIs,
-shape and pixel spacing into a target frame, the reference frame (chest wall
+`image.realigned(pixels=None, target=None, out_of_bounds="clip")` moves the
+image's pixels, ROIs, shape and pixel spacing into a target frame, the reference frame (chest wall
 left, superior top) by default. Without pixels it realigns only the geometry.
 It raises `AlignmentUnknownError`, naming the missing inputs, when the
 alignment is unknown. `roi.realigned(target)` does the same for one ROI.
@@ -727,8 +727,31 @@ clamped to it on the copy by default and listed in `view.clipped_rois`
 (`roi.in_bounds` is False for them); a box wholly outside becomes a zero-area
 box on the nearest edge. Pass `out_of_bounds="raise"` to get a `ValueError`
 naming the ROI instead. The ROIs in the graph keep their loaded coordinates.
-A transpose swaps `shape` and
-`pixel_spacing`; `pixel_spacing` is None until the library parses spacing.
+A transpose swaps `shape` and `pixel_spacing`, which is the image's
+`pixel_spacing`, else its `imager_pixel_spacing`, else None.
+
+Scaling and comparing boxes stay in your code; ROIs have no `resize` or
+overlap methods. Boxes are half-open (`y_stop` and `x_stop` are exclusive),
+so scaling multiplies every bound by the same factor, and overlap is plain
+arithmetic on the bounds:
+
+```python
+from embed_data_graph import RegionOfInterest
+
+a = RegionOfInterest((10, 20, 30, 40), "I1", "a")
+b = RegionOfInterest((20, 30, 40, 50), "I1", "b")
+
+scale = 0.5  # pixels resized to half size
+assert tuple(v * scale for v in a.coordinates) == (5.0, 10.0, 15.0, 20.0)
+
+overlap_h = max(0.0, min(a.y_stop, b.y_stop) - max(a.y_min, b.y_min))
+overlap_w = max(0.0, min(a.x_stop, b.x_stop) - max(a.x_min, b.x_min))
+intersection = overlap_h * overlap_w
+assert intersection / (a.area + b.area - intersection) == 100 / 700  # IoU
+```
+
+Realign before comparing boxes from images with different alignments, and
+use `embed_box` when another tool expects EMBED's inclusive pixel boxes.
 
 ## Selection, validation, partitioning, and movement
 
