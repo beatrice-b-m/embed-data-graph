@@ -53,17 +53,7 @@ The claims an exam asserts therefore do not depend
 on the order in which tables are loaded. An image row whose patient column
 disagrees with its EMBED path claims the column's patient and is reported.
 
-Identity is in one space per graph: anonymized by default, original with
-`DatasetGraph(primary_space="orig")`. Keys, typed fields and default lookups
-never mix spaces. Identifiers in the other space live in `entity.ids[space]`
-and their own per-space indexes; they are loaded only when requested, learned
-only from rows that populate both sides, and never chosen when one value pairs
-with several entities. A row whose identifier exists only in the secondary
-space resolves through learned pairs or leaves that identifier out with an
-issue; dates never translate. Raw projection includes the primary and `anon`
-spaces unless `spaces=` asks for more, and `without_space("orig")` returns a copy
-with original identifiers and space-classified values removed. `contains_phi`
-and the graph `repr` label a graph; neither is an access control.
+Identity is in one space per graph; see [Identity spaces](#identity-spaces).
 
 A finding's side is an attribute, not part of its two-part graph key. In EMBED a supplied
 null finding side means bilateral (code `B`) and projects to both breast sides;
@@ -129,6 +119,42 @@ None, meaning the stored frame.
 An ROI has an image-local collection key. Source annotation positions are zero-based
 addresses within the loaded collection, not durable lesion identities. Equal boxes
 remain separate annotations. Collection replacement can change what a position denotes.
+
+## Identity spaces
+
+EMBED identifiers come in two spaces: anonymized (`anon`, the `*_anon`
+columns) and original (`orig`, PHI, present only on approved servers). A
+graph keys every entity in one primary space, anonymized by default and
+original with `DatasetGraph(primary_space="orig")`. Keys, typed fields and
+default lookups never mix spaces.
+
+- **Reading.** `load_embed` reads original columns only when asked
+  (`spaces=("anon", "orig")`); otherwise they are left out of every row, and
+  a table with only original identifiers raises. Image metadata tables
+  declare their version with `table_versions=`, because DICOM names alone
+  never say which space a column is in. A non-standard original column is
+  named with `phi_pairs=`.
+- **Storing.** Identifiers in the secondary space live in `entity.ids[space]`
+  and their own per-space indexes, and lookups take `space=`. A pair is
+  learned only from a row that populates both sides; dates and ages never
+  translate between spaces, because anonymized dates are patient-shifted.
+- **Ambiguity.** A pairing that meets several partners is reported as
+  `ambiguous_phi_pair` and never chosen. The pair data is still kept: the
+  image tables' own `acc_anon → AccessionNumber` crosswalk is not one-to-one
+  in EMBED (several anonymized accessions can share one original accession),
+  so each entity keeps the original value it was paired with, and only a
+  lookup or a row that would have to choose among several partners stays
+  unresolved. No row or entity is dropped for an ambiguous pair.
+- **Missing partner.** A row whose identifier exists only in the secondary
+  space resolves through pairs learned earlier or in the same call. With no
+  partner its identifier is left out with `missing_primary_identity`;
+  reloading after the pair is known resolves it.
+- **Sharing.** Raw projection includes the primary and `anon` spaces unless
+  `spaces=` asks for more. `without_space("orig")` returns a copy with
+  original identifiers, original-space source values and issues about them
+  removed. `contains_phi` and the graph `repr` label a graph. These are
+  conveniences on approved servers, not an access control: free text and
+  unclassified columns are not inspected.
 
 ## Loading and refresh
 
