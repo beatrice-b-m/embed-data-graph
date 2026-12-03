@@ -482,7 +482,7 @@ marked ◆.
 | D1 | DOCS-1: one docs pass | Covers REPO-5 (one home per topic), TAB-9 (with the generated column reference from C9), UX-7 (task index and the four-channel diagnostics map), a CORE2-14 contract section with `examples/source_values.py`, the ALIGN-9 recipe, ID-10, and a "read time columns as text" note. |
 | D2 | REPO-7b: release | Compile the migration table from the draft lines: kind, old, new, action, silent. Backfill only the breaking #20–#38 items. Fix or remove the hard-coded version strings. Run the server verification script once on 0.3.1 and 0.4.0: row and issue counts, natural keys for procedures and images, peak memory and load time. Tag `v0.4.0`. Update ELP. **Gate:** bump curation's pinned SHA only **after curation's cutover has merged**. The old curation code breaks on B19, and the cutover also brings the mammo-aligner adoption that O-5 (in C10) waits on. The curation session will report when it merges. |
 
-**Status (2026-12-03):** code-side work done; the server run and tag remain.
+**Status (2026-12-03): released.** `v0.4.0` tags `30ecd6f` (PR #54's merge). ELP's bump is next; curation's pin still waits for its cutover.
 
 - **D1:** branch `claude/d1-docs-8552a1`, 14 commits `9014385`…`666d190`. Adds
   `examples/source_values.py`, the contract "Source values" and "Identity
@@ -511,10 +511,10 @@ marked ◆.
   with MagView included. Projection has no 0.3.1 baseline; the `images` and
   `values` tables dominate its time and peak memory. Both are tracked as
   after-0.4.0 issues (#52, #53).
-- **Remaining:** D1 and D2 merged (PRs #50, #51); run `release_verification.py` on the
-  server (`measure` under v0.3.1 and the release commit, then `compare`); set
-  the changelog date; tag `v0.4.0`; bump ELP. Curation's pin still waits for
-  its cutover.
+- **Done:** D1 and D2 merged (PRs #50, #51); server verification run; final
+  release changes and changelog date merged (PR #54); `v0.4.0` tagged and
+  pushed. **Remaining:** bump ELP. Curation's pin still waits for its
+  cutover.
 
 ## 6. After 0.4.0
 
