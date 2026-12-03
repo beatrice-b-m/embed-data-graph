@@ -621,7 +621,9 @@ coordinates preserve the current collection, `[]` clears it, and malformed or
 conflicting collections preserve the previous collection with an issue. A
 valid replacement creates image-local ROI objects, so manual annotations and
 old ROI references should be saved before replacement. This behavior applies
-in both refresh and merge modes.
+in both refresh and merge modes. When image tables from several EMBED
+releases load into one graph, take ROIs from v1c: load its table last, or drop
+`ROI_coords` from the other releases' rows so they preserve the collection.
 
 ```python
 from embed_data_graph import load_embed

@@ -138,6 +138,8 @@ default lookups never mix spaces.
   and their own per-space indexes, and lookups take `space=`. A pair is
   learned only from a row that populates both sides; dates and ages never
   translate between spaces, because anonymized dates are patient-shifted.
+  For the same reason, never compute an age from anonymized dates; read the
+  reported age columns, such as `age_at_study_anon` (`exam.patient_age`).
 - **Ambiguity.** A pairing that meets several partners is reported as
   `ambiguous_phi_pair` and never chosen. The pair data is still kept: the
   image tables' own `acc_anon → AccessionNumber` crosswalk is not one-to-one
