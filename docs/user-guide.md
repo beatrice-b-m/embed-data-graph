@@ -67,10 +67,8 @@ into another graph moves the whole tree.
 ```python
 from embed_data_graph import DatasetGraph, Exam, Finding, Laterality, Patient
 
-
 class ResearchExam(Exam):
     pass
-
 
 patient = Patient("P-001")
 exam = patient.add_exam(ResearchExam("A-001", description="screening"))
@@ -102,7 +100,6 @@ from the exam description alone, never from findings or images:
 ```python
 from embed_data_graph import Exam, Laterality
 
-
 imaged = Exam("A-010", description="MG Diagnostic Left w/ Tomo").imaged_laterality
 assert imaged is Laterality.LEFT and imaged.expand() == (Laterality.LEFT,)
 assert Exam("A-011", description="MG Screening").imaged_laterality is Laterality.UNKNOWN
@@ -125,7 +122,8 @@ copied instead.
 
 `load_embed` accepts any combination of these optional inputs: `patients`,
 `exams`, `findings`, `images`, `rois`, `hormone_history`, `procedure_history`,
-`procedures`, `pathology`, `magview`, and `registry`. It accepts iterables of mappings, one-shot
+`body_measurements`, `cancer_history`, `procedures`, `pathology`, `magview`,
+and `registry`. It accepts iterables of mappings, one-shot
 generators, and DataFrame-like values. It returns a `LoadReport` with:
 
 - `report.graph`, the target `DatasetGraph`;
@@ -140,7 +138,6 @@ This complete synthetic load creates one patient, one exam, and one finding:
 
 ```python
 from embed_data_graph import DatasetGraph, Laterality, load_embed
-
 
 graph = DatasetGraph()
 report = load_embed(
@@ -254,7 +251,6 @@ from datetime import date
 
 from embed_data_graph import load_embed
 
-
 graph = load_embed(
     body_measurements=[
         {"empi_anon": "P-30", "collection_date_anon": "2020-02-03", "height_inches": 64, "weight_pounds": 150},
@@ -286,7 +282,6 @@ guess equality for unkeyed history facts or for revised ROI collections.
 
 ```python
 from embed_data_graph import load_embed
-
 
 graph = load_embed(exams=[{"acc_anon": "A-001", "desc": "screening"}]).graph
 exam = graph.exam("A-001")
@@ -328,7 +323,6 @@ explicitly unbound with `None`. Required identity fields cannot be unbound.
 import pandas as pd
 
 from embed_data_graph import load_embed
-
 
 patients = pd.DataFrame(
     {"research_patient_id": [101], "sex_at_birth": ["F"]},
@@ -379,7 +373,6 @@ ImageType as recorded, and derive the DBT form and whether a view is modified:
 ```python
 from embed_data_graph import DbtForm, ViewModification, load_embed
 
-
 (image,) = load_embed(
     images=[
         {
@@ -407,7 +400,6 @@ DBT rows carry neither, and GE 2D rows only `ImagerPixelSpacing`. A missing
 
 ```python
 from embed_data_graph import load_embed
-
 
 (image,) = load_embed(
     images=[
@@ -464,7 +456,6 @@ been loaded:
 ```python
 from embed_data_graph import load_embed
 
-
 graph = load_embed(
     magview=[
         {
@@ -506,7 +497,6 @@ MagView pointer reaches and rows without a tumor record ID:
 ```python
 from embed_data_graph import load_embed
 
-
 graph = load_embed(
     registry=[
         {"empi_anon": "P-002", "cancer_outcome_registry_id": 3, "TUMOR_RECORD_NUMBER": 1},
@@ -533,7 +523,6 @@ and the patient their row names reaches them as typed records:
 
 ```python
 from embed_data_graph import load_embed
-
 
 graph = load_embed(
     magview=[
@@ -581,7 +570,6 @@ from datetime import date
 
 from embed_data_graph import load_embed
 
-
 graph = load_embed(
     exams=[{"acc_anon": "A-20", "empi_anon": "P-20", "studydate_anon": "2020-06-01"}],
     procedure_history=[{"empi_anon": "P-20", "acc_anon": "A-20", "type": "B", "pcode": "1"}],
@@ -615,7 +603,6 @@ in both refresh and merge modes.
 
 ```python
 from embed_data_graph import load_embed
-
 
 path = "/data/cohort1/P-001/study-1/series-1/SOP-001.dcm"
 report = load_embed(
@@ -738,7 +725,6 @@ Validation is separate from loading and selection:
 ```python
 from embed_data_graph import load_embed
 
-
 graph = load_embed(
     images=[
         {
@@ -773,7 +759,6 @@ the subset only:
 
 ```python
 from embed_data_graph import load_embed
-
 
 clinical = load_embed(
     magview=[
@@ -860,11 +845,11 @@ reported with `missing_primary_identity`. Declare image table versions with
 `table_versions=`, and name a non-standard original column with
 `phi_pairs={"magview": {"acc_anon": "ACCESSION_NUM"}}`.
 
-Raw values (`source_values.to_dict()`) project only the primary and `anon`
-spaces unless `spaces=` asks for more, and `graph.without_space("orig")` gives a
-copy to share with people who may not see PHI. This is a convenience on
-approved servers, not a security boundary: free text and unclassified columns
-are not inspected, so outputs still go through the usual anonymization.
+`without_space` is a convenience on approved servers, not a security
+boundary: free text and unclassified columns are not inspected, so outputs
+still go through the usual anonymization. The rules, including how an
+ambiguous pair is reported, are in the [identity-spaces
+contract](contract.md#identity-spaces).
 
 ## Serialization and diagnostics
 
@@ -883,35 +868,12 @@ These diagnostics do not turn physical rows into clinical identities. A caller
 that needs an audit ledger or a stricter rejection policy should build that
 policy around the returned report and unresolved collections.
 
-## Development
-
-Run from the repository root:
-
-```bash
-uv sync --frozen
-uv run --frozen pytest
-uv run --frozen ruff check src/embed_data_graph tests examples benchmarks tools
-uv run --frozen mypy
-uv run --frozen python -m examples.researcher_journeys
-```
-
-The package has no mandatory runtime dependencies. DataFrame output needs
-pandas, available as the `pandas` extra (`embed-data-graph[pandas]`); without
-it `table` and `tables` raise an `ImportError` that says so, and `records`
-still works. DataFrame-like inputs are duck-typed at the table boundary. The full suite includes an installed-wheel journey outside the
-checkout. Synthetic checks establish library behavior, not private EMBED-data,
-real-pixel, or downstream scientific validity.
-
-Matching, localization, transfer, patch extraction, and visualization are
-consumer workflows. Keep them in the downstream repository that owns the
-relevant image data and analysis policy. See the [contract](contract.md) and [API reference](api.md) for the
-supported semantics.
-
 ## Flat tables for analysis
 
 `records(name)` needs no pandas. `table(name)` returns one DataFrame and
-`tables()` returns all tables from one snapshot, importing optional pandas only
-when called. Each grain has one row per entity, string codes and parsed dates.
+`tables()` returns all tables from one snapshot, importing pandas only when
+called: install the `pandas` extra (`embed-data-graph[pandas]`) for them;
+without it they raise an `ImportError` that says so. Each grain has one row per entity, string codes and parsed dates.
 Relationships, nested collections, unresolved rows and diagnostics have separate
 tables. The [tabular schema reference](tabular.md) describes them, and the
 generated [column reference](columns.md) lists every column and type.
@@ -1007,7 +969,6 @@ assert finding.reported_laterality.value == "B"  # Supplied null means bilateral
 assert finding.laterality.value == "UNKNOWN"    # No finding identity inferred.
 ```
 
-
 ## Repeated finding numbers on different sides
 
 A source exam may number both its left and right findings `1`. The loader keeps
@@ -1038,18 +999,8 @@ a bilateral group. Partial reloads retain the other sides and live objects.
 Clinical references to just `(accession, numfind)` remain unresolved and emit
 `ambiguous_finding_reference`, including those in wide MagView rows. Review the
 source before attaching those procedures or pathology bundles to a split finding.
-
-
-When a finding number is split, clinical entities retain their unambiguous exam
-link while the original finding reference remains unresolved. Each
-`ambiguous_finding_reference` diagnostic identifies the clinical `grain` and
-`identity`, plus the original `finding_key` and candidate finding keys/sides.
-In the `issues` projection, `kind` and `entity_key` join to that clinical entity.
-Incomplete records stay exam-scoped snapshots; their projected diagnostic joins
-`unresolved.record_key` rather than inventing an entity identity. A missing
-procedure identity still requires complete mapped procedure columns or a
-patient-scoped pathology record ID; finding ambiguity does not supply one.
-
+What each `ambiguous_finding_reference` issue carries, and how it joins the
+tables, is in the [contract](contract.md#tabular-projections).
 
 ## Multiple tumors under one registry ID
 
