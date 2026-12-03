@@ -1,11 +1,18 @@
 """Regenerate ``sources/embed/vocabulary.py`` from the EMBED clinical-semantic catalog.
 
-Requires the ``embed-context`` command from the embed-mcp project and a
-catalog-set manifest. Only catalog metadata (code meanings) is read; no EMBED
-data is accessed.
+Requires the ``embed-context`` command (0.11 or newer) from the embed-mcp
+project. Only catalog metadata (code meanings) is read; no EMBED data is
+accessed. For each feature the generator reads the feature document, follows
+its column links to the one code list of the chosen module, and reads that
+code list's ``codes`` and ``parsing`` fields.
 
-    python -m tools.generate_embed_vocabulary \\
-        --catalog ~/AgentFiles/projects/embed-mcp/catalog/internal-v2-catalog-set.json
+    python -m tools.generate_embed_vocabulary
+    python -m tools.generate_embed_vocabulary --root <embed-context-catalog-root>
+    python -m tools.generate_embed_vocabulary --output <vocabulary.py>
+
+Without ``--root``, ``embed-context`` uses the catalog checkout containing the
+current directory, otherwise the catalog installed with it. ``--output``
+writes elsewhere, for comparing a regeneration with the committed module.
 """
 
 from __future__ import annotations
@@ -16,7 +23,7 @@ import json
 import pprint
 import subprocess
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 TARGET = Path(__file__).resolve().parents[1] / "src" / "embed_data_graph" / "sources" / "embed" / "vocabulary.py"
 
@@ -87,29 +94,58 @@ CALCIFICATION_NUMBER = Vocabulary("calcification_number", {{}})
 '''
 
 
-def vocabulary(catalog: str, profile: str, feature: str) -> Tuple[Dict[str, str], bool]:
-    """Return the resolved meanings of a feature and whether its codes are comma-separated."""
+def _read(root: Optional[str], module: str, document: str) -> Dict[str, Any]:
+    """Return one catalog document as ``embed-context read --format json`` prints it."""
 
-    output = subprocess.run(
-        ["embed-context", "--catalog", catalog, "--format", "json", "feature", "--include-codes", "--profile", profile, feature],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    data = json.loads(output)["data"]["vocabulary"]
+    command = ["embed-context"]
+    if root is not None:
+        command += ["--root", root]
+    command += ["--module", module, "read", "--format", "json", document]
+    output = subprocess.run(command, check=True, capture_output=True, text=True).stdout
+    data: Dict[str, Any] = json.loads(output)
+    return data
+
+
+def _field(document: Dict[str, Any], name: str) -> Dict[str, Any]:
+    for field in document["fields"]:
+        if field["name"] == name:
+            return dict(field)
+    return {}
+
+
+def vocabulary(root: Optional[str], module: str, feature: str) -> Tuple[Dict[str, str], bool]:
+    """Return the resolved meanings of a feature and whether its codes are comma-separated.
+
+    The feature's ``columns`` links name the code list each column uses; exactly
+    one list of ``module`` must remain, or the feature is ambiguous.
+    """
+
+    document = _read(root, module, feature)
+    lists = {
+        link["qualifiers"]["vocabulary"]
+        for group in document["links"] + document["backlinks"]
+        if group["name"] == "columns"
+        for link in group["links"]
+        if str(link.get("qualifiers", {}).get("vocabulary", "")).startswith(f"{module}.")
+    }
+    if len(lists) != 1:
+        raise SystemExit(f"{feature}: expected one {module} code list, found {sorted(lists) or 'none'}")
+    codes = _read(root, module, lists.pop())
     table: Dict[str, str] = {}
-    for code, meaning in data["codes"].items():
+    for code, meaning in _field(codes, "codes").get("map", {}).items():
         key = code.strip().upper()
         if "unresolved" in meaning.lower() or key in table:
             continue
         table[key] = meaning.strip()
-    return table, data.get("parsing") == "comma_delimited_unordered"
+    return table, _field(codes, "parsing").get("value") == "comma_delimited_unordered"
 
 
-def render(catalog: str, profile: str) -> str:
-    parts = [HEADER.format(profile=profile, day=datetime.date.today().isoformat())]
+def render(root: Optional[str], module: str) -> str:
+    """Return the text of the vocabulary module for ``module``'s code lists."""
+
+    parts = [HEADER.format(profile=module, day=datetime.date.today().isoformat())]
     for name, feature, description in FEATURES:
-        table, delimited = vocabulary(catalog, profile, feature)
+        table, delimited = vocabulary(root, module, feature)
         body = pprint.pformat(table, width=88, sort_dicts=True).replace("\n", "\n    ")
         flag = "    delimited=True,\n" if delimited else ""
         parts.append(f'\n{name} = Vocabulary(\n    "{name.lower()}",\n    {body},\n{flag})\n"""{description}."""\n')
@@ -118,11 +154,13 @@ def render(catalog: str, profile: str) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--catalog", required=True, help="catalog-set manifest for embed-context")
-    parser.add_argument("--profile", default="internal-v2")
+    parser.add_argument("--root", help="embed-context catalog root (default: embed-context's own)")
+    parser.add_argument("--module", default="internal-v2", help="catalog module whose code lists are used")
+    parser.add_argument("--output", type=Path, default=TARGET, help="file to write (default: the package module)")
     args = parser.parse_args()
-    TARGET.write_text(render(str(Path(args.catalog).expanduser()), args.profile))
-    print(f"wrote {TARGET}")
+    root = None if args.root is None else str(Path(args.root).expanduser())
+    args.output.write_text(render(root, args.module))
+    print(f"wrote {args.output}")
 
 
 if __name__ == "__main__":
