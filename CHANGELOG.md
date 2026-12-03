@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 — YYYY-MM-DD
+## 0.4.0 — 2026-12-03
 
 Source release `v0.4.0`. This entry is the migration table for downstream
 projects. **Rebuild every graph from source with 0.4.0: do not refresh or merge
