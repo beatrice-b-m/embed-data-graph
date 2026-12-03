@@ -21,6 +21,7 @@ EMBED files.
 | Get a patient attribute as of a date | `patient.attribute_as_of("sex", day)` | [Patient attributes over time](#patient-attributes-over-time) |
 | Reload or combine tables | `mode="refresh"` / `mode="merge"` | [Refresh and merge](#refresh-and-merge) |
 | Find an exam's pathology results | `exam.pathology`, table `exam_pathology` | [Clinical relationships](#clinical-relationships), [Flat tables](#flat-tables-for-analysis) |
+| Find a finding's pathology results | `finding.pathology`, table `pathology_findings` | [Flat tables](#flat-tables-for-analysis), [Tabular projection](tabular.md#which-table-answers-my-question) |
 | Read history known at a date | `patient.history_as_of(day)` | [Clinical relationships](#clinical-relationships) |
 | Put images and ROIs in one orientation | `image.alignment`, `image.realigned(pixels)` | [Alignment and realignment](#alignment-and-realignment) |
 | Read a DICOM time column | text read, then left-pad to six digits | [DataFrames and column maps](#dataframes-and-column-maps) |
@@ -999,6 +1000,10 @@ a cohort. For records without pandas, run `python -m examples.tabular_views`.
 
 `exam_pathology` gives each exam's pathology results without a manual join;
 it does not mean the result was known at exam time.
+`pathology_findings` links each MagView result to the finding it was reported
+for; do not join pathology to findings through `procedure_findings`, which
+lists every finding of a shared procedure (see the
+[tabular reference](tabular.md#which-table-answers-my-question)).
 
 Incomplete records retain usable evidence without requiring address parsing:
 
