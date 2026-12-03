@@ -191,6 +191,42 @@ Supplied linked-accession and registry-assignment sets replace on refresh and un
 on merge. Absent or unbound columns preserve the sets; explicit null clears them.
 Clearing an association does not delete its target object.
 
+## Source values
+
+Typed attributes are one reading of a row; the row itself is also kept.
+After identity is resolved, every source column of every loaded row is stored
+raw, as read, on the entity at that column's spec level, and read through
+`entity.source_values`. Nothing a table supplies is dropped, including
+columns no typed attribute parses.
+
+- **Levels.** Each table's `TableSpec` assigns a column to a level (patient,
+  `patient@exam` for per-visit patient answers, exam, finding, procedure,
+  pathology, registry, image, ROI). A row that names no
+  entity at that level stores the column on the nearest entity it does name.
+  An unlisted MagView column goes to the finding level and is reported once
+  per load as INFO `default_level_columns`. History and body-measurement
+  columns stay on their typed observations.
+- **Provenance.** Values are grouped into segments, one per contributing
+  `(table, release)`, each with a `Provenance` (table, release label, source
+  scope, load). Refresh replaces the entity's segment for that table and
+  release; merge combines with it; other tables and releases are kept
+  alongside.
+- **Conflicts.** Rows that reach one entity combine per column: equal values
+  merge (spellings such as `3` and `3.0` are equal), a null yields to a
+  populated value, and different populated values are kept together as a
+  `Conflict`. `raw()` raises `SourceConflictError` rather than pick one, and
+  the typed attribute reports `conflicting_value` and is unknown.
+- **Identifiers.** A raw value is the cell before identifiers are rewritten
+  to the primary space, tagged with its identity space. Projections leave out
+  original-space identifier columns unless `spaces=` asks for them.
+- **Projection.** Raw values are opt-in in tables: `source_columns=` appends
+  `src.<column>` columns, and `to_dict(source=True)` adds them per entity. A
+  conflicted value projects as `{"conflict": [...]}`. The set of `src.*`
+  columns depends on what was loaded, so it is not part of the stable
+  schema. There is no long source-values table.
+
+`examples/source_values.py` runs each of these steps on synthetic rows.
+
 ## Mutation and graph membership
 
 Entities are mutable and can be constructed independently of a graph. Each stores
@@ -308,10 +344,7 @@ graph. See [tabular schemas](tabular.md) for types and relationship contracts.
 
 Grain-table columns are generated from the typed views plus declared columns,
 so their names, order and types change only with a declaration and a migration
-note. Raw source values are never dropped from projection either: they are
-opt-in `src.<column>` columns (`source_columns=`), whose set depends on what was
-loaded and is therefore not part of the stable schema, and `to_dict(source=True)`.
-A raw value in conflict projects as `{"conflict": [...]}`, never as one candidate.
+note. Raw values project only on request; see [Source values](#source-values).
 
 Incomplete clinical records preserve their reported accession and finding number
 as optional source facts, not new identities. Subsets retain unresolved records
