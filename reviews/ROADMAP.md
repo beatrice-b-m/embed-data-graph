@@ -495,12 +495,12 @@ marked ◆.
   table under `0.4.0 — YYYY-MM-DD`), `3604a8e` (vocabulary generator on the
   embed-context 0.11 CLI), `6a81b0c` (`reviews/audit/release_verification.py`:
   aggregate output only, salted key digests under `--private`), `640a7e5`
-  (version 0.4.0). Open for the maintainer:
-  - whether to regenerate `vocabulary.py`, which changes one meaning
-    (`GYNECOLOGICAL_PROCEDURE` `OS`, reworded in the catalog);
-  - the six issue-code rename rows are marked silent (a filter on a removed
+  (version 0.4.0). Maintainer decisions (2026-12-03):
+  - regenerate `vocabulary.py`, taking the catalog's rewording of
+    `GYNECOLOGICAL_PROCEDURE` `OS`;
+  - keep the six issue-code rename rows marked silent (a filter on a removed
     code matches nothing, without an error).
-- **Remaining:** merge D1 and D2; run `release_verification.py` on the
+- **Remaining:** D1 and D2 merged (PRs #50, #51); run `release_verification.py` on the
   server (`measure` under v0.3.1 and the release commit, then `compare`); set
   the changelog date; tag `v0.4.0`; bump ELP. Curation's pin still waits for
   its cutover.
