@@ -113,10 +113,10 @@ assert reviewed_graph.exam("A-001").description == "reviewed"
 ```
 
 The [researcher journeys](examples/researcher_journeys.py) file contains a
-small command-line runnable version of the same public surface. The longer
-[user guide](docs/user-guide.md) covers source mappings, relationships,
-images, ROIs, validation, and movement. The [documentation index](docs/README.md)
-points to the contracts and downstream integration guide.
+small command-line runnable version of the same public surface. The
+[user guide](docs/user-guide.md) starts with a task index ("I want to… →
+call → section"), and the [documentation index](docs/README.md) points to
+the contract, API reference and integration guide.
 
 ## What the library owns
 
@@ -129,35 +129,16 @@ Patient -> Exam -> Finding -> Procedure -> Pathology
                   Exam -> patient-scoped registry entry
 ```
 
-`DatasetGraph` owns membership and indexes. `Patient`, `Exam`, `Finding`,
-`Procedure`, `Pathology`, `CancerRegistryEntry`, `MammogramImage`, and
-`RegionOfInterest` are mutable entities that can also be constructed without a
-graph. `load_embed` accepts mappings, generators, or DataFrame-like tables and
-returns a `LoadReport` containing the graph and issues from that invocation.
-
-The loader groups rows by semantic identity before applying them. Patient,
-exam, and finding IDs come from their mapped source fields; image identity is
-separate from source SOP identity and source paths; ROI identity is scoped to
-an image and an explicit collection key. DataFrame indexes and row order are
-diagnostic details, never fallback clinical identity.
-
-Refresh is the default load mode. For each addressed grain it replaces the
-bound fields whose columns the rows supply, including an explicitly supplied
-null. A column absent from the rows leaves its field unchanged, so tables and
-extracts with different columns can be loaded one after another. It keeps object references, subclasses,
-consumer-added attributes and metadata, unbound fields, and child grains that
-were not supplied. `mode="merge"` fills gaps with supplied non-null scalar values. A value that
-contradicts another supplied value, or a populated value already in the graph,
-becomes unknown and is reported as an issue. A single invocation is one
-snapshot, so callers assembling streamed data must group complete semantic
-objects before calling refresh.
-
-Validation is explicit and read-only. `validate(entity)` returns a
-`ValidationResult`; errors make it invalid, while warnings remain usable unless
-`warnings_invalid=True` is requested. Selection views are non-owning. Graph
-partitions are independent owning copies with copied ancestor context, so a
-partition can be handed to a consumer without sharing mutable objects with the
-source graph.
+`DatasetGraph` owns membership and indexes. The entities are mutable and can
+be built without a graph. `load_embed` accepts mappings, generators or
+DataFrame-like tables and returns a `LoadReport` with the graph and the
+issues of that call. Identity comes from mapped source identifiers, never
+from DataFrame indexes or row order. Refresh, the default, replaces the
+fields whose columns a load supplies and keeps everything else; merge fills
+gaps and turns contradictions into reported unknowns. Every source column is
+also kept raw on its entity. Validation is explicit and read-only, and
+partitions are independent copies. The [contract](docs/contract.md) states
+each of these rules.
 
 ## Scope boundaries
 
