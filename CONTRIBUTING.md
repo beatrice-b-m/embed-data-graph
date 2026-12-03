@@ -74,8 +74,9 @@ by the behavior they protect:
 
 EMBED code meanings in `src/embed_data_graph/sources/embed/vocabulary.py` are
 generated from the EMBED clinical-semantic catalog. After the catalog changes,
-regenerate them with `python -m tools.generate_embed_vocabulary --catalog
-<catalog-set.json>` instead of editing the tables by hand.
+regenerate them with `python -m tools.generate_embed_vocabulary` (it needs the
+`embed-context` command, 0.11 or newer; pass `--root <catalog-root>` to use a
+specific catalog checkout) instead of editing the tables by hand.
 
 Documentation code blocks fenced as `python` are executed by the test suite, one
 test per block; fence illustrative snippets as `pycon` or `text`. Every module

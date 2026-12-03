@@ -495,12 +495,23 @@ marked ◆.
   table under `0.4.0 — YYYY-MM-DD`), `3604a8e` (vocabulary generator on the
   embed-context 0.11 CLI), `6a81b0c` (`reviews/audit/release_verification.py`:
   aggregate output only, salted key digests under `--private`), `640a7e5`
-  (version 0.4.0). Open for the maintainer:
-  - whether to regenerate `vocabulary.py`, which changes one meaning
-    (`GYNECOLOGICAL_PROCEDURE` `OS`, reworded in the catalog);
-  - the six issue-code rename rows are marked silent (a filter on a removed
+  (version 0.4.0). Maintainer decisions (2026-12-03):
+  - regenerate `vocabulary.py`, taking the catalog's rewording of
+    `GYNECOLOGICAL_PROCEDURE` `OS`;
+  - keep the six issue-code rename rows marked silent (a filter on a removed
     code matches nothing, without an error).
-- **Remaining:** merge D1 and D2; run `release_verification.py` on the
+- **Server verification (2026-12-03, release commit `74b9aa7`, outside
+  git):** no failures. Image keys are identical, and procedure keys match
+  exactly by reported day (the B4 encoding change). Every other shift traces
+  to a migration row, except retained unkeyed assessments (#20), which had no
+  row; one was added. A handful of exams, patients and findings moved,
+  consistent with `exam_patient_conflict`, `duplicate_finding_number` and the
+  invalid-accession record. Load time and memory after load rose by about a
+  third and a fifth; the store's increment is close to the O-11 budget even
+  with MagView included. Projection has no 0.3.1 baseline; the `images` and
+  `values` tables dominate its time and peak memory. Both are tracked as
+  after-0.4.0 issues (#52, #53).
+- **Remaining:** D1 and D2 merged (PRs #50, #51); run `release_verification.py` on the
   server (`measure` under v0.3.1 and the release commit, then `compare`); set
   the changelog date; tag `v0.4.0`; bump ELP. Curation's pin still waits for
   its cutover.
@@ -511,6 +522,12 @@ marked ◆.
   `InstanceNumber` source order, `stack_id`, `locate_frame(sop_uid)`) against
   the V2 MG and MRI columns printed by the C0 audit. It must meet curation's
   requirements (a)–(f) in README §6 "O-9 context".
+- **Performance at full scale** (server run, 2026-12-03; maintainer: not
+  release blockers, but major and to be resolved):
+  - load time and memory regressed from 0.3.1, and the store's increment is
+    above O-11 (issue #52);
+  - `images` and `values` dominate projection time and peak memory
+    (issue #53).
 - **Q9 order.** Other-manufacturer mammograms (including Siemens per-frame
   DBT), then MR, then ultrasound.
 
