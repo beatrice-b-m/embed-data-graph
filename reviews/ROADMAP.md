@@ -188,7 +188,7 @@ Each commit carries its golden diff and one draft migration line.
 
 ## 4. Stage C: the CORE2 and identity core
 
-**Status: in progress (2026-11-24).** Done without the C0 audit:
+**Status: complete (2026-12-03, C9 merged in PR #49).** Done without the C0 audit:
 
 | Item | Commits |
 |---|---|
@@ -481,6 +481,29 @@ marked ◆.
 |---|---|---|
 | D1 | DOCS-1: one docs pass | Covers REPO-5 (one home per topic), TAB-9 (with the generated column reference from C9), UX-7 (task index and the four-channel diagnostics map), a CORE2-14 contract section with `examples/source_values.py`, the ALIGN-9 recipe, ID-10, and a "read time columns as text" note. |
 | D2 | REPO-7b: release | Compile the migration table from the draft lines: kind, old, new, action, silent. Backfill only the breaking #20–#38 items. Fix or remove the hard-coded version strings. Run the server verification script once on 0.3.1 and 0.4.0: row and issue counts, natural keys for procedures and images, peak memory and load time. Tag `v0.4.0`. Update ELP. **Gate:** bump curation's pinned SHA only **after curation's cutover has merged**. The old curation code breaks on B19, and the cutover also brings the mammo-aligner adoption that O-5 (in C10) waits on. The curation session will report when it merges. |
+
+**Status (2026-12-03):** code-side work done; the server run and tag remain.
+
+- **D1:** branch `claude/d1-docs-8552a1`, 14 commits `9014385`…`666d190`. Adds
+  `examples/source_values.py`, the contract "Source values" and "Identity
+  spaces" sections, the task index and four-channel diagnostics map, the
+  `out_of_bounds=` recipe and a rebuilt `tabular.md`. Docs name no version;
+  they link the tag list. Open: ER/PR codes 7 and 9 are described differently
+  in `api.md` and the receptor docstrings (needs the registry catalog); no
+  label recipe, since there is no ELP link yet.
+- **D2 (code side):** branch `claude/d2-release-4d8590`: `d39bbce` (migration
+  table under `0.4.0 — YYYY-MM-DD`), `3604a8e` (vocabulary generator on the
+  embed-context 0.11 CLI), `6a81b0c` (`reviews/audit/release_verification.py`:
+  aggregate output only, salted key digests under `--private`), `640a7e5`
+  (version 0.4.0). Open for the maintainer:
+  - whether to regenerate `vocabulary.py`, which changes one meaning
+    (`GYNECOLOGICAL_PROCEDURE` `OS`, reworded in the catalog);
+  - the six issue-code rename rows are marked silent (a filter on a removed
+    code matches nothing, without an error).
+- **Remaining:** merge D1 and D2; run `release_verification.py` on the
+  server (`measure` under v0.3.1 and the release commit, then `compare`); set
+  the changelog date; tag `v0.4.0`; bump ELP. Curation's pin still waits for
+  its cutover.
 
 ## 6. After 0.4.0
 

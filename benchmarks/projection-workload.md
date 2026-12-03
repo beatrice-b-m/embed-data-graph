@@ -14,7 +14,10 @@ diagnostics). Environment: macOS 26.6, Apple M5 with 24 GB RAM, Python
 
 On 96,000 synthetic MagView rows and 1,600 registry rows, graph construction
 took 12.60 s and the 17 DataFrames took 13.34 s. With both optimizations those
-became 10.07 s and 5.49 s.
+became 10.07 s and 5.49 s. Across repeated runs of the whole load and
+projection, the median time fell from 26.35 s to 16.01 s and the median peak
+RSS rose from 1,666 to 1,857 MiB (these figures were in the changelog until
+0.4.0).
 
 ## Repeated projection and serialization
 
