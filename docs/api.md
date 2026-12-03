@@ -797,7 +797,8 @@ never dropped) with `source_laterality`, `histology`, `behavior`, `icdo3`
 `progesterone_receptor` and `her2` as source codes without meanings. The
 catalog states ER and PR codes as 0 negative, 1 positive, 7 test ordered with
 the result unavailable and 9 undocumented; HER2 uses them except that 0 means
-negative or equivocal, and its code 30 is unresolved. Receptors describe the
+negative or equivocal. Code 30, in all three, is the collaborative-stage
+"030 borderline" code passed through without mapping. Receptors describe the
 registry tumor record and are outcome annotations, not index-time inputs.
 Caller-supplied registry inputs do not require a physical table name.
 

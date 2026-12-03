@@ -497,7 +497,7 @@ class RegistryFacts:
 
         0 negative, 1 positive, 7 ordered, 9 unavailable. Code 30 also
         occurs: the collaborative-stage "030 borderline" code passed through
-        without mapping (K10). Decimal text such as ``"1.0"`` reads as ``"1"``.
+        without mapping. Decimal text such as ``"1.0"`` reads as ``"1"``.
         """
 
         return Code.coerce(_code_text(self.payload.get("estrogen_receptor")))
@@ -513,7 +513,7 @@ class RegistryFacts:
         """Registry HER2 code without a meaning, on the ER code scale.
 
         Code 30 is the collaborative-stage "030 borderline" code passed
-        through without mapping; it occurs in ER and PR as well (K10).
+        through without mapping; it occurs in ER and PR as well.
         """
 
         return Code.coerce(_code_text(self.payload.get("her2")))
