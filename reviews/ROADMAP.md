@@ -500,6 +500,17 @@ marked ◆.
     `GYNECOLOGICAL_PROCEDURE` `OS`;
   - keep the six issue-code rename rows marked silent (a filter on a removed
     code matches nothing, without an error).
+- **Server verification (2026-12-03, release commit `74b9aa7`, outside
+  git):** no failures. Image keys are identical, and procedure keys match
+  exactly by reported day (the B4 encoding change). Every other shift traces
+  to a migration row, except retained unkeyed assessments (#20), which had no
+  row; one was added. A handful of exams, patients and findings moved,
+  consistent with `exam_patient_conflict`, `duplicate_finding_number` and the
+  invalid-accession record. Load time and memory after load rose by about a
+  third and a fifth; the store's increment is close to the O-11 budget even
+  with MagView included. Projection has no 0.3.1 baseline; the `images` and
+  `values` tables dominate its time and peak memory, which is an after-0.4.0
+  item.
 - **Remaining:** D1 and D2 merged (PRs #50, #51); run `release_verification.py` on the
   server (`measure` under v0.3.1 and the release commit, then `compare`); set
   the changelog date; tag `v0.4.0`; bump ELP. Curation's pin still waits for
@@ -511,6 +522,9 @@ marked ◆.
   `InstanceNumber` source order, `stack_id`, `locate_frame(sop_uid)`) against
   the V2 MG and MRI columns printed by the C0 audit. It must meet curation's
   requirements (a)–(f) in README §6 "O-9 context".
+- **Projection performance.** On a full EMBED load, `images` and `values`
+  dominate projection time and peak memory (server run, 2026-12-03). Profile
+  them against `benchmarks/tabular_projection.py` at full scale.
 - **Q9 order.** Other-manufacturer mammograms (including Siemens per-frame
   DBT), then MR, then ultrasound.
 
