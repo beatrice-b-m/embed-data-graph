@@ -139,7 +139,7 @@ registers it in a new graph.
 One accession has one `Exam`; its `asserted_patient_ids` retains all source
 claims, kept per source table and `release=`. Conflicting claims leave
 `patient_id` unset until `graph.assign_patient(exam, patient_id)` chooses
-ownership explicitly; an exam is never moved to a later claim (K17). That
+ownership explicitly; an exam is never moved to a later claim. That
 choice persists on reload; source identities are unchanged. A load that leaves
 an exam claimed by several patients reports `exam_patient_conflict` (subject
 the exam, context `{accession_number, patient_ids, owner, owner_explicit}`),
@@ -164,6 +164,20 @@ child)`, `update(entity, **fields)`, `rekey(entity, **fields)`, `pop(entity)`,
 `remove(entity)` and `replace_rois(image, rois)`. `detach` removes an optional or
 many-valued containment and refuses one that is part of the child's key.
 `children`, `parents`, `descendants` and `ancestors` expose the structure.
+
+Lookups return the entity or None: `patient(id)`, `exam(accession)`,
+`finding(accession, number)`, `procedure(identity)`, `registry_entry(patient_id, record_id)`, `registry_group(patient_id,
+registry_id)` (a tuple), `image(image_id)`, `roi(image_id, roi_key)`,
+`source_image(sop_uid)` and `image_at_path(path)` (original images by source
+SOP UID or path alias), `roi_at_source(path, position)`, and the generic
+`get(kind, key)`, which takes the exact key without normalizing it (use it
+for a pathology bundle: `get("pathology", bundle.identity)`). The
+collections `patients`, `exams`, `findings`, `procedures`, `pathology`,
+`registry_entries`, `images` and `rois` list every registered entity. The
+graph also has `select`, `partition`, `partition_by_validation`,
+`is_context`, `without_space`, the projections below, `to_dict` and the
+diagnostic collections `load_issues`, `unresolved_records` and
+`unresolved_references`.
 
 Exam relationship methods: `set_patient_claims(exam, patient_ids)` replaces an
 exam's source patient claims and reconciles its owner; `assign_patient(exam,
@@ -194,6 +208,9 @@ removed or moved. Copy failures raise an informative error; consumer
 `__deepcopy__` hooks are supported.
 
 ### Identity spaces
+
+The rules are in the [identity-spaces contract](contract.md#identity-spaces);
+this section gives the API.
 
 EMBED identifiers come in two spaces: anonymized (`anon`, the `*_anon`
 columns) and original (`orig`, PHI, present only on approved servers). A graph
@@ -338,6 +355,9 @@ except ValueError as error:
 ```
 
 ### Source values and the level router
+
+The rules are in the [source values contract](contract.md#source-values);
+[`examples/source_values.py`](../examples/source_values.py) runs them.
 
 Every source column of every loaded row is stored raw on the entity of its
 spec level and read through `entity.source_values` (`SourceValues`). The value
@@ -748,7 +768,7 @@ Targets are never deleted by clearing associations.
 Registry identity maps `patient_id` to `empi_anon` and the required `record_id`
 to `TUMOR_RECORD_NUMBER`; an entry's key is `(patient_id, record_id)`. The
 optional `registry_id` binds `cancer_outcome_registry_id`, the column MagView's
-pointer names, and is a nullable attribute (D-a). A row with no tumor record ID
+pointer names, and is a nullable attribute. A row with no tumor record ID
 is an unkeyed patient record. `graph.registry_entry(patient_id, record_id)` is an
 exact lookup; `graph.registry_group(patient_id, registry_id)` lists the entries a
 MagView pointer reaches. `Exam.registry_group_references` holds those
@@ -777,7 +797,8 @@ never dropped) with `source_laterality`, `histology`, `behavior`, `icdo3`
 `progesterone_receptor` and `her2` as source codes without meanings. The
 catalog states ER and PR codes as 0 negative, 1 positive, 7 test ordered with
 the result unavailable and 9 undocumented; HER2 uses them except that 0 means
-negative or equivocal, and its code 30 is unresolved. Receptors describe the
+negative or equivocal. Code 30, in all three, is the collaborative-stage
+"030 borderline" code passed through without mapping. Receptors describe the
 registry tumor record and are outcome annotations, not index-time inputs.
 Caller-supplied registry inputs do not require a physical table name.
 
@@ -816,8 +837,7 @@ alignment are `roi.realigned()`, which delegates to mammo-aligner. ROI `to_dict(
 its output is JSON-ready only when those metadata values already are.
 
 MagView normalization recognizes its source codes, such as `W` for upper outer,
-`OU` for outer and `IN` for inner. The earlier quickstart's `UOQ` was unrecognized;
-examples now use `W` and assert that loading emits no issues. Location, depth
+`OU` for outer and `IN` for inner. Location, depth
 and laterality warnings are load issues whose subject is the finding, with the
 source `field` and raw `value` in their context; digits 1–9 in `depth` are the
 catalog's grid codes and set no depth third.
@@ -835,6 +855,8 @@ one table's (or address's) records on that entity only and an empty iterable
 clears them; `graph.unresolved_records` is kept in step by `load_embed`, not by
 these methods. Every `graph.unresolved_records` entry has the keys `record`,
 `reason` and `kind`; clinical entries add `payload` and `attachment`.
+
+## Tabular projection
 
 `DatasetGraph` and `Selection` expose `records(name)`, `table(name)`, `tables()`
 and `table_schema(name)`. `TableSchema` and the scalar cell alias `Scalar` live in
@@ -896,13 +918,5 @@ including severity, procedure code and dates. The raw
 `reported_laterality` follows the keyed EMBED null-side rule: supplied null
 is bilateral; absent/unbound and unrecognized sides are UNKNOWN.
 
-
-When a finding number is split, clinical entities retain their unambiguous exam
-link while the original finding reference remains unresolved. Each
-`ambiguous_finding_reference` diagnostic identifies the clinical `grain` and
-`identity`, plus the original `finding_key` and candidate finding keys/sides.
-In the `issues` projection, `kind` and `entity_key` join to that clinical entity.
-Incomplete records stay exam-scoped snapshots; their projected diagnostic joins
-`unresolved.record_key` rather than inventing an entity identity. A missing
-procedure identity still requires complete mapped procedure columns or a
-patient-scoped pathology record ID; finding ambiguity does not supply one.
+`ambiguous_finding_reference` issues and their joins are specified in the
+[contract](contract.md#tabular-projections).

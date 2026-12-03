@@ -53,17 +53,7 @@ The claims an exam asserts therefore do not depend
 on the order in which tables are loaded. An image row whose patient column
 disagrees with its EMBED path claims the column's patient and is reported.
 
-Identity is in one space per graph: anonymized by default, original with
-`DatasetGraph(primary_space="orig")`. Keys, typed fields and default lookups
-never mix spaces. Identifiers in the other space live in `entity.ids[space]`
-and their own per-space indexes; they are loaded only when requested, learned
-only from rows that populate both sides, and never chosen when one value pairs
-with several entities. A row whose identifier exists only in the secondary
-space resolves through learned pairs or leaves that identifier out with an
-issue; dates never translate. Raw projection includes the primary and `anon`
-spaces unless `spaces=` asks for more, and `without_space("orig")` returns a copy
-with original identifiers and space-classified values removed. `contains_phi`
-and the graph `repr` label a graph; neither is an access control.
+Identity is in one space per graph; see [Identity spaces](#identity-spaces).
 
 A finding's side is an attribute, not part of its two-part graph key. In EMBED a supplied
 null finding side means bilateral (code `B`) and projects to both breast sides;
@@ -130,6 +120,44 @@ An ROI has an image-local collection key. Source annotation positions are zero-b
 addresses within the loaded collection, not durable lesion identities. Equal boxes
 remain separate annotations. Collection replacement can change what a position denotes.
 
+## Identity spaces
+
+EMBED identifiers come in two spaces: anonymized (`anon`, the `*_anon`
+columns) and original (`orig`, PHI, present only on approved servers). A
+graph keys every entity in one primary space, anonymized by default and
+original with `DatasetGraph(primary_space="orig")`. Keys, typed fields and
+default lookups never mix spaces.
+
+- **Reading.** `load_embed` reads original columns only when asked
+  (`spaces=("anon", "orig")`); otherwise they are left out of every row, and
+  a table with only original identifiers raises. Image metadata tables
+  declare their version with `table_versions=`, because DICOM names alone
+  never say which space a column is in. A non-standard original column is
+  named with `phi_pairs=`.
+- **Storing.** Identifiers in the secondary space live in `entity.ids[space]`
+  and their own per-space indexes, and lookups take `space=`. A pair is
+  learned only from a row that populates both sides; dates and ages never
+  translate between spaces, because anonymized dates are patient-shifted.
+  For the same reason, never compute an age from anonymized dates; read the
+  reported age columns, such as `age_at_study_anon` (`exam.patient_age`).
+- **Ambiguity.** A pairing that meets several partners is reported as
+  `ambiguous_phi_pair` and never chosen. The pair data is still kept: the
+  image tables' own `acc_anon → AccessionNumber` crosswalk is not one-to-one
+  in EMBED (several anonymized accessions can share one original accession),
+  so each entity keeps the original value it was paired with, and only a
+  lookup or a row that would have to choose among several partners stays
+  unresolved. No row or entity is dropped for an ambiguous pair.
+- **Missing partner.** A row whose identifier exists only in the secondary
+  space resolves through pairs learned earlier or in the same call. With no
+  partner its identifier is left out with `missing_primary_identity`;
+  reloading after the pair is known resolves it.
+- **Sharing.** Raw projection includes the primary and `anon` spaces unless
+  `spaces=` asks for more. `without_space("orig")` returns a copy with
+  original identifiers, original-space source values and issues about them
+  removed. `contains_phi` and the graph `repr` label a graph. These are
+  conveniences on approved servers, not an access control: free text and
+  unclassified columns are not inspected.
+
 ## Loading and refresh
 
 Every supported table input is optional. One `load_embed` invocation groups rows
@@ -164,6 +192,42 @@ so later tables integrate into a subset without growing it.
 Supplied linked-accession and registry-assignment sets replace on refresh and union
 on merge. Absent or unbound columns preserve the sets; explicit null clears them.
 Clearing an association does not delete its target object.
+
+## Source values
+
+Typed attributes are one reading of a row; the row itself is also kept.
+After identity is resolved, every source column of every loaded row is stored
+raw, as read, on the entity at that column's spec level, and read through
+`entity.source_values`. Nothing a table supplies is dropped, including
+columns no typed attribute parses.
+
+- **Levels.** Each table's `TableSpec` assigns a column to a level (patient,
+  `patient@exam` for per-visit patient answers, exam, finding, procedure,
+  pathology, registry, image, ROI). A row that names no
+  entity at that level stores the column on the nearest entity it does name.
+  An unlisted MagView column goes to the finding level and is reported once
+  per load as INFO `default_level_columns`. History and body-measurement
+  columns stay on their typed observations.
+- **Provenance.** Values are grouped into segments, one per contributing
+  `(table, release)`, each with a `Provenance` (table, release label, source
+  scope, load). Refresh replaces the entity's segment for that table and
+  release; merge combines with it; other tables and releases are kept
+  alongside.
+- **Conflicts.** Rows that reach one entity combine per column: equal values
+  merge (spellings such as `3` and `3.0` are equal), a null yields to a
+  populated value, and different populated values are kept together as a
+  `Conflict`. `raw()` raises `SourceConflictError` rather than pick one, and
+  the typed attribute reports `conflicting_value` and is unknown.
+- **Identifiers.** A raw value is the cell before identifiers are rewritten
+  to the primary space, tagged with its identity space. Projections leave out
+  original-space identifier columns unless `spaces=` asks for them.
+- **Projection.** Raw values are opt-in in tables: `source_columns=` appends
+  `src.<column>` columns, and `to_dict(source=True)` adds them per entity. A
+  conflicted value projects as `{"conflict": [...]}`. The set of `src.*`
+  columns depends on what was loaded, so it is not part of the stable
+  schema. There is no long source-values table.
+
+`examples/source_values.py` runs each of these steps on synthetic rows.
 
 ## Mutation and graph membership
 
@@ -282,10 +346,7 @@ graph. See [tabular schemas](tabular.md) for types and relationship contracts.
 
 Grain-table columns are generated from the typed views plus declared columns,
 so their names, order and types change only with a declaration and a migration
-note. Raw source values are never dropped from projection either: they are
-opt-in `src.<column>` columns (`source_columns=`), whose set depends on what was
-loaded and is therefore not part of the stable schema, and `to_dict(source=True)`.
-A raw value in conflict projects as `{"conflict": [...]}`, never as one candidate.
+note. Raw values project only on request; see [Source values](#source-values).
 
 Incomplete clinical records preserve their reported accession and finding number
 as optional source facts, not new identities. Subsets retain unresolved records

@@ -12,11 +12,13 @@ For local development, install an editable checkout:
 python -m pip install -e /path/to/embed-data-graph
 ```
 
-For a reproducible source dependency, use the release tag or a qualified commit SHA:
+For a reproducible source dependency, use a release tag from the
+[tag list](https://github.com/beatrice-b-m/embed-data-graph/tags) or a
+qualified commit SHA:
 
 ```bash
 python -m pip install \
-  "git+https://github.com/beatrice-b-m/embed-data-graph.git@v0.3.1"
+  "git+https://github.com/beatrice-b-m/embed-data-graph.git@<tag-or-sha>"
 ```
 
 If the consumer uses `uv`, configure the repository URL and exact revision as its
@@ -25,13 +27,10 @@ the consumer's environment specification and qualification notes.
 
 ## Choose public imports
 
-The root facade is the preferred import boundary for common types:
-`DatasetGraph`, `Patient`, `Exam`, `Finding`, `Procedure`, `ProcedureIdentity`,
-`Pathology`, `CancerRegistryEntry`, `UnkeyedRegistryEntry`,
-`UnresolvedClinicalRecord`, `MammogramImage`,
-`RegionOfInterest`, `Box`,
-`Laterality`, `ImageModality`, `ViewPosition`, `ViewModification`, `DbtForm`, `load_embed`, `validate`,
-`ValidationResult`, `Issue`, `SourceRef`, and `LoadReport`.
+The root facade is the preferred import boundary. The supported names, and
+the specialist modules for everything else, are the
+[public surface table](api.md#public-surface); a test keeps that table equal
+to `embed_data_graph.__all__`.
 
 Use specialist modules for mappings and types outside the root exports:
 
@@ -51,54 +50,19 @@ the `[pandas]` extra) if its own workflow uses DataFrames.
 ## Configure table and DataFrame mappings
 
 `load_embed` accepts mappings, iterables of mappings, one-shot generators, and
-pandas-like DataFrames. The semantic identity is independent of the physical
-DataFrame index. A reset index, duplicated index, or a slice with a different
-index must produce the same patient, exam, finding, image, or ROI identity when
-the mapped source fields are the same.
+pandas-like DataFrames. Identity is independent of the DataFrame index: a
+reset index, duplicated index, or a slice with a different index must produce
+the same entities when the mapped source fields are the same.
 
-The `columns` argument maps semantic names to physical names:
-
-```text
-columns["patients"]["patient_id"] = "research_patient_id"
-columns["findings"]["finding_number"] = "finding_no"
-```
-
-Use `None` to unbind an optional semantic field from an adapter. Required
-identity fields cannot be unbound. The mapping is partial: unspecified fields
-keep their defaults. The complete current default map is available from
-`embed_data_graph.sources.embed.columns.DEFAULT_COLUMNS` and is summarized in
-the [user guide](user-guide.md).
-To read the physical column a field resolves to under your overrides, call
+The `columns` argument maps semantic names to physical names
+(`columns[table][semantic] = "physical_column"`). It is partial, `None`
+unbinds an optional field, and required identity fields cannot be unbound.
+The [user guide](user-guide.md#dataframes-and-column-maps) has a runnable
+renamed-DataFrame example and the default map. To read the physical column a
+field resolves to under your overrides, call
 `embed_data_graph.sources.embed.columns.resolve_columns(columns)` rather than
 re-deriving it; it validates the overrides exactly as `load_embed` does (see
 [the API reference](api.md#column-bindings-table-specs-and-the-resolver)).
-
-This complete example uses a renamed DataFrame schema and demonstrates the
-expected result:
-
-```python
-import pandas as pd
-
-from embed_data_graph import load_embed
-
-
-patients = pd.DataFrame(
-    {"research_patient_id": [101], "sex_at_birth": ["F"]},
-    index=["row-from-source"],
-)
-report = load_embed(
-    patients=patients,
-    columns={
-        "patients": {
-            "patient_id": "research_patient_id",
-            "sex": "sex_at_birth",
-        }
-    },
-)
-
-assert report.graph.patient("101").sex == "F"
-assert report.graph.patient("row-from-source") is None
-```
 
 `source_keys` is available when a source row key is useful for diagnostics:
 `source_keys={"patients": "source_row_id"}` or a callback. A bad or missing
@@ -133,49 +97,21 @@ and store the package revision used by that workflow.
 ## Avoid refresh and merge traps
 
 Treat each call to `load_embed` as one complete grouped snapshot for every
-semantic grain that it addresses.
-
-`mode="refresh"` is the default. For bound adapter-managed scalar fields it
-replaces the values whose columns the incoming rows supply, including explicit
-nulls; a column absent from the rows leaves its field unchanged. It
-updates the existing object in place, keeps consumer attributes/metadata and
-subclasses, and leaves unbound fields and unspecified child grains alone.
-
-`mode="merge"` applies supplied non-null scalar values. Complementary rows
-combine; a populated value that conflicts with another supplied value or with
-the value already in the graph becomes unknown and adds an issue. It does not infer whether two unkeyed history rows or two revised ROI
-collections represent the same event.
-
-These rules make the following results intentional:
+semantic grain that it addresses. The refresh and merge rules are in the
+[user guide](user-guide.md#refresh-and-merge) and the
+[contract](contract.md#loading-and-refresh). A consumer test should pin the
+cases it depends on, such as a merge conflict:
 
 ```python
 from embed_data_graph import load_embed
 
-
 graph = load_embed(exams=[{"acc_anon": "A-001", "desc": "screening"}]).graph
-exam = graph.exam("A-001")
-exam.consumer_note = "preserve"
-
-load_embed(exams=[{"acc_anon": "A-001", "desc": "reviewed"}], into=graph)
-assert graph.exam("A-001") is exam
-assert exam.description == "reviewed"
-assert exam.consumer_note == "preserve"
-
-load_embed(exams=[{"acc_anon": "A-001", "desc": None}], mode="merge", into=graph)
-assert exam.description == "reviewed"
-
-load_embed(exams=[{"acc_anon": "A-001", "desc": None}], into=graph)
-assert exam.description is None
-
 report = load_embed(
-    exams=[
-        {"acc_anon": "A-001", "desc": "one"},
-        {"acc_anon": "A-001", "desc": "two"},
-    ],
+    exams=[{"acc_anon": "A-001", "desc": "one"}, {"acc_anon": "A-001", "desc": "two"}],
     mode="merge",
     into=graph,
 )
-assert exam.description is None
+assert graph.exam("A-001").description is None
 assert any(i.code == "conflicting_value" and i.context.get("grain") == "exam" for i in report.issues)
 ```
 
@@ -184,20 +120,10 @@ calls are meant to complement one another. Materialize and group streamed
 chunks first. A child-only load, such as `findings=...` or `rois=...`, ensures a
 missing parent shell but does not refresh parent scalar fields.
 
-Collections have their own replacement rules:
-
-- An explicit `rois` collection replaces the addressed image collection in
-  either mode. Missing or null coordinates preserve the collection; `[]`
-  clears it; malformed or conflicting replacements preserve the previous
-  collection and add an issue. Save manual ROIs before a valid replacement if
-  they must survive.
-- A supplied linked-accession or registry-assignment collection replaces that
-  collection on refresh. Absent or unbound preserves it; null clears it;
-  `merge` unions supplied values.
-- Identified history rows use their record ID for in-place refresh. Unkeyed
-  history refresh replaces that history kind for the patient. Unkeyed history
-  merge cannot establish event equality, so existing facts remain and the
-  report explains that explicit IDs are required.
+ROI collections, linked accessions, registry assignments and unkeyed history
+have their own replacement rules, in the [contract](contract.md#loading-and-refresh)
+and in the user guide's [ROI](user-guide.md#images-and-roi-collections) and
+[clinical relationships](user-guide.md#clinical-relationships) sections.
 
 ## Confirm expected graph results
 

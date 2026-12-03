@@ -1,224 +1,169 @@
-# Tabular projection schema
+# Tabular projection
 
-`graph.records(name)` returns flat scalar dictionaries without pandas.
-`graph.table(name)` returns one pandas DataFrame; `graph.tables()` returns all
-21 tables from one snapshot, and `graph.tables(names)` only the named ones,
-faster than one `table` call per name. Selections expose the same methods. Install pandas
-separately for DataFrames. `graph.table_schema(name)` returns an immutable
-`TableSchema(name, columns, key)`; schemas do not depend on present data.
-`embed_data_graph.core.tabular.TABLE_NAMES` lists every name in `tables()` order,
-and `TableName` is the matching `Literal` for annotations; an unknown name
-raises `ValueError` listing them.
+Flat tables of the graph for analysis. Every table's columns, types and key
+are in the generated [column reference](columns.md); this page says which
+table answers which question and the rules all tables share. Runnable
+examples are in the [user guide](user-guide.md#flat-tables-for-analysis).
 
-Each entity grain has exactly one row per registered entity, including ancestor
-context in partitions. All rows are sorted by schema key; input indexes and
-physical column names never define identity or output ordering. Output cells are
-strings, integers, floats, booleans, naive UTC datetimes, or null. No dictionaries,
-lists, Code objects or enums occur in grain cells. Consumer attributes, metadata
-and physical source references are excluded.
+## Quick start
 
-## Keys and relationships
+- `graph.records(name)` returns flat dictionaries and needs no pandas.
+- `graph.table(name)` returns one pandas DataFrame (install the `pandas`
+  extra).
+- `graph.tables()` returns all 21 tables from one snapshot;
+  `graph.tables(names)` returns only those, faster than one `table` call per
+  name.
+- `graph.select(...)` returns a selection with the same methods.
+- `graph.table_schema(name)` returns an immutable `TableSchema(name, columns,
+  key)` that does not depend on the data present.
 
-`entity_key` is a canonical JSON encoding of the semantic graph key with type
-tags: text `A` becomes `["str","A"]`; compound keys use nested tagged values.
-Code identities use their canonical token sets, not their meaning. Dataclasses
-encode their type name and ordered fields; enums encode their type and value.
-Use this opaque string for joins, not parsing or clinical interpretation. Custom
-keys must be serializable scalars, dates, Code, enums, dataclasses, or nested
-sequences/maps; unsupported objects raise TypeError rather than using unstable
-repr/object addresses. Natural keys and scalar parent keys are also provided.
-Procedure-linked pathology carries the procedure's identity fields; explicitly
-keyed reports carry `patient_id` and `record_id` instead. Many-valued parents
-remain in link tables, without selecting an arbitrary parent.
+`embed_data_graph.core.tabular.TABLE_NAMES` lists every name in `tables()`
+order, and `TableName` is the matching `Literal`. An unknown name raises
+`ValueError` listing them. `records`, `table` and `tables` also take
+`source_columns=` and `spaces=` (see [Raw source columns](#raw-source-columns)).
 
-Link tables contain supplied relationships only, unique on `(source_key,
-target_key)`. Target keys use the target grain's entity_key encoding and remain
-present even when that entity is absent. `exam_links` preserves supplied link
-direction; the graph's symmetric linked-exam accessor is a different view.
-`exam_patients` contains claims, while `exams.patient_id` remains ownership.
+## Which table answers my question
 
-| Link table | Source grain | Target grain |
-|---|---|---|
-| exam_registry | exams | registry |
-| exam_links | exams | exams |
-| exam_patients | exams | patients |
-| procedure_findings | procedures | findings |
-| procedure_exams | procedures | exams |
-| pathology_procedures | pathology | procedures |
-| pathology_findings | pathology | findings |
-| pathology_exams | pathology | exams |
+| Family | Tables | One row per | Use it for |
+|---|---|---|---|
+| Grain | `patients`, `exams`, `findings`, `procedures`, `pathology`, `registry`, `images`, `rois` | registered entity | typed facts about each entity |
+| Supplied links | `exam_registry`, `exam_links`, `exam_patients`, `procedure_findings`, `procedure_exams`, `pathology_procedures`, `pathology_findings`, `pathology_exams` | supplied relationship | many-valued relationships, as the source gave them |
+| Resolved link | `exam_pathology` | exam and pathology result | an exam's pathology without a manual join |
+| Values | `values` | scalar leaf of a nested field | collections and records the grain columns leave out |
+| Unresolved | `unresolved`, `unresolved_values` | source record without a complete identity | rows the graph could not key (see the [contract](contract.md#incomplete-contacts-and-contested-ownership)) |
+| Issues | `issues` | load diagnostic | what went wrong while loading |
 
-`exam_pathology` is the one **resolved** link table: one row per exam and
-pathology result that `exam.pathology` returns, from exams (`source_key`) to
-pathology (`target_key`). It resolves pathology attached to the exam itself,
-to one of its procedures, or to one of its findings, so it replaces the
-pathology → procedure → finding → exam join. Unlike the supplied link tables
-above, it lists only pairs whose exam and pathology are both registered (and
-in a selection, both members). It does not say when the pathology result was
-available relative to the exam; use the pathology dates for that.
+**Grain tables** hold one row per registered entity, including ancestor
+context in partitions. `incomplete` marks a missing resolved parent or owner,
+or pathology without a procedure date or side in its identity; it does not
+certify clinical completeness. `exams.patient_id` is ownership; a source claim
+is never promoted to ownership by projection. `findings.source_finding_number`
+is set only when repeated source numbers were split by side, and
+`finding_number` is then the opaque graph number. `registry` holds keyed
+tumor records; `registry_id` is the nullable group ID MagView points at. In
+`images`, `alignment_chest_wall` and `alignment_superior` are the stored-frame
+edges from `image.alignment`; `unknown` is an expected value, and MR images
+are null.
 
-## Values and incomplete records
+**Supplied link tables** contain only relationships the source supplied,
+unique on `(source_key, target_key)`. Target keys use the target grain's
+`entity_key` encoding and stay present when that entity is absent.
+`exam_links` keeps the supplied direction, unlike the symmetric
+`exam.linked_exams`. `exam_patients` holds claims, including contested ones.
+`exam_registry` lists exact entry references and expands each group pointer
+into one row per registered tumor of the group; a group with no known entries
+keeps its unresolved pair. Clinical links to a split finding number keep the
+ambiguous original target.
 
-Nested records and collections also appear in `values`, one scalar leaf per
-`(kind, entity_key, field)`. `field` is a JSON Pointer path: `/` and `~` inside
-names are escaped; sequence positions are zero-based, and sets are sorted by
-canonical value first. This includes source anatomy codes, pathology descriptors,
-patient history/attribute observations, registry payload, image paths,
-and ROI frame indices. Codes have companion `_meaning` paths. Empty collections
-contribute no leaves. The main grain columns expose common scalar facts;
-`values` retains the remaining built-in data without inventing dynamic columns.
+**`exam_pathology`** has one row per exam and pathology result that
+`exam.pathology` returns: attached to the exam, to one of its procedures or
+to one of its findings. Unlike the supplied links, it lists only pairs whose
+exam and pathology are both registered (and, in a selection, both members).
+It does not say when a result was available relative to the exam; use the
+pathology dates for that.
 
-`unresolved` includes incomplete procedure/pathology records, unkeyed findings,
-invalid-accession rows, and unkeyed registry entries. `incomplete=True` distinguishes
-these from entity rows. Reported `accession_number` and `finding_number` are
-explicit columns on incomplete clinical records, including when the referenced
-finding is absent. Consumers do not need to parse opaque addresses.
+**`values`** has one scalar leaf per `(kind, entity_key, field)`: source
+anatomy codes, pathology descriptors, history and attribute observations,
+registry payload, image paths and ROI frame indices. `field` is a JSON Pointer
+(`/` and `~` escaped; sequence positions zero-based; sets sorted by canonical
+value). Codes have companion `_meaning` paths. Empty collections contribute
+no leaves.
 
-Unkeyed findings retain UNKNOWN `laterality` and null `finding_number`; their
-`reported_laterality` preserves the source side independently of identity. A
-supplied null side is BILATERAL (`B`), consistent with keyed EMBED findings;
-an absent/unbound column or unrecognized code stays UNKNOWN.
-Unkeyed findings also carry the same typed descriptor columns as `findings`
-(`mass` through `implant_finding`, each with a `_meaning` companion), with the
-same code normalization. Unresolved pathology rows carry `raw_severity`, the
-severity as supplied, beside the normalized `severity`, so an out-of-scale code
-is distinguishable from a missing one. They also carry the pathology descriptor
-slots `descriptor_1` through `descriptor_10`, each with a `_meaning` companion,
-with the same slot mapping and code normalization as `pathology`; these are
-appended after `record_id`. These columns are null on other kinds.
-Unkeyed registry entries expose every typed registry fact in `unresolved`,
-including parsed `diagnosis_date`, normalized histology/behavior and `icdo3`,
-source and normalized laterality, stages, receptors and vital status. Their
-`record_id` is null and `registry_id` is the row's group ID, if any; the `registry` entity table still contains keyed entities
-only. Raw registry payload remains in `unresolved_values` for audit.
+**`unresolved`** combines unkeyed findings, incomplete procedure and
+pathology records, invalid-accession rows and unkeyed registry entries, so
+each row fills only the columns of its kind. Reported `accession_number` and
+`finding_number` are explicit columns, so no address parsing is needed.
+Unkeyed findings carry the same typed descriptors as `findings` plus
+`reported_laterality`; pathology rows carry `raw_severity` and descriptor
+slots; unkeyed registry rows carry every typed registry fact. Only the date
+columns that apply to a kind are filled. `record_key` is a fixed-length
+digest of the record's address and contents plus `:` and an occurrence
+number for identical rows; it identifies a snapshot occurrence, never a
+clinical identity or a cross-load match. `unresolved_values` holds the
+remaining semantic leaves under the same `record_key`.
 
-`record_key` is a fixed-length digest of the address and semantic record
-contents, followed by `:` and an occurrence number for identical rows
-(for example `3f2a…c9:0`). The same value appears in `unresolved`,
-`unresolved_values` and, for issues about that record, `issues.entity_key`. It identifies a snapshot
-occurrence only, never a clinical identity or cross-load match. Duplicates stay
-visible. `unresolved_values` exposes their remaining semantic leaves; raw physical
-clinical-row payloads are excluded. Invalid-accession mapped values retain their
-`grain.field` names. Invalid-accession procedure/pathology facts also appear as
-typed `procedure`/`pathology` rows with reason `invalid_accession`, normalized
-severity and codes, and parsed dates. These and the raw wrapper describe the
-same source evidence; they are not distinct clinical events. Their reported
-invalid accession never becomes an exam key. A missing patient is null, not
-an inferred owner.
+**`issues`** holds the deduplicated `graph.load_issues`, one row each;
+projection adds none. `kind` and `entity_key` join an issue to its entity
+(including `conflicting_value` on the record whose value it nulled); an issue
+about an unresolved record uses its `record_key`; unaddressed batch issues
+have null keys. `context` is canonical JSON text. A later correction does
+not erase load history. Subsets keep the issues
+addressed to included entities. The [user guide](user-guide.md#diagnostics)
+maps the issues to the other diagnostic channels.
 
-In `images`, `alignment_chest_wall` and `alignment_superior` are the edges of
-the stored pixel array (`left`, `right`, `top`, `bottom` or `unknown`) that
-`image.alignment` gives for the chest wall and the superior side (lateral for
-CC-type views). `unknown` is an expected value, not a load error; MR images,
-which have no mammographic alignment, are null.
+## Shared contracts
 
-The `images` DICOM columns after the alignment edges are the image's typed
-attributes. `pixel_spacing` and `imager_pixel_spacing` are each split into
-`_row` and `_column` mm in the stored frame; either may be null (v1 Hologic
-DBT carries neither, GE 2D only the imager spacing). `frame_count` is DICOM
-`NumberOfFrames`; `images_in_acquisition` is not a frame count.
-`breast_implant_present` null means not recorded, not False.
+**Keys.** `entity_key` is canonical JSON of the semantic graph key with type
+tags: text `A` becomes `["str","A"]`, and compound keys nest. Code identities
+use their token sets, dataclasses their type name and ordered fields, enums
+their type and value. Use it to join, not to parse. Natural keys and scalar
+parent keys are also columns; procedure-linked pathology carries the
+procedure's identity fields, explicitly keyed reports `patient_id` and
+`record_id`. Rows are sorted by schema key. Input indexes and physical column
+names never define identity or order. Custom keys must be serializable
+scalars, dates, codes, enums, dataclasses or nested sequences and maps;
+anything else raises `TypeError`.
 
-For entity rows, `incomplete` marks a missing resolved parent/owner, or pathology
-with no procedure date/side in its identity. It does not certify clinical
-completeness. A source claim is never promoted to ownership by projection.
+**Cells.** Strings, integers, floats, booleans, naive UTC datetimes or null.
+No dictionaries, lists, `Code` objects or enums appear in grain cells.
+Consumer attributes, metadata and physical source references are excluded.
+Coded fields become their code text plus a `<field>_meaning` column; absent
+codes and unknown meanings are null, and multi-code text is sorted unique
+tokens joined by commas. Enums become their values, including the numeric
+pathology severity. ROI `y_min`, `x_min`, `y_stop`, `x_stop` have exclusive
+stops, like `Box`; read `source_coordinate_convention` before using the
+source coordinates.
+
+**Dates.** One clinical date grammar is used everywhere; it and the
+load-time `value_parse` rule are in the [contract](contract.md#tabular-projections).
+Projection normalizes to naive UTC within 1678-01-01 (inclusive) to
+2262-01-01 (exclusive), so records and nanosecond DataFrames agree. Missing,
+unreadable and out-of-range dates are null, and projection reports nothing.
+
+**Types.** All non-key columns are nullable. Logical string, integer,
+number and boolean map to pandas `StringDtype`, `Int64`, `Float64` and
+`boolean`; `datetime` is `datetime64[ns]`, including in empty tables;
+`scalar` uses object dtype. Records use native Python values and None.
+
+**Ownership.** Returned data is detached: editing a record or frame never
+changes the graph. Selections project the current values of their members,
+descendants and ancestor context without copying consumer state; partitions
+project their own copies.
+
+**Cost.** Traversal and storage are linear in entities, links and leaves,
+then O(n log n) for key sorting. There is no row limit. A single-table call
+builds only that table; `tables()` builds all of them once. `values` and
+`unresolved_values` can dominate memory, so request grain tables when you
+can. Synthetic measurements are in the [benchmarks](../benchmarks/README.md).
+No projection selects a cohort, reduces BI-RADS or chooses an outcome.
 
 ## Raw source columns
 
-Every source column the loader bound stays on its entity (`entity.source_values`).
-To project them, pass `source_columns=` to `records`, `table` or `tables`:
-`True` appends one `src.<column>` column per source column the projected
-entities hold, in first-loaded order; a list such as `["PixelSpacing", "KVP"]`
-appends exactly those, in that order, null where an entity holds none. They
-follow the typed columns, keep the physical source name after the `src.`
-prefix (so `src.Rows` never collides with `height`), have logical type
-`scalar` (object dtype) and are the raw values: unparsed text or numbers as
-read, dates as ISO text. A column the sources disagree on is the JSON text
-`{"conflict": [candidate, ...]}`; parse it with `json.loads`. `spaces=` chooses
-which identity spaces' identifier columns appear, as on
-`SourceValues.to_dict` (default: the primary space plus `anon`).
+Every column a table supplied stays on its entity (`entity.source_values`;
+see the [source values contract](contract.md#source-values)). Pass
+`source_columns=` to `records`, `table` or `tables` to project them: `True`
+appends one `src.<column>` column per source column the projected entities
+hold, in first-loaded order; a list such as `["PixelSpacing", "KVP"]`
+appends exactly those, in that order, null where an entity has none. They
+follow the typed columns and keep the physical name after `src.`, so
+`src.Rows` never collides with `height`. They have logical type `scalar` and
+hold raw values: unparsed text or numbers as read, dates as ISO text, other
+non-scalar values as JSON text. A column the sources disagree on is the JSON
+text `{"conflict": [candidate, ...]}`. `spaces=` chooses whose identifier
+columns appear (default: the primary space plus `anon`).
 
-They are opt-in and not part of `table_schema`, because they change with the
-tables and releases loaded. Only entity grain tables take them; `tables()`
-leaves its other tables unchanged. There is no long source-values table:
+They are not part of `table_schema`, because they change with the tables and
+releases loaded. Only grain tables take them: `records` and `table` raise
+`ValueError` for other tables, and `tables` leaves those unchanged.
 `entity.to_dict(source=True)` exports the same values per entity.
 
-## Dates, codes and diagnostics
+## Column reference
 
-Date columns use the library's clinical date grammar: ISO dates/timestamps
-(including UTC offsets), `YYYYMMDD` text or integers, and US `MM/DD/YYYY`,
-normalized to naive UTC. Other text, such as ISO week dates, is not a date. Supported range is 1678-01-01 inclusive
-through 2262-01-01 exclusive, so records and nanosecond DataFrames agree.
-Unparseable, out-of-range and missing dates project as null. Projection
-reports nothing: dates are checked when they load, and a populated date
-outside the grammar is a WARNING `value_parse` naming the entity, field and
-raw value (exam date, procedure date, pathology report date, registry
-diagnosis date, and the dates of unresolved clinical records, whose issue
-appears on their `unresolved` row). The entity holds None and the source text
-stays in its `source_values`. A missing date is not an issue. A readable day
-outside the supported range keeps its value on the entity and projects as
-null. For the shared `unresolved` schema, only applicable date columns are
-filled: registry diagnosis date; procedure performed date; pathology performed
-and report-documented dates. No ambiguous formats are guessed.
-
-Coded fields become strings and companion `<field>_meaning` columns; absent
-codes and unknown meanings are null. Multi-code strings use sorted unique tokens
-joined with commas. Meanings retain the vocabulary's supplied text/order.
-Enums become their values, including numeric pathology severity.
-
-`issues` holds the deduplicated `graph.load_issues`, one row each; projection
-adds none. Entity-addressed issues carry `kind` and `entity_key`,
-including `conflicting_value` on the procedure, pathology or registry
-record whose value the conflict nulled;
-issues about an unresolved clinical record use its snapshot record_key.
-Unaddressed batch issues have null keys. `context` is canonical JSON text.
-Corrections do not erase load history. Subsets retain load diagnostics
-addressed to included entities; global
-batch diagnostics remain on the full graph.
-
-ROI `y_min`, `x_min`, `y_stop`, `x_stop` are pixel coordinates with exclusive
-stops, matching Box. The separate source coordinates retain their recorded
-convention; read `source_coordinate_convention` before interpreting them.
-
-## Types, ownership and cost
-
-All non-key columns are nullable. Logical string/integer/number/boolean types map
-to pandas StringDtype/Int64/Float64/boolean; datetime is datetime64[ns], including
-empty tables. `scalar` uses object dtype. Records use native Python values and
-None. Returned data is detached: editing a record/frame never changes the graph.
-Selections use current values of their snapshot membership plus descendants and
-ancestor context, without copying consumer state. Partitions project their
-independent copies normally.
-
-Traversal and storage are linear in entities, links and scalar leaves, followed
-by O(n log n) key sorting. There is no row limit. A single-grain records/table call
-avoids constructing unrelated tables; tables() builds all tables once. Large
-supplementary values tables may dominate memory; request one grain when possible.
-Synthetic measurements are in benchmarks/README.md; private-data performance has
-not been measured. No cohort selection, BI-RADS reduction or outcome policy is
-performed.
-
-## Column lists
-
-The versioned public column lists, with each table's key, are generated from
-the table schemas into the [column reference](columns.md). Columns appear in
-that order even when the table is empty. Grain-table columns are generated
-from the typed views (`sources.embed.views.VIEWS`) plus declared structural,
+[`columns.md`](columns.md) is generated from the table schemas, in
+`TABLE_NAMES` order, with each table's key. Grain-table columns come from the
+typed views (`sources.embed.views.VIEWS`) plus declared structural,
 view-derived and adapter-typed columns, so a column's type is its parser's
-type and a new view appends its column automatically; a golden test pins the
-order. Regenerate the reference with
-`uv run --frozen python -m tools.generate_column_reference`.
-
-The `findings` table appends `source_finding_number` (nullable string). It is
-populated when repeated source numbers were split by side; `finding_number` then
-contains the opaque disambiguated graph number. Ordinary rows have null
-`source_finding_number`. Clinical link tables keep ambiguous original targets,
-which remain unresolved, and `issues` records `ambiguous_finding_reference`.
-
-
-Registry entries are keyed by `(patient_id, record_id)`, the tumor record
-number; `registry_id`, the group ID MagView points at, is a nullable column. The
-`exam_registry` link table lists an exam's exact entry references and expands
-each stored patient/registry group pointer into one row per registered tumor; a
-group with no known entries retains its unresolved pair.
-Expansion follows identifiers only and performs no clinical matching.
+type and a typed attribute and its column cannot disagree; a golden test pins
+the order. Columns appear in that order even in empty tables. Regenerate it
+with `uv run --frozen python -m tools.generate_column_reference`; never edit
+it by hand.

@@ -487,7 +487,7 @@ HISTORY_AGE: Parser[float] = Parser("history_age", number, "number", bounds=lamb
 """Reported age in a patient history, 0–130."""
 LIFE_EVENT_AGE: Parser[float] = Parser("life_event_age", number, "number", compare=_comparing(number),
                                        not_reported=frozenset({0}))
-"""Reported age at menarche, menopause or first pregnancy; 0 means not reported (K7)."""
+"""Reported age at menarche, menopause or first pregnancy; 0 means not reported."""
 EXAM_AGE: Parser[float] = Parser("exam_age", number, "number", compare=_comparing(number), bounds=lambda: (1, 89))
 """Patient age at exam; EMBED top-codes at 89, and zero is a data-quality error."""
 BIRTH_YEAR: Parser[int] = Parser("birth_year", whole_number, "integer", bounds=lambda: (1800, date.today().year))

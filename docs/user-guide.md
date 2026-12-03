@@ -10,6 +10,28 @@ The examples below are standalone unless a block says otherwise. They use
 synthetic rows and public imports, so they do not require access to private
 EMBED files.
 
+## Task index
+
+| I want to… | Call | Section |
+|---|---|---|
+| Load EMBED tables | `load_embed(magview=..., images=..., into=graph)` | [Load semantic snapshots](#load-semantic-snapshots) |
+| Rename or unbind a source column | `load_embed(columns=...)`, `resolve_columns` | [DataFrames and column maps](#dataframes-and-column-maps) |
+| Look up one entity | `graph.patient`, `exam`, `finding`, `source_image`, `image_at_path`, `get(kind, key)` | [Load semantic snapshots](#load-semantic-snapshots) |
+| Read a code's meaning | `finding.interpretation.assessment.meaning` | [Coded values](#coded-values-and-their-meanings) |
+| Get a patient attribute as of a date | `patient.attribute_as_of("sex", day)` | [Patient attributes over time](#patient-attributes-over-time) |
+| Reload or combine tables | `mode="refresh"` / `mode="merge"` | [Refresh and merge](#refresh-and-merge) |
+| Find an exam's pathology results | `exam.pathology`, table `exam_pathology` | [Clinical relationships](#clinical-relationships), [Flat tables](#flat-tables-for-analysis) |
+| Read history known at a date | `patient.history_as_of(day)` | [Clinical relationships](#clinical-relationships) |
+| Put images and ROIs in one orientation | `image.alignment`, `image.realigned(pixels)` | [Alignment and realignment](#alignment-and-realignment) |
+| Read a DICOM time column | text read, then left-pad to six digits | [DataFrames and column maps](#dataframes-and-column-maps) |
+| Choose a subset, or split into groups | `graph.select`, `graph.partition` | [Selection, validation, partitioning](#selection-validation-partitioning-and-movement) |
+| Add later tables to a subset only | `load_embed(..., into=subset, parents="existing")` | [Load later tables into a subset](#load-later-tables-into-a-subset) |
+| Work with original identifiers, or share without them | `spaces=("anon", "orig")`, `without_space("orig")` | [Anonymized and original identifiers](#anonymized-and-original-identifiers) |
+| Find out what went wrong in a load | `report.issues`, `graph.unresolved_records`, `validate` | [Diagnostics](#diagnostics) |
+| Get DataFrames or plain records | `graph.table`, `graph.tables`, `graph.records` | [Flat tables for analysis](#flat-tables-for-analysis) |
+| Read a column the library does not parse | `entity.source_values`, `source_columns=` | [Raw source values](#raw-source-values) |
+| Save a loaded graph | `pickle.dumps(graph)` | [Serialization](#serialization) |
+
 ## Public surface
 
 The root facade exports the common working types. The complete list, with the
@@ -67,10 +89,8 @@ into another graph moves the whole tree.
 ```python
 from embed_data_graph import DatasetGraph, Exam, Finding, Laterality, Patient
 
-
 class ResearchExam(Exam):
     pass
-
 
 patient = Patient("P-001")
 exam = patient.add_exam(ResearchExam("A-001", description="screening"))
@@ -102,7 +122,6 @@ from the exam description alone, never from findings or images:
 ```python
 from embed_data_graph import Exam, Laterality
 
-
 imaged = Exam("A-010", description="MG Diagnostic Left w/ Tomo").imaged_laterality
 assert imaged is Laterality.LEFT and imaged.expand() == (Laterality.LEFT,)
 assert Exam("A-011", description="MG Screening").imaged_laterality is Laterality.UNKNOWN
@@ -125,7 +144,8 @@ copied instead.
 
 `load_embed` accepts any combination of these optional inputs: `patients`,
 `exams`, `findings`, `images`, `rois`, `hormone_history`, `procedure_history`,
-`procedures`, `pathology`, `magview`, and `registry`. It accepts iterables of mappings, one-shot
+`body_measurements`, `cancer_history`, `procedures`, `pathology`, `magview`,
+and `registry`. It accepts iterables of mappings, one-shot
 generators, and DataFrame-like values. It returns a `LoadReport` with:
 
 - `report.graph`, the target `DatasetGraph`;
@@ -140,7 +160,6 @@ This complete synthetic load creates one patient, one exam, and one finding:
 
 ```python
 from embed_data_graph import DatasetGraph, Laterality, load_embed
-
 
 graph = DatasetGraph()
 report = load_embed(
@@ -254,7 +273,6 @@ from datetime import date
 
 from embed_data_graph import load_embed
 
-
 graph = load_embed(
     body_measurements=[
         {"empi_anon": "P-30", "collection_date_anon": "2020-02-03", "height_inches": 64, "weight_pounds": 150},
@@ -286,7 +304,6 @@ guess equality for unkeyed history facts or for revised ROI collections.
 
 ```python
 from embed_data_graph import load_embed
-
 
 graph = load_embed(exams=[{"acc_anon": "A-001", "desc": "screening"}]).graph
 exam = graph.exam("A-001")
@@ -328,7 +345,6 @@ explicitly unbound with `None`. Required identity fields cannot be unbound.
 import pandas as pd
 
 from embed_data_graph import load_embed
-
 
 patients = pd.DataFrame(
     {"research_patient_id": [101], "sex_at_birth": ["F"]},
@@ -379,7 +395,6 @@ ImageType as recorded, and derive the DBT form and whether a view is modified:
 ```python
 from embed_data_graph import DbtForm, ViewModification, load_embed
 
-
 (image,) = load_embed(
     images=[
         {
@@ -407,7 +422,6 @@ DBT rows carry neither, and GE 2D rows only `ImagerPixelSpacing`. A missing
 
 ```python
 from embed_data_graph import load_embed
-
 
 (image,) = load_embed(
     images=[
@@ -464,7 +478,6 @@ been loaded:
 ```python
 from embed_data_graph import load_embed
 
-
 graph = load_embed(
     magview=[
         {
@@ -506,7 +519,6 @@ MagView pointer reaches and rows without a tumor record ID:
 ```python
 from embed_data_graph import load_embed
 
-
 graph = load_embed(
     registry=[
         {"empi_anon": "P-002", "cancer_outcome_registry_id": 3, "TUMOR_RECORD_NUMBER": 1},
@@ -533,7 +545,6 @@ and the patient their row names reaches them as typed records:
 
 ```python
 from embed_data_graph import load_embed
-
 
 graph = load_embed(
     magview=[
@@ -581,7 +592,6 @@ from datetime import date
 
 from embed_data_graph import load_embed
 
-
 graph = load_embed(
     exams=[{"acc_anon": "A-20", "empi_anon": "P-20", "studydate_anon": "2020-06-01"}],
     procedure_history=[{"empi_anon": "P-20", "acc_anon": "A-20", "type": "B", "pcode": "1"}],
@@ -611,11 +621,12 @@ coordinates preserve the current collection, `[]` clears it, and malformed or
 conflicting collections preserve the previous collection with an issue. A
 valid replacement creates image-local ROI objects, so manual annotations and
 old ROI references should be saved before replacement. This behavior applies
-in both refresh and merge modes.
+in both refresh and merge modes. When image tables from several EMBED
+releases load into one graph, take ROIs from v1c: load its table last, or drop
+`ROI_coords` from the other releases' rows so they preserve the collection.
 
 ```python
 from embed_data_graph import load_embed
-
 
 path = "/data/cohort1/P-001/study-1/series-1/SOP-001.dcm"
 report = load_embed(
@@ -671,8 +682,8 @@ text such as `"('P', 'L')"`. An unknown alignment is an ordinary outcome for
 some images (GE Pristina DBT in v1, Fuji images without Patient Orientation,
 Siemens DBT slices); MR images have none (`None`).
 
-`image.realigned(pixels=None, target=None)` moves the image's pixels, ROIs,
-shape and pixel spacing into a target frame, the reference frame (chest wall
+`image.realigned(pixels=None, target=None, out_of_bounds="clip")` moves the
+image's pixels, ROIs, shape and pixel spacing into a target frame, the reference frame (chest wall
 left, superior top) by default. Without pixels it realigns only the geometry.
 It raises `AlignmentUnknownError`, naming the missing inputs, when the
 alignment is unknown. `roi.realigned(target)` does the same for one ROI.
@@ -718,8 +729,31 @@ clamped to it on the copy by default and listed in `view.clipped_rois`
 (`roi.in_bounds` is False for them); a box wholly outside becomes a zero-area
 box on the nearest edge. Pass `out_of_bounds="raise"` to get a `ValueError`
 naming the ROI instead. The ROIs in the graph keep their loaded coordinates.
-A transpose swaps `shape` and
-`pixel_spacing`; `pixel_spacing` is None until the library parses spacing.
+A transpose swaps `shape` and `pixel_spacing`, which is the image's
+`pixel_spacing`, else its `imager_pixel_spacing`, else None.
+
+Scaling and comparing boxes stay in your code; ROIs have no `resize` or
+overlap methods. Boxes are half-open (`y_stop` and `x_stop` are exclusive),
+so scaling multiplies every bound by the same factor, and overlap is plain
+arithmetic on the bounds:
+
+```python
+from embed_data_graph import RegionOfInterest
+
+a = RegionOfInterest((10, 20, 30, 40), "I1", "a")
+b = RegionOfInterest((20, 30, 40, 50), "I1", "b")
+
+scale = 0.5  # pixels resized to half size
+assert tuple(v * scale for v in a.coordinates) == (5.0, 10.0, 15.0, 20.0)
+
+overlap_h = max(0.0, min(a.y_stop, b.y_stop) - max(a.y_min, b.y_min))
+overlap_w = max(0.0, min(a.x_stop, b.x_stop) - max(a.x_min, b.x_min))
+intersection = overlap_h * overlap_w
+assert intersection / (a.area + b.area - intersection) == 100 / 700  # IoU
+```
+
+Realign before comparing boxes from images with different alignments, and
+use `embed_box` when another tool expects EMBED's inclusive pixel boxes.
 
 ## Selection, validation, partitioning, and movement
 
@@ -737,7 +771,6 @@ Validation is separate from loading and selection:
 
 ```python
 from embed_data_graph import load_embed
-
 
 graph = load_embed(
     images=[
@@ -773,7 +806,6 @@ the subset only:
 
 ```python
 from embed_data_graph import load_embed
-
 
 clinical = load_embed(
     magview=[
@@ -860,60 +892,87 @@ reported with `missing_primary_identity`. Declare image table versions with
 `table_versions=`, and name a non-standard original column with
 `phi_pairs={"magview": {"acc_anon": "ACCESSION_NUM"}}`.
 
-Raw values (`source_values.to_dict()`) project only the primary and `anon`
-spaces unless `spaces=` asks for more, and `graph.without_space("orig")` gives a
-copy to share with people who may not see PHI. This is a convenience on
-approved servers, not a security boundary: free text and unclassified columns
-are not inspected, so outputs still go through the usual anonymization.
+`without_space` is a convenience on approved servers, not a security
+boundary: free text and unclassified columns are not inspected, so outputs
+still go through the usual anonymization. The rules, including how an
+ambiguous pair is reported, are in the [identity-spaces
+contract](contract.md#identity-spaces).
 
-## Serialization and diagnostics
+## Diagnostics
+
+Nothing a load cannot place is silently dropped. It lands in one of four
+channels; each answers a different question.
+
+| Channel | Read it with | What it holds |
+|---|---|---|
+| Load issues | `report.issues` (this call), `graph.load_issues` (every load, deduplicated), `graph.records("issues")` | One `Issue` per problem met while loading: `code`, `severity`, `subject` (the entity it concerns) and `context`. |
+| Unresolved records | `graph.unresolved_records`, `graph.records("unresolved")`; per entity `exam.unkeyed_findings`, `patient.unresolved_clinical_records`, `patient.invalid_accession_records`, `patient.unkeyed_registry_entries` | Source rows kept without a complete identity, with what they reported. |
+| Unresolved references | `graph.unresolved_references` | Stored keys whose target is not loaded, such as a linked accession or registry group not yet seen. They resolve when the target arrives. |
+| Validation | `validate(entity)` | Plausibility checks (ranges, geometry, dates), only when you call it. |
+
+The issue codes worth knowing first:
+
+- `value_parse`: a populated value the parser cannot read. The typed field
+  is None and the source text stays in `entity.source_values`.
+- `conflicting_value`: rows (or a merge and the stored value) disagree. The
+  typed field is unknown; every candidate is kept as a raw-value `Conflict`.
+- `ambiguous_phi_pair` and `missing_primary_identity`: an identifier pairs
+  with several partners in the other identity space, or with none. See the
+  [identity-spaces contract](contract.md#identity-spaces).
+- `rows_outside_graph`, `default_level_columns`, `invalid_accession_context`:
+  INFO counts of expected handling.
+
+The [issue-code table](api.md#issue-codes) lists every code with its
+severity. A severity says what happened to the data (ERROR: a row or fact was
+set aside; WARNING: a value became unknown or carries a caveat; INFO: counted
+handling), not how much it matters to your study.
+
+```python
+from collections import Counter
+
+from embed_data_graph import load_embed, validate
+
+report = load_embed(magview=[
+    {"empi_anon": "P", "acc_anon": "A", "numfind": 1, "studydate_anon": "2020-13-45",
+     "linkedaccession_anon": "B"},
+    {"empi_anon": "P", "acc_anon": "A", "numfind": None, "asses": "S"},
+])
+graph = report.graph
+assert Counter(issue.code for issue in report.issues) == {
+    "value_parse": 1, "missing_finding_identity": 1}
+exam = graph.exam("A")
+assert exam.exam_date is None and exam.source_values.raw("studydate_anon") == "2020-13-45"
+assert len(exam.unkeyed_findings) == 1 and len(graph.records("unresolved")) == 1
+assert [ref.target_id for ref in graph.unresolved_references] == ["B"]
+assert validate(exam).valid
+```
+
+In the `issues` table, `kind` and `entity_key` join the issue to its entity's
+row (or, for an unresolved record, to `unresolved.record_key`), and `context`
+is canonical JSON text. These diagnostics never turn rows into clinical
+identities; a stricter rejection policy belongs in your code, built on the
+report and the unresolved collections.
+
+## Serialization
 
 `entity.to_dict()` returns one entity's fields as JSON-ready values, with
-related entities as their stored keys; `graph.to_dict()` lists every registry. `Issue` and `SourceRef` preserve optional source scope,
-table, and typed diagnostic key information. `graph.unresolved_references`
-reports association endpoints that have not arrived; `graph.unresolved_records`
-holds source records whose clinical identity is insufficient or ambiguous.
+related entities as their stored keys; `graph.to_dict()` lists every registry.
+`to_dict(source=True)` adds the raw values (see
+[Raw source values](#raw-source-values)).
 
 To reuse a loaded graph without reloading its tables, pickle it: `pickle.dumps(graph)`
 keeps entities, load issues, unresolved records and partition context, and the
 indexes are rebuilt on load. A pickle is valid only for the library version that
 wrote it; after upgrading, rebuild the graph from its source tables.
 
-These diagnostics do not turn physical rows into clinical identities. A caller
-that needs an audit ledger or a stricter rejection policy should build that
-policy around the returned report and unresolved collections.
-
-## Development
-
-Run from the repository root:
-
-```bash
-uv sync --frozen
-uv run --frozen pytest
-uv run --frozen ruff check src/embed_data_graph tests examples benchmarks tools
-uv run --frozen mypy
-uv run --frozen python -m examples.researcher_journeys
-```
-
-The package has no mandatory runtime dependencies. DataFrame output needs
-pandas, available as the `pandas` extra (`embed-data-graph[pandas]`); without
-it `table` and `tables` raise an `ImportError` that says so, and `records`
-still works. DataFrame-like inputs are duck-typed at the table boundary. The full suite includes an installed-wheel journey outside the
-checkout. Synthetic checks establish library behavior, not private EMBED-data,
-real-pixel, or downstream scientific validity.
-
-Matching, localization, transfer, patch extraction, and visualization are
-consumer workflows. Keep them in the downstream repository that owns the
-relevant image data and analysis policy. See the [contract](contract.md) and [API reference](api.md) for the
-supported semantics.
-
 ## Flat tables for analysis
 
 `records(name)` needs no pandas. `table(name)` returns one DataFrame and
-`tables()` returns all tables from one snapshot, importing optional pandas only
-when called. Each grain has one row per entity, string codes and parsed dates.
-Relationships, nested collections, unresolved rows and diagnostics have separate
-tables. The [tabular schema reference](tabular.md) describes them, and the
+`tables()` returns all tables from one snapshot, importing pandas only when
+called: install the `pandas` extra (`embed-data-graph[pandas]`) for them;
+without it they raise an `ImportError` that says so. Each grain has one row
+per entity, string codes and parsed dates. Relationships, nested collections,
+unresolved rows and diagnostics have separate tables. The [tabular schema reference](tabular.md) describes them, and the
 generated [column reference](columns.md) lists every column and type.
 
 ```python
@@ -938,28 +997,8 @@ records. `exam_patients` preserves contested claims; `exams.patient_id` still
 represents ownership. No projection reduces BI-RADS, chooses outcomes or defines
 a cohort. For records without pandas, run `python -m examples.tabular_views`.
 
-To see the source columns next to the typed ones, ask for them: nothing is
-dropped at load, so every bound EMBED column of an entity is available as a raw
-`src.<column>` column. They are opt-in because they change with the tables and
-releases loaded. A value the sources disagree on is the JSON text
-`{"conflict": [...]}` rather than one candidate. `exam_pathology` gives each
-exam's pathology results without a manual join; it does not mean the result was
-known at exam time.
-
-```python
-from embed_data_graph import load_embed
-
-graph = load_embed(images=[
-    {"empi_anon": "P1", "acc_anon": "A1", "anon_dicom_path": "/d/cohort1/P1/S1/SE1/1.2.3.dcm",
-     "PixelSpacing": "(0.07, 0.07)", "KVP": "29"},
-]).graph
-images = graph.table("images", source_columns=["PixelSpacing", "KVP"])
-assert images.pixel_spacing_row.tolist() == [0.07]  # typed, from the view
-assert images["src.PixelSpacing"].tolist() == ["(0.07, 0.07)"]  # raw text
-assert images["src.KVP"].tolist() == ["29"]  # a column no view parses
-everything = graph.records("images", source_columns=True)[0]
-assert "src.anon_dicom_path" in everything
-```
+`exam_pathology` gives each exam's pathology results without a manual join;
+it does not mean the result was known at exam time.
 
 Incomplete records retain usable evidence without requiring address parsing:
 
@@ -1007,6 +1046,54 @@ assert finding.reported_laterality.value == "B"  # Supplied null means bilateral
 assert finding.laterality.value == "UNKNOWN"    # No finding identity inferred.
 ```
 
+## Raw source values
+
+Typed attributes are one reading of a row; the row is kept too. Every column
+a table supplied is stored raw on the entity at its level, whether or not
+the library parses it, and read through `entity.source_values`:
+
+```python
+from embed_data_graph import load_embed
+
+rows = [{"empi_anon": "P", "acc_anon": "A", "numfind": 1, "desc": "MG Left", "tissueden": 3},
+        {"empi_anon": "P", "acc_anon": "A", "numfind": 2, "desc": "MG Right", "tissueden": 3.0}]
+exam = load_embed(magview=rows, release="v1c").graph.exam("A")
+assert exam.source_values.raw("tissueden") == 3  # 3 and 3.0 are one value
+assert exam.source_values["tissueden"].provenance[0].release == "v1c"
+assert exam.description is None  # the rows disagree, so the typed field is unknown
+assert exam.source_values["desc"].conflict.candidates == ("MG Left", "MG Right")
+```
+
+`raw(column)` raises `SourceConflictError` for a column in conflict rather
+than pick a candidate. `source_values.where(table=, release=)` narrows to
+one table or release, and `to_dict(spaces=)` is the JSON-ready form, which
+leaves out original identifiers unless asked for.
+
+To see source columns next to the typed ones in a table, ask for them with
+`source_columns=`: a list of names, or `True` for every column the projected
+entities hold. They are opt-in because they change with the tables and
+releases loaded. A value the sources disagree on is the JSON text
+`{"conflict": [...]}`. `to_dict(source=True)` exports the same values per
+entity.
+
+```python
+from embed_data_graph import load_embed
+
+graph = load_embed(images=[
+    {"empi_anon": "P1", "acc_anon": "A1", "anon_dicom_path": "/d/cohort1/P1/S1/SE1/1.2.3.dcm",
+     "PixelSpacing": "(0.07, 0.07)", "KVP": "29"},
+]).graph
+images = graph.table("images", source_columns=["PixelSpacing", "KVP"])
+assert images.pixel_spacing_row.tolist() == [0.07]  # typed, from the view
+assert images["src.PixelSpacing"].tolist() == ["(0.07, 0.07)"]  # raw text
+assert images["src.KVP"].tolist() == ["29"]  # a column no view parses
+everything = graph.records("images", source_columns=True)[0]
+assert "src.anon_dicom_path" in everything
+```
+
+[`examples/source_values.py`](../examples/source_values.py) runs the whole
+path, including `without_space`, and the [source values
+contract](contract.md#source-values) states the rules.
 
 ## Repeated finding numbers on different sides
 
@@ -1038,18 +1125,8 @@ a bilateral group. Partial reloads retain the other sides and live objects.
 Clinical references to just `(accession, numfind)` remain unresolved and emit
 `ambiguous_finding_reference`, including those in wide MagView rows. Review the
 source before attaching those procedures or pathology bundles to a split finding.
-
-
-When a finding number is split, clinical entities retain their unambiguous exam
-link while the original finding reference remains unresolved. Each
-`ambiguous_finding_reference` diagnostic identifies the clinical `grain` and
-`identity`, plus the original `finding_key` and candidate finding keys/sides.
-In the `issues` projection, `kind` and `entity_key` join to that clinical entity.
-Incomplete records stay exam-scoped snapshots; their projected diagnostic joins
-`unresolved.record_key` rather than inventing an entity identity. A missing
-procedure identity still requires complete mapped procedure columns or a
-patient-scoped pathology record ID; finding ambiguity does not supply one.
-
+What each `ambiguous_finding_reference` issue carries, and how it joins the
+tables, is in the [contract](contract.md#tabular-projections).
 
 ## Multiple tumors under one registry ID
 
