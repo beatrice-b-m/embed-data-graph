@@ -4,6 +4,10 @@
 
 ### Migration (draft)
 
+| kind | old | new | action | silent | item |
+| --- | --- | --- | --- | --- | --- |
+| behavior | `pathology_findings` held only explicit `finding_references`, so MagView pathology keyed `("procedure", ProcedureIdentity, (accession, finding_number))` (D-b) had no finding row and reached findings only through `pathology_procedures` → `procedure_findings`, which attaches each result to every finding of the procedure | each such bundle also has one `pathology_findings` row to the finding its key names (`Pathology.finding_key`), matching `finding.pathology`; record-keyed and procedure-only bundles and `exam_pathology` are unchanged | join pathology to findings through `pathology_findings`, plus procedure-level bundles (no `pathology_findings` row) through `procedure_findings`; a consumer that unioned both paths now sees each finding-level result through its finding row as well | y | C6 |
+
 ## 0.4.0 — 2026-12-03
 
 Source release `v0.4.0`. This entry is the migration table for downstream
