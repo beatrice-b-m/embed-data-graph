@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+### Migration (draft)
+
 ## 0.4.0 — 2026-12-03
 
 Source release `v0.4.0`. This entry is the migration table for downstream
