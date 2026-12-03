@@ -10,6 +10,28 @@ The examples below are standalone unless a block says otherwise. They use
 synthetic rows and public imports, so they do not require access to private
 EMBED files.
 
+## Task index
+
+| I want to… | Call | Section |
+|---|---|---|
+| Load EMBED tables | `load_embed(magview=..., images=..., into=graph)` | [Load semantic snapshots](#load-semantic-snapshots) |
+| Rename or unbind a source column | `load_embed(columns=...)`, `resolve_columns` | [DataFrames and column maps](#dataframes-and-column-maps) |
+| Look up one entity | `graph.patient`, `exam`, `finding`, `source_image`, `image_at_path`, `get(kind, key)` | [Load semantic snapshots](#load-semantic-snapshots) |
+| Read a code's meaning | `finding.interpretation.assessment.meaning` | [Coded values](#coded-values-and-their-meanings) |
+| Get a patient attribute as of a date | `patient.attribute_as_of("sex", day)` | [Patient attributes over time](#patient-attributes-over-time) |
+| Reload or combine tables | `mode="refresh"` / `mode="merge"` | [Refresh and merge](#refresh-and-merge) |
+| Find an exam's pathology results | `exam.pathology`, table `exam_pathology` | [Clinical relationships](#clinical-relationships), [Flat tables](#flat-tables-for-analysis) |
+| Read history known at a date | `patient.history_as_of(day)` | [Clinical relationships](#clinical-relationships) |
+| Put images and ROIs in one orientation | `image.alignment`, `image.realigned(pixels)` | [Alignment and realignment](#alignment-and-realignment) |
+| Read a DICOM time column | text read, then left-pad to six digits | [DataFrames and column maps](#dataframes-and-column-maps) |
+| Choose a subset, or split into groups | `graph.select`, `graph.partition` | [Selection, validation, partitioning](#selection-validation-partitioning-and-movement) |
+| Add later tables to a subset only | `load_embed(..., into=subset, parents="existing")` | [Load later tables into a subset](#load-later-tables-into-a-subset) |
+| Work with original identifiers, or share without them | `spaces=("anon", "orig")`, `without_space("orig")` | [Anonymized and original identifiers](#anonymized-and-original-identifiers) |
+| Find out what went wrong in a load | `report.issues`, `graph.unresolved_records`, `validate` | [Diagnostics](#diagnostics) |
+| Get DataFrames or plain records | `graph.table`, `graph.tables`, `graph.records` | [Flat tables for analysis](#flat-tables-for-analysis) |
+| Read a column the library does not parse | `entity.source_values`, `source_columns=` | [Raw source values](#raw-source-values) |
+| Save a loaded graph | `pickle.dumps(graph)` | [Serialization](#serialization) |
+
 ## Public surface
 
 The root facade exports the common working types. The complete list, with the
@@ -851,22 +873,72 @@ still go through the usual anonymization. The rules, including how an
 ambiguous pair is reported, are in the [identity-spaces
 contract](contract.md#identity-spaces).
 
-## Serialization and diagnostics
+## Diagnostics
+
+Nothing a load cannot place is silently dropped. It lands in one of four
+channels; each answers a different question.
+
+| Channel | Read it with | What it holds |
+|---|---|---|
+| Load issues | `report.issues` (this call), `graph.load_issues` (every load, deduplicated), `graph.records("issues")` | One `Issue` per problem met while loading: `code`, `severity`, `subject` (the entity it concerns) and `context`. |
+| Unresolved records | `graph.unresolved_records`, `graph.records("unresolved")`; per entity `exam.unkeyed_findings`, `patient.unresolved_clinical_records`, `patient.invalid_accession_records`, `patient.unkeyed_registry_entries` | Source rows kept without a complete identity, with what they reported. |
+| Unresolved references | `graph.unresolved_references` | Stored keys whose target is not loaded, such as a linked accession or registry group not yet seen. They resolve when the target arrives. |
+| Validation | `validate(entity)` | Plausibility checks (ranges, geometry, dates), only when you call it. |
+
+The issue codes worth knowing first:
+
+- `value_parse`: a populated value the parser cannot read. The typed field
+  is None and the source text stays in `entity.source_values`.
+- `conflicting_value`: rows (or a merge and the stored value) disagree. The
+  typed field is unknown; every candidate is kept as a raw-value `Conflict`.
+- `ambiguous_phi_pair` and `missing_primary_identity`: an identifier pairs
+  with several partners in the other identity space, or with none. See the
+  [identity-spaces contract](contract.md#identity-spaces).
+- `rows_outside_graph`, `default_level_columns`, `invalid_accession_context`:
+  INFO counts of expected handling.
+
+The [issue-code table](api.md#issue-codes) lists every code with its
+severity. A severity says what happened to the data (ERROR: a row or fact was
+set aside; WARNING: a value became unknown or carries a caveat; INFO: counted
+handling), not how much it matters to your study.
+
+```python
+from collections import Counter
+
+from embed_data_graph import load_embed, validate
+
+report = load_embed(magview=[
+    {"empi_anon": "P", "acc_anon": "A", "numfind": 1, "studydate_anon": "2020-13-45",
+     "linkedaccession_anon": "B"},
+    {"empi_anon": "P", "acc_anon": "A", "numfind": None, "asses": "S"},
+])
+graph = report.graph
+assert Counter(issue.code for issue in report.issues) == {
+    "value_parse": 1, "missing_finding_identity": 1}
+exam = graph.exam("A")
+assert exam.exam_date is None and exam.source_values.raw("studydate_anon") == "2020-13-45"
+assert len(exam.unkeyed_findings) == 1 and len(graph.records("unresolved")) == 1
+assert [ref.target_id for ref in graph.unresolved_references] == ["B"]
+assert validate(exam).valid
+```
+
+In the `issues` table, `kind` and `entity_key` join the issue to its entity's
+row (or, for an unresolved record, to `unresolved.record_key`), and `context`
+is canonical JSON text. These diagnostics never turn rows into clinical
+identities; a stricter rejection policy belongs in your code, built on the
+report and the unresolved collections.
+
+## Serialization
 
 `entity.to_dict()` returns one entity's fields as JSON-ready values, with
-related entities as their stored keys; `graph.to_dict()` lists every registry. `Issue` and `SourceRef` preserve optional source scope,
-table, and typed diagnostic key information. `graph.unresolved_references`
-reports association endpoints that have not arrived; `graph.unresolved_records`
-holds source records whose clinical identity is insufficient or ambiguous.
+related entities as their stored keys; `graph.to_dict()` lists every registry.
+`to_dict(source=True)` adds the raw values (see
+[Raw source values](#raw-source-values)).
 
 To reuse a loaded graph without reloading its tables, pickle it: `pickle.dumps(graph)`
 keeps entities, load issues, unresolved records and partition context, and the
 indexes are rebuilt on load. A pickle is valid only for the library version that
 wrote it; after upgrading, rebuild the graph from its source tables.
-
-These diagnostics do not turn physical rows into clinical identities. A caller
-that needs an audit ledger or a stricter rejection policy should build that
-policy around the returned report and unresolved collections.
 
 ## Flat tables for analysis
 
