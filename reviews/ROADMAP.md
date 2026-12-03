@@ -509,8 +509,8 @@ marked ◆.
   invalid-accession record. Load time and memory after load rose by about a
   third and a fifth; the store's increment is close to the O-11 budget even
   with MagView included. Projection has no 0.3.1 baseline; the `images` and
-  `values` tables dominate its time and peak memory, which is an after-0.4.0
-  item.
+  `values` tables dominate its time and peak memory. Both are tracked as
+  after-0.4.0 issues (#52, #53).
 - **Remaining:** D1 and D2 merged (PRs #50, #51); run `release_verification.py` on the
   server (`measure` under v0.3.1 and the release commit, then `compare`); set
   the changelog date; tag `v0.4.0`; bump ELP. Curation's pin still waits for
@@ -522,9 +522,12 @@ marked ◆.
   `InstanceNumber` source order, `stack_id`, `locate_frame(sop_uid)`) against
   the V2 MG and MRI columns printed by the C0 audit. It must meet curation's
   requirements (a)–(f) in README §6 "O-9 context".
-- **Projection performance.** On a full EMBED load, `images` and `values`
-  dominate projection time and peak memory (server run, 2026-12-03). Profile
-  them against `benchmarks/tabular_projection.py` at full scale.
+- **Performance at full scale** (server run, 2026-12-03; maintainer: not
+  release blockers, but major and to be resolved):
+  - load time and memory regressed from 0.3.1, and the store's increment is
+    above O-11 (issue #52);
+  - `images` and `values` dominate projection time and peak memory
+    (issue #53).
 - **Q9 order.** Other-manufacturer mammograms (including Siemens per-frame
   DBT), then MR, then ultrasound.
 
