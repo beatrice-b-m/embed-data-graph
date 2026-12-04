@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+### Migration (draft)
+
 ## 0.4.1 — 2026-12-04
 
 Source release `v0.4.1`: one tabular fix on top of 0.4.0, plus faster key
