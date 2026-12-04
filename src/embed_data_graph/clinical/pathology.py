@@ -313,7 +313,9 @@ class Pathology(MutableEntity):
 
         The finding number is the source number, so it stays the same when a
         repeated number is split into findings by side; the finding itself
-        may be missing from the graph or split.
+        may be missing from the graph or split. The tabular projection lists
+        this pair as the bundle's ``pathology_findings`` target, next to any
+        ``finding_references``, so a table join reaches only this finding.
         """
 
         identity = self.identity

@@ -1550,7 +1550,12 @@
    }
   ],
   "pathology_exams": [],
-  "pathology_findings": [],
+  "pathology_findings": [
+   {
+    "source_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
+    "target_key": "[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]"
+   }
+  ],
   "pathology_procedures": [
    {
     "source_key": "[\"tuple\",[[\"str\",\"procedure\"],[\"ProcedureIdentity\",[[\"patient_id\",[\"str\",\"P1\"]],[\"performed_date\",[\"str\",\"2020-01-10\"]],[\"procedure_type\",[\"code\",\"BIOPSY\"]],[\"laterality\",[\"Laterality\",[\"str\",\"L\"]]]]],[\"tuple\",[[\"str\",\"A1\"],[\"str\",\"1\"]]]]]",
