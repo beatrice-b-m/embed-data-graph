@@ -1,8 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 — 2026-12-04
 
-### Migration (draft)
+Source release `v0.4.1`: one tabular fix on top of 0.4.0, plus faster key
+encoding in projection. The 0.4.0 table below now gives
+`registry_merge_requires_record_id` its real WARNING severity. Rebuild tables
+from a 0.4.1 graph; a pickle is valid only for the version that wrote it.
+
+### Migration
 
 | kind | old | new | action | silent | item |
 | --- | --- | --- | --- | --- | --- |

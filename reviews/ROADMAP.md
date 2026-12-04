@@ -518,6 +518,13 @@ marked ◆.
 
 ## 6. After 0.4.0
 
+- **0.4.1 (2026-12-04): per-finding pathology link.** D-b keys MagView
+  pathology without a record ID by procedure and finding, but the tables gave
+  such a bundle no `pathology_findings` row, so a pathology → procedure →
+  finding join (ELP's route) attached it to every sibling finding. PR #56 adds
+  the row to `Pathology.finding_key`, documents the recipe that reproduces
+  `finding.pathology` from tables, and corrects the changelog severity of
+  `registry_merge_requires_record_id`. `v0.4.1` is the release ELP pins.
 - **CORE2-13, minimal.** Design an `ImageStack` (series-UID membership,
   `InstanceNumber` source order, `stack_id`, `locate_frame(sop_uid)`) against
   the V2 MG and MRI columns printed by the C0 audit. It must meet curation's
