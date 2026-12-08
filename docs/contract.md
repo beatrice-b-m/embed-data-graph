@@ -107,11 +107,13 @@ A reported fact is known as of its context exam's date; one without a resolvable
 context exam date has no as-of date and is never treated as known earlier.
 
 An image's mutable `image_id` is separate from its source SOP UID and path aliases.
-Without an explicit SOP UID, the adapter takes source identity from the
-`<SOP>.dcm` filename in any directory layout. The last four components of a
-path, EMBED's `patient/study/series/SOP.dcm` convention, additionally supply
-patient, study and series context, whatever directories precede them. Explicit SOP UIDs take precedence over conflicting
-path-derived UIDs. Derivatives have explicit IDs and `derived_from`.
+Image identifiers (SOP, study and series UIDs, patient, accession) are read
+from table columns only; a file path is a location alias and is never parsed,
+since a filename or directory layout is not evidence of an identifier. A row
+without an image ID or SOP UID value is reported (`unresolved_image_identity`)
+rather than keyed by its path. ROIs on an image row belong to that row's image;
+a separate ROI row names its image by ID, SOP UID or a recorded path alias, and
+never registers an image from a path. Derivatives have explicit IDs and `derived_from`.
 
 Image metadata describes the stored DICOM frame: `height`/`width` are the
 stored `Rows`/`Columns`, ROI coordinates are in that frame, and

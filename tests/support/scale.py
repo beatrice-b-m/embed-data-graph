@@ -26,7 +26,7 @@ def fixture(patient_count: int) -> Dict[str, list[dict[str, Any]]]:
                     "linkedaccession_anon": "A" + str(index + 1) if index + 1 < patient_count else None,
                 })
         tables["images"].append({
-            "empi_anon": patient, "acc_anon": accession,
+            "empi_anon": patient, "acc_anon": accession, "SOPInstanceUID_anon": f"SOP{index}",
             "anon_dicom_path": f"/data/cohort1/{patient}/study/series/SOP{index}.dcm",
             "ImageLateralityFinal": "L", "ViewPosition": "CC", "Modality": "MG",
             "Rows": 1000, "Columns": 1000, "ROI_coords": "[(1, 2, 10, 20), (1, 2, 10, 20)]",

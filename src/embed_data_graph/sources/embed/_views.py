@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Any, Dict, Hashable, List, Mapping, Optional, Set, Tuple
 
 from embed_data_graph.clinical.exams import Exam
-from embed_data_graph.core.parsers import ParseError, identifier, is_missing
+from embed_data_graph.core.parsers import ParseError, is_missing
 from embed_data_graph.core.primitives import ImageModality
 from embed_data_graph.core.source import Issue
 from embed_data_graph.core.source_store import Conflict
@@ -32,7 +32,6 @@ _FEEDS: Mapping[str, Tuple[str, Tuple[str, ...]]] = {
     "exam": ("exams", ("exams", "magview")),
     "image": ("images", ("images",)),
 }
-_UID_ATTRIBUTES = ("study_instance_uid", "series_instance_uid")
 
 
 def materialize_views(graph: Any, touched: Touched, columns: Mapping[str, Mapping[str, Optional[str]]],
@@ -202,19 +201,10 @@ def _apply(graph: Any, kind: str, entity: Any, tables: Mapping[str, Mapping[str,
 
 def _derive_image(image: Any, values: Dict[str, Any], conflicts: Set[str], supplied: Mapping[str, List[Any]],
                   issues: List[Issue]) -> None:
-    """Image attributes that combine fields: modality, the DBT frame count and path UIDs."""
+    """Image attributes that combine fields: modality and the DBT frame count."""
 
     if "derived_image_type" in values or "source_modality" in values:
         inferred = ImageModality.coerce(values.get("derived_image_type"))
         values["modality"] = (inferred if inferred is not ImageModality.UNKNOWN
                               else ImageModality.coerce(values.get("source_modality")))
     _derive_frame_count(image, values, conflicts, issues)
-    from embed_data_graph.sources.embed.imaging import _parse_embed_path
-
-    parsed = [found for raw in supplied.get("source_path", ())
-              if (found := _parse_embed_path(identifier(raw))) is not None]
-    for attribute in _UID_ATTRIBUTES:
-        if values.get(attribute) is None and attribute not in conflicts:
-            derived = {found[attribute] for found in parsed}
-            if len(derived) == 1:
-                values[attribute] = derived.pop()

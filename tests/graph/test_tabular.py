@@ -17,7 +17,7 @@ def sample():
                   "type": "B", "procdate_anon": "2020-01-03", "bside": "L", "path_severity": 0,
                   "path1": "1", "cancer_outcome_registry_id": "R"},
                  {"empi_anon": "Q", "acc_anon": "B", "numfind": 1, "asses": "N", "studydate_anon": "bad"}],
-        images=[{"empi_anon": "P", "acc_anon": "A", "anon_dicom_path": "I.dcm", "ROI_coords": [[0, 0, 10, 10]]}],
+        images=[{"empi_anon": "P", "acc_anon": "A", "SOPInstanceUID_anon": "I", "anon_dicom_path": "I.dcm", "ROI_coords": [[0, 0, 10, 10]]}],
         registry=[{"empi_anon": "P", "cancer_outcome_registry_id": "R", "TUMOR_RECORD_NUMBER": "1",
                    "DATE_OF_DIAGNOSIS_ANON": "2020-01-04"}],
     ).graph

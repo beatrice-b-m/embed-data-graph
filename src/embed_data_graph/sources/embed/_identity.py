@@ -31,10 +31,15 @@ from embed_data_graph.sources.embed.issue_codes import issue
 from embed_data_graph.sources.embed.spaces import SITE_MRN_COLUMNS, TableSpaces, TableVersion, classify_columns
 from embed_data_graph.sources.embed._values import cell, identifier
 
-# Bound fields whose values are identifiers that pairs can translate.
-_IDENTITY_KINDS = {"patient_id": "patient", "accession": "exam", "source_path": "image"}
-_ROLE = {"patient": "patient_id", "exam": "accession", "image": "paths"}
-_INDEX = {"patient": "patient", "exam": "exam", "image": "path"}
+# Bound fields whose values are identifiers that pairs can translate. An
+# image is paired by its SOP Instance UID column, never by its file path.
+_IDENTITY_KINDS = {"patient_id": "patient", "accession": "exam", "source_sop_instance_uid": "image"}
+_ROLE = {"patient": "patient_id", "exam": "accession", "image": "sop_instance_uid"}
+_INDEX = {"patient": "patient", "exam": "exam", "image": "sop"}
+# Image fields stored on the secondary SpaceIds, each read from its own
+# column's partner in the other space.
+_IMAGE_FACTS = {"source_path": "paths", "study_instance_uid": "study_instance_uid",
+                "series_instance_uid": "series_instance_uid"}
 _MAGVIEW_GRAINS = ("patients", "exams", "findings", "procedures", "pathology", "magview")
 
 
@@ -46,6 +51,10 @@ class _Slot:
     kind: Optional[str]
     read: Optional[str]
     secondary: Optional[str]
+    # For an image fact (_IMAGE_FACTS): its role and the column holding the
+    # secondary-space value, when the table has one.
+    fact: Optional[str] = None
+    other: Optional[str] = None
 
 
 @dataclass
@@ -55,9 +64,11 @@ class SpacePlan:
     secondary: Space
     learn: bool
     pairs: dict[str, dict[str, set[str]]] = field(default_factory=lambda: {kind: {} for kind in _ROLE})
+    # Primary SOP UID -> the secondary patients and accessions its own rows name.
     image_patients: dict[str, set[str]] = field(default_factory=dict)
-    # Primary image path -> the secondary accessions its own rows name.
     image_accessions: dict[str, set[str]] = field(default_factory=dict)
+    # Primary SOP UID -> fact role -> secondary values its rows name.
+    image_facts: dict[str, dict[str, set[str]]] = field(default_factory=dict)
     # For the level router: each row as read (after the unrequested-space
     # drop, before the rewrite) by ordinal, and each table's column spaces
     # with its original-to-anonymized partner names.
@@ -130,8 +141,8 @@ def resolve_spaces(
             continue
         spaces, columns = classified[table]
         _report_table(spaces, issues)
-        bound = _bound(table, column_maps, explicit)
-        keep = {column for column, _, is_explicit in bound if is_explicit}
+        bound = _bound_facts(table, column_maps, explicit)
+        keep = {column for column, _, is_explicit, _ in bound if is_explicit}
         dropped = set() if "orig" in requested else {
             column for column in columns
             if column not in keep and (spaces.spaces.get(column) == "orig" or column in spaces.unsettled)}
@@ -225,30 +236,37 @@ def apply_space_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issue
 
 
 def _apply_image_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issue]) -> None:
-    from embed_data_graph.sources.embed.imaging import _parse_embed_path, _path_sop_uid
+    """Store each image's secondary identifiers, all read from the secondary columns.
+
+    An image is found by its primary SOP UID. Its secondary SOP, path, study
+    and series UIDs, patient and accession come only from the partner columns
+    of its own rows; nothing is parsed from a path. A role whose rows name
+    several values is left unknown and reported, the others are kept.
+    """
 
     space = plan.secondary
-    images: dict[int, tuple[Any, set[str], set[str], set[str]]] = {}
-    for primary_path, secondaries in sorted(plan.pairs["image"].items()):
-        image = graph.image_at_path(primary_path)
+    images: dict[int, tuple[Any, set[str], dict[str, set[str]], set[str], set[str]]] = {}
+    for primary_sop in sorted(set(plan.pairs["image"]) | set(plan.image_facts)):
+        image = graph.source_image(primary_sop)
         if image is None:
             continue
-        _, paths, patients, accessions = images.setdefault(id(image), (image, set(), set(), set()))
-        paths.update(secondaries)
-        patients.update(plan.image_patients.get(primary_path, ()))
-        accessions.update(plan.image_accessions.get(primary_path, ()))
-    for image, paths, patients, accessions in images.values():
+        _, uids, facts, patients, accessions = images.setdefault(id(image), (image, set(), {}, set(), set()))
+        uids.update(plan.pairs["image"].get(primary_sop, ()))
+        for role, values in plan.image_facts.get(primary_sop, {}).items():
+            facts.setdefault(role, set()).update(values)
+        patients.update(plan.image_patients.get(primary_sop, ()))
+        accessions.update(plan.image_accessions.get(primary_sop, ()))
+    for image, uids, facts, patients, accessions in images.values():
         current = image._space_ids.get(space)
+        paths = set(facts.get("paths", ()))
         if mode == "merge" and current is not None:
-            paths = paths | set(current.paths)
-        uids = sorted({_path_sop_uid(path) or "" for path in paths})
-        if len(uids) != 1 or not uids[0]:
-            _ambiguous(issues, "image", image.key, space, "sop_instance_uid", uids)
-            if current is not None:
-                graph._set_space_ids(image, space)
-            continue
-        parsed = _parse_embed_path(min(paths)) or {}
-        patient = sorted(patients)[0] if len(patients) == 1 else parsed.get("patient_id")
+            paths |= set(current.paths)
+            if current.sop_instance_uid is not None:
+                uids = uids | {current.sop_instance_uid}
+        uid = _single(issues, image, space, "sop_instance_uid", uids)
+        study = _single(issues, image, space, "study_instance_uid", facts.get("study_instance_uid", set()))
+        series = _single(issues, image, space, "series_instance_uid", facts.get("series_instance_uid", set()))
+        patient = _single(issues, image, space, "patient_id", patients)
         # The image's own rows name its accession in this space, whatever the
         # exam-level pairing concludes (one original accession can pair with
         # several anonymized ones). Rows or a merge that disagree leave it unknown.
@@ -261,10 +279,22 @@ def _apply_image_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issu
             accession = None
         elif accession is None and mode == "merge" and current is not None:
             accession = current.accession
+        if all(value is None for value in (uid, study, series, patient, accession)) and not paths:
+            if current is not None and mode != "merge":
+                graph._set_space_ids(image, space)
+            continue
         graph._set_space_ids(image, SpaceIds(
-            space, patient_id=patient, accession=accession, sop_instance_uid=uids[0], paths=frozenset(paths),
-            study_instance_uid=parsed.get("study_instance_uid"),
-            series_instance_uid=parsed.get("series_instance_uid")))
+            space, patient_id=patient, accession=accession, sop_instance_uid=uid, paths=frozenset(paths),
+            study_instance_uid=study, series_instance_uid=series))
+
+
+def _single(issues: list[Issue], image: Any, space: Space, role: str, values: set[str]) -> Optional[str]:
+    """The one value an image's rows name for ``role``; several are reported and none is kept."""
+
+    if len(values) > 1:
+        _ambiguous(issues, "image", image.key, space, role, sorted(values))
+        return None
+    return next(iter(values), None)
 
 
 def _ambiguous(issues: list[Issue], kind: str, key: Any, space: Space, role: str, candidates: list[Any]) -> None:
@@ -317,7 +347,16 @@ def _bound(table: str, column_maps: Mapping[str, Mapping[str, Optional[str]]],
            explicit: Mapping[str, Mapping[str, Optional[str]]]) -> list[tuple[str, Optional[str], bool]]:
     """``(column, identity kind, explicit)`` for every column a table's rows are read with."""
 
+    return [(column, kind, is_explicit) for column, kind, is_explicit, _ in _bound_facts(table, column_maps, explicit)]
+
+
+def _bound_facts(table: str, column_maps: Mapping[str, Mapping[str, Optional[str]]],
+                 explicit: Mapping[str, Mapping[str, Optional[str]]]
+                 ) -> list[tuple[str, Optional[str], bool, Optional[str]]]:
+    """``_bound`` plus each column's image-fact role (``_IMAGE_FACTS``), or None."""
+
     found: dict[str, tuple[Optional[str], bool]] = {}
+    facts: dict[str, str] = {}
     for grain in _MAGVIEW_GRAINS if table == "magview" else (table,):
         for name, column in column_maps[grain].items():
             if column is None:
@@ -329,7 +368,9 @@ def _bound(table: str, column_maps: Mapping[str, Mapping[str, Optional[str]]],
                                  "original-space patient attributes, never identity keys")
             previous_kind, previous_explicit = found.get(column, (None, False))
             found[column] = (previous_kind or kind, previous_explicit or is_explicit)
-    return [(column, kind, is_explicit) for column, (kind, is_explicit) in found.items()]
+            if grain == "images" and name in _IMAGE_FACTS:
+                facts.setdefault(column, _IMAGE_FACTS[name])
+    return [(column, kind, is_explicit, facts.get(column)) for column, (kind, is_explicit) in found.items()]
 
 
 def _explicit_columns(table: str, column_maps: Mapping[str, Mapping[str, Optional[str]]],
@@ -337,24 +378,26 @@ def _explicit_columns(table: str, column_maps: Mapping[str, Mapping[str, Optiona
     return {column for column, _, is_explicit in _bound(table, column_maps, explicit) if is_explicit}
 
 
-def _slots(spaces: TableSpaces, bound: list[tuple[str, Optional[str], bool]], present: set[str],
+def _slots(spaces: TableSpaces, bound: list[tuple[str, Optional[str], bool, Optional[str]]], present: set[str],
            primary: Space, plan: SpacePlan) -> list[_Slot]:
     slots = []
-    for column, kind, is_explicit in bound:
+    for column, kind, is_explicit, fact in bound:
         space = spaces.space_of(column)
         partner = spaces.partner(column)
-        secondary = partner if kind is not None and plan.learn and partner in present else None
         if space is None or space == primary:
-            slots.append(_Slot(column, kind, column, secondary))
+            other = partner if plan.learn and partner in present else None
+            slots.append(_Slot(column, kind, column, other if kind is not None else None, fact, other))
         elif is_explicit:
             # An explicit binding names the column that supplies the primary
             # space; it is trusted as is and pairs nothing.
-            slots.append(_Slot(column, kind, column, None))
+            slots.append(_Slot(column, kind, column, None, fact))
         else:
             # A default anonymized binding read into an original-space graph:
             # the value comes from its original partner, when the table has one.
             read = partner if partner in present else None
-            slots.append(_Slot(column, kind, read, column if kind is not None and column in present else None))
+            other = column if column in present else None
+            slots.append(_Slot(column, kind, read, other if kind is not None else None, fact,
+                               other if plan.learn else None))
     return slots
 
 
@@ -365,7 +408,16 @@ def _learn(rows: list[Any], slots: list[_Slot], plan: SpacePlan) -> None:
                 and slot.secondary is not None]
     patient_slot = next((slot for slot in learning if slot.kind == "patient"), None)
     exam_slot = next((slot for slot in learning if slot.kind == "exam"), None)
+    image_slot = next((slot for slot in slots if slot.kind == "image" and slot.read is not None), None)
+    facts = [slot for slot in slots if slot.fact is not None and slot.other is not None]
     for row in rows:
+        if image_slot is not None and facts:
+            sop = identifier(cell(row.mapping, image_slot.read))
+            if sop is not None:
+                for slot in facts:
+                    value = identifier(cell(row.mapping, slot.other))
+                    if value is not None:
+                        plan.image_facts.setdefault(sop, {}).setdefault(slot.fact, set()).add(value)  # type: ignore[arg-type]
         for slot in learning:
             primary_value = identifier(cell(row.mapping, slot.read))
             secondary_value = identifier(cell(row.mapping, slot.secondary))
@@ -399,7 +451,7 @@ def _graph_partners(graph: Any, kind: str, value: str, space: Space) -> set[str]
         return {holder.patient_id for holder in holders}
     if kind == "exam":
         return {holder.accession_number for holder in holders}
-    return {holder.source_path for holder in holders if holder.source_path is not None}
+    return {holder.source_sop_instance_uid for holder in holders if holder.source_sop_instance_uid is not None}
 
 
 def _rewrite(row: Any, slots: list[_Slot], resolved: Mapping[str, Mapping[str, set[str]]], graph: Any,

@@ -423,8 +423,8 @@ def load_embed(
     >>> graph = load_embed(exams=[{"acc_anon": "A1", "empi_anon": "P1"}]).graph
     >>> report = load_embed(
     ...     images=[
-    ...         {"acc_anon": "A1", "empi_anon": "P1", "anon_dicom_path": "cohort1/P1/S/SE/I1.dcm"},
-    ...         {"acc_anon": "A2", "empi_anon": "P2", "anon_dicom_path": "cohort1/P2/S/SE/I2.dcm"},
+    ...         {"acc_anon": "A1", "empi_anon": "P1", "SOPInstanceUID_anon": "I1", "anon_dicom_path": "cohort1/P1/S/SE/I1.dcm"},
+    ...         {"acc_anon": "A2", "empi_anon": "P2", "SOPInstanceUID_anon": "I2", "anon_dicom_path": "cohort1/P2/S/SE/I2.dcm"},
     ...     ],
     ...     into=graph,
     ...     parents="existing",
@@ -874,12 +874,6 @@ def _parents_present(
     """Return whether the row addresses a patient or exam and all are present."""
 
     patient = _id_at(row, columns.get("patient_id")) if "patient_id" in fields else None
-    if table == "images" and patient is None:
-        # The imaging adapter claims the patient named by an EMBED path.
-        from embed_data_graph.sources.embed.imaging import _parse_embed_path
-
-        parsed = _parse_embed_path(_id_at(row, columns.get("source_path")))
-        patient = parsed["patient_id"] if parsed else None
     accession = _id_at(row, columns.get("accession")) if "accession" in fields else None
     if patient is None and accession is None:
         return False
@@ -1527,11 +1521,13 @@ def _report_patient_conflicts(
                 subject=("exam", accession),
                 context={"accession_number": accession, "patient_ids": patients,
                          "owner": exam.patient_id, "owner_explicit": exam.owner_explicit}))
-    path_column = image_columns.get("source_path")
+    sop_column, id_column = image_columns.get("source_sop_instance_uid"), image_columns.get("image_id")
     touched: set[str] = set()
-    for row in image_rows if path_column is not None else ():
-        path = identifier(row.mapping.get(path_column)) if path_column is not None else None
-        image = graph.image_at_path(path) if path is not None else None
+    for row in image_rows:
+        image_id = identifier(row.mapping.get(id_column)) if id_column is not None else None
+        sop = identifier(row.mapping.get(sop_column)) if sop_column is not None else None
+        image = (graph.image(image_id) if image_id is not None else None) or (
+            graph.source_image(sop) if sop is not None else None)
         if image is not None and image.series_instance_uid is not None:
             touched.add(image.series_instance_uid)
     if not touched:

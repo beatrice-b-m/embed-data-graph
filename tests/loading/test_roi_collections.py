@@ -17,7 +17,7 @@ def test_supplied_depth_flag_is_retained_without_inventing_frames():
 
 
 def row(**fields):
-    return {"anon_dicom_path": PATH, "acc_anon": "A", "Rows": 100, "Columns": 100, **fields}
+    return {"SOPInstanceUID_anon": "SOP", "anon_dicom_path": PATH, "acc_anon": "A", "Rows": 100, "Columns": 100, **fields}
 
 
 def test_metadata_projects_singleton_roi_with_zero_ordinal():
@@ -44,12 +44,11 @@ def test_relocation_and_source_reload_after_toolkit_rekey():
     assert graph.roi("processed", "0") is image.rois[0]
 
 
-def test_explicit_uid_wins_and_derivative_does_not_overwrite_original():
+def test_explicit_uid_binding_and_derivative_does_not_overwrite_original():
     maps = {"images": {"source_sop_instance_uid": "uid", "image_id": "toolkit", "derived_from": "parent"}}
     report = load_embed(images=[row(uid="explicit")], columns=maps)
     graph, original = report.graph, report.graph.source_image("explicit")
     assert original is not None and graph.source_image("SOP") is None
-    assert any(issue.code == "source_sop_path_mismatch" for issue in report.issues)
     load_embed(images=[row(uid="explicit", toolkit="derivative", parent="explicit", Rows=50)], columns=maps, into=graph)
     assert graph.source_image("explicit") is original
     assert graph.image("derivative") is not original

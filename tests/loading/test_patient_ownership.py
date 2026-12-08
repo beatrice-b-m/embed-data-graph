@@ -26,7 +26,7 @@ def test_merge_keeps_both_claims_and_leaves_the_exam_unowned():
 def test_conflicting_claims_within_one_snapshot_leave_the_exam_unowned():
     graph = load_embed(
         exams=[{"acc_anon": "A1", "empi_anon": "P1"}],
-        images=[{"anon_dicom_path": "cohort1/P2/S/SE/U1.dcm", "acc_anon": "A1"}],
+        images=[{"empi_anon": "P2", "SOPInstanceUID_anon": "U1", "anon_dicom_path": "cohort1/P2/S/SE/U1.dcm", "acc_anon": "A1"}],
     ).graph
 
     exam = graph.exam("A1")
@@ -52,7 +52,7 @@ def test_load_without_a_patient_column_keeps_existing_claims():
 
 
 MAGVIEW = [{"empi_anon": "P1", "acc_anon": "A1", "numfind": 1, "side": "L"}]
-IMAGE_ON_P2_PATH = [{"acc_anon": "A1", "anon_dicom_path": "cohort1/P2/S/SE/U1.dcm"}]
+IMAGE_ON_P2_PATH = [{"empi_anon": "P2", "acc_anon": "A1", "SOPInstanceUID_anon": "U1", "anon_dicom_path": "cohort1/P2/S/SE/U1.dcm"}]
 
 
 def claims(graph):
@@ -73,7 +73,7 @@ def test_claims_from_different_tables_do_not_depend_on_load_order():
 def test_refreshing_one_table_replaces_only_the_claims_that_table_supplied():
     graph = load_embed(magview=MAGVIEW).graph
     load_embed(images=IMAGE_ON_P2_PATH, into=graph)
-    load_embed(images=[{"acc_anon": "A1", "anon_dicom_path": "cohort1/P1/S/SE/U1.dcm"}], into=graph)
+    load_embed(images=[{"empi_anon": "P1", "acc_anon": "A1", "SOPInstanceUID_anon": "U1", "anon_dicom_path": "cohort1/P1/S/SE/U1.dcm"}], into=graph)
 
     assert claims(graph) == ({"P1"}, "P1")
 
@@ -102,13 +102,6 @@ def test_claims_added_outside_the_loader_survive_a_refresh():
     load_embed(exams=[{"acc_anon": "A1", "empi_anon": "P2"}], into=graph)
 
     assert graph.exam("A1").asserted_patient_ids == {"P2", "P3"}
-
-
-def test_patient_column_that_disagrees_with_the_path_is_reported():
-    report = load_embed(images=[{"empi_anon": "P1", "acc_anon": "A1", "anon_dicom_path": "cohort1/P2/S/SE/U1.dcm"}])
-
-    assert "source_patient_path_mismatch" in {issue.code for issue in report.issues}
-    assert claims(report.graph) == ({"P1"}, "P1")
 
 
 def conflicts(report, code="exam_patient_conflict"):
@@ -147,8 +140,8 @@ def test_an_explicit_owner_is_reported_but_kept():
 
 
 def test_an_image_series_spanning_two_patients_is_reported():
-    rows = [{"acc_anon": "A1", "anon_dicom_path": "cohort1/P1/S/SE/U1.dcm"},
-            {"acc_anon": "A2", "anon_dicom_path": "cohort1/P2/S/SE/U2.dcm"}]
+    rows = [{"acc_anon": "A1", "empi_anon": "P1", "SOPInstanceUID_anon": "U1", "SeriesInstanceUID_anon": "SE"},
+            {"acc_anon": "A2", "empi_anon": "P2", "SOPInstanceUID_anon": "U2", "SeriesInstanceUID_anon": "SE"}]
     report = load_embed(images=rows)
     (found,) = conflicts(report, "series_patient_conflict")
     assert found.subject is None

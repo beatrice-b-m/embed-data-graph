@@ -47,9 +47,9 @@ def test_dataframe_nan_counts_as_a_supplied_null():
 def test_partial_image_row_keeps_metadata_it_does_not_supply():
     path = "cohort1/P1/S1/SE1/U1.dcm"
     graph = load_embed(
-        images=[{"anon_dicom_path": path, "acc_anon": "A1", "ViewPosition": "CC", "Rows": 100, "Columns": 80}]
+        images=[{"SOPInstanceUID_anon": "U1", "anon_dicom_path": path, "acc_anon": "A1", "ViewPosition": "CC", "Rows": 100, "Columns": 80}]
     ).graph
-    load_embed(images=[{"anon_dicom_path": path, "ImageLateralityFinal": "R"}], into=graph)
+    load_embed(images=[{"SOPInstanceUID_anon": "U1", "anon_dicom_path": path, "ImageLateralityFinal": "R"}], into=graph)
 
     (image,) = graph.images
     assert image.view_position.value == "CC"
@@ -95,8 +95,8 @@ def test_merge_conflict_on_an_enum_field_becomes_its_unknown_member():
 
 def test_merge_conflict_in_image_metadata_is_reported():
     path = "cohort1/P1/S1/SE1/U1.dcm"
-    graph = load_embed(images=[{"anon_dicom_path": path, "ViewPosition": "CC"}]).graph
-    report = load_embed(images=[{"anon_dicom_path": path, "ViewPosition": "MLO"}], into=graph, mode="merge")
+    graph = load_embed(images=[{"SOPInstanceUID_anon": "U1", "anon_dicom_path": path, "ViewPosition": "CC"}]).graph
+    report = load_embed(images=[{"SOPInstanceUID_anon": "U1", "anon_dicom_path": path, "ViewPosition": "MLO"}], into=graph, mode="merge")
 
     assert graph.images[0].view_position.value == "UNKNOWN"
     assert ("conflicting_value", "image", "view_position") in {(i.code, i.context.get("grain"), i.context.get("field")) for i in report.issues}

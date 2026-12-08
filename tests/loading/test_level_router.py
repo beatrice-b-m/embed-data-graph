@@ -126,7 +126,7 @@ def test_raw_values_are_read_before_the_identity_rewrite():
 
 
 def test_images_and_renamed_identity_columns_route_by_role():
-    rows = [{"empi_anon": "P", "acc_anon": "A", "anon_dicom_path": "/c/P/s/se/1.2.3.dcm",
+    rows = [{"empi_anon": "P", "acc_anon": "A", "SOPInstanceUID_anon": "1.2.3", "anon_dicom_path": "/c/P/s/se/1.2.3.dcm",
              "PatientAge": "057Y", "Manufacturer": "HOLOGIC", "StudyDescription": "screen"}]
     graph = load_embed(images=rows).graph
     image = graph.images[0]
@@ -148,7 +148,7 @@ def test_unlisted_magview_columns_are_reported_at_the_default_level():
     assert found.context == {"table": "magview", "level": "finding", "columns": ("site_extra",)}
     assert found.subject is None
     assert report.graph.finding("A", 1).source_values.raw("site_extra") == "x"
-    assert "default_level_columns" not in {i.code for i in load_embed(images=[{"anon_dicom_path": "/x/1.dcm",
+    assert "default_level_columns" not in {i.code for i in load_embed(images=[{"SOPInstanceUID_anon": "1", "anon_dicom_path": "/x/1.dcm",
                                                                                "Unlisted": 1}]).issues}
 
 
@@ -166,9 +166,9 @@ def test_releases_that_spell_one_value_differently_do_not_conflict():
     """S1-018: v1b and v1c write one DICOM value in different forms."""
 
     path = "cohort1/P1/S/SE/U1.dcm"
-    v1b = {"anon_dicom_path": path, "0_ProcedureCodeSequence_CodeValue": "2153", "ContentTime": "093015.250000",
+    v1b = {"SOPInstanceUID_anon": "U1", "anon_dicom_path": path, "0_ProcedureCodeSequence_CodeValue": "2153", "ContentTime": "093015.250000",
            "ROI_coords": ((1, 2, 3, 4),), "Rows": 10}
-    v1c = {"anon_dicom_path": path, "0_ProcedureCodeSequence_CodeValue": "2153.0", "ContentTime": 93015.0,
+    v1c = {"SOPInstanceUID_anon": "U1", "anon_dicom_path": path, "0_ProcedureCodeSequence_CodeValue": "2153.0", "ContentTime": 93015.0,
            "ROI_coords": "[[1, 2, 3, 4]]", "Rows": "10.0"}
     graph = load_embed(images=[v1b], release="v1b").graph
     report = load_embed(images=[v1c], release="v1c", into=graph)
@@ -182,7 +182,7 @@ def test_releases_that_spell_one_value_differently_do_not_conflict():
 
 def test_real_differences_and_leading_zeros_still_conflict():
     path = "cohort1/P1/S/SE/U1.dcm"
-    graph = load_embed(images=[{"anon_dicom_path": path, "ContentTime": "093015", "Code": "030"}], release="v1b").graph
-    load_embed(images=[{"anon_dicom_path": path, "ContentTime": "093016", "Code": 30}], release="v1c", into=graph)
+    graph = load_embed(images=[{"SOPInstanceUID_anon": "U1", "anon_dicom_path": path, "ContentTime": "093015", "Code": "030"}], release="v1b").graph
+    load_embed(images=[{"SOPInstanceUID_anon": "U1", "anon_dicom_path": path, "ContentTime": "093016", "Code": 30}], release="v1c", into=graph)
     values = graph.image("U1").source_values
     assert values["ContentTime"].conflict is not None and values["Code"].conflict is not None

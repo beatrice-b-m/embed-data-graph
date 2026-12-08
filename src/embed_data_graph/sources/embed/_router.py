@@ -201,12 +201,13 @@ class _Router:
             sop_uid = column("source_sop_instance_uid", image_columns)
 
             def image(row: Mapping[str, Any]) -> Any:
-                # The image adapter's own order: an explicit ID, then the path, then the SOP.
+                # The image adapter's own order: an explicit ID, then the SOP column,
+                # then a source path already recorded on an image (never parsed).
                 if (explicit := image_id(row)) is not None and (found := g.image(explicit)) is not None:
                     return found
-                if (p := path(row)) is not None and (found := g.image_at_path(p)) is not None:
+                if (uid := sop_uid(row)) is not None and (found := g.source_image(uid)) is not None:
                     return found
-                return (uid := sop_uid(row)) is not None and g.source_image(uid) or None
+                return (p := path(row)) is not None and g.image_at_path(p) or None
 
             lookups["image"] = image
         return lookups

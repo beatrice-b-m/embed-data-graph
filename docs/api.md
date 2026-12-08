@@ -546,8 +546,6 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `image_registration_failed` | error | images and ROIs |
 | `derivative_requires_image_id` | error | images and ROIs |
 | `unresolved_image_identity` | error | images and ROIs |
-| `source_sop_path_mismatch` | error | images and ROIs |
-| `source_patient_path_mismatch` | error | images and ROIs |
 | `invalid_roi_collection` | error | images and ROIs |
 | `conflicting_roi_collections` | error | images and ROIs |
 | `unresolved_roi_identity` | error | images and ROIs |
@@ -671,19 +669,25 @@ side. It is computed on each access.
 ## Imaging and supplied association collections
 
 `image_id` is model identity; `source_sop_instance_uid` is original identity;
-`source_paths` stores location aliases. The source SOP UID is the mapped explicit
-SOP column or, without one, the `source_path` filename with a case-insensitive
-`.dcm` suffix removed, whatever directories hold it; a path with another suffix
-or an empty stem names no UID. Image and ROI rows apply the same rule. The last
-four components of a path are read as EMBED's `patient/study/series/SOP.dcm`
-layout and also supply patient, study and series facts, whatever directories
-precede them (EMBED has no fixed parent directory, and 3D paths add a level);
-a path with fewer components supplies none. The layout never decides whether
-an image loads, and a path patient that disagrees with the bound patient is
-reported as `source_patient_path_mismatch`. Explicit UID wins over disagreement with `source_sop_path_mismatch`,
-and the conflicting path UID is not a SOP alias; the supplied path remains a
-location alias for the explicit UID. A row with no explicit ID, no explicit SOP
-and no `<SOP>.dcm` filename is dropped with `unresolved_image_identity`. Derivatives require explicit model IDs and
+`source_paths` stores location aliases. Every identifier comes from a column:
+the SOP UID from `source_sop_instance_uid` (default `SOPInstanceUID_anon`,
+paired with `SOPInstanceUID` in the original space), study and series UIDs from
+`StudyInstanceUID_anon` and `SeriesInstanceUID_anon` (and their original
+partners), and the patient from `patient_id`. A file path is recorded as a
+location alias and never parsed: its filename and directories are not evidence
+of any identifier, whatever layout they follow. A row with neither an explicit
+image ID nor a SOP UID value is not loaded and is reported as
+`unresolved_image_identity`, naming the SOP column it read. EMBED V1c tables
+carry no anonymized UID columns; add `SOPInstanceUID_anon` (and, for study and
+series, `StudyInstanceUID_anon` and `SeriesInstanceUID_anon`) to load them.
+
+ROI coordinates on an image row belong to that row's own image. A separate
+`rois=` row names its image by explicit image ID, by SOP UID column, or by a
+source path already recorded on a registered image (an exact alias match, not
+a parse); it registers a new image only from an image ID or SOP UID, never
+from a path, and otherwise reports `unresolved_roi_identity`. In a two-space
+load an image pairs with its other space by its SOP UID columns, and its
+secondary path, study and series UIDs come from those columns' partners. Derivatives require explicit model IDs and
 `derived_from`; source reload follows the original even after model rekey.
 An update or rekey that would give two original images the same source SOP raises
 ValueError before changing fields or source indexes. The check uses the proposed

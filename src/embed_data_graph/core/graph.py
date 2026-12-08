@@ -1514,7 +1514,7 @@ class DatasetGraph:
         Examples
         --------
         >>> from embed_data_graph import load_embed
-        >>> graph = load_embed(images=[{"acc_anon": "A", "anon_dicom_path": "/d/c/P/S/SE/1.2.dcm",
+        >>> graph = load_embed(images=[{"acc_anon": "A", "SOPInstanceUID_anon": "1.2", "anon_dicom_path": "/d/c/P/S/SE/1.2.dcm",
         ...                             "KVP": "29"}]).graph
         >>> graph.table("images", source_columns=["KVP"])["src.KVP"].tolist()
         ['29']

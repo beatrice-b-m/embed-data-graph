@@ -75,9 +75,10 @@ def test_image_views_without_a_path_reach_the_image_by_its_id():
     assert report.graph.image("D1").height == 10
 
 
-def test_frame_count_reads_number_of_frames_and_path_uids_fill_unbound_columns():
-    two_d, dbt = (load_embed(images=[{"anon_dicom_path": PATH, "FinalImageType": kind, "ImagesInAcquisition": 5,
-                                      "NumberOfFrames": frames}]).graph.images[0]
+def test_frame_count_reads_number_of_frames_and_uids_come_from_their_columns():
+    two_d, dbt = (load_embed(images=[{"SOPInstanceUID_anon": "U1", "anon_dicom_path": PATH, "FinalImageType": kind,
+                                      "ImagesInAcquisition": 5, "NumberOfFrames": frames,
+                                      "StudyInstanceUID_anon": "S", "SeriesInstanceUID_anon": "SE"}]).graph.images[0]
                   for kind, frames in (("2D", 1), ("3D", 7)))
     assert (two_d.frame_count, dbt.frame_count) == (1, 7)
     assert (dbt.study_instance_uid, dbt.series_instance_uid) == ("S", "SE")

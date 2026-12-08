@@ -403,7 +403,9 @@ upstream PACS artifacts and are out of scope (maintainer). Other results:
 - **Paths (K6).** In every table, the last four components are patient, study,
   series and SOP. The parent directory is not `cohortN`. 3D paths add a level
   above the patient, and UID components equal the anonymized UIDs. Parse the
-  last four components and drop the parent check. ◆
+  last four components and drop the parent check. ◆ *Superseded by #63
+  (2026-12): paths are never parsed; identifiers come from UID columns
+  (`SOPInstanceUID_anon` and partners), which V1c needs added.*
 - **Ages (K7).**
   - Exam age tops out at 89. `EXAM_AGE` 1–89 stands; negative ages exist,
     and `validate` flags them.

@@ -9,7 +9,7 @@ def _header(*names):
 
 def test_repeated_header_row_creates_no_image_exam_or_patient():
     rows = [
-        {"empi_anon": "P1", "acc_anon": "A1", "anon_dicom_path": "root/P1/S/SE/I1.dcm"},
+        {"empi_anon": "P1", "acc_anon": "A1", "SOPInstanceUID_anon": "I1", "anon_dicom_path": "root/P1/S/SE/I1.dcm"},
         _header("empi_anon", "acc_anon", "anon_dicom_path"),
     ]
     report = load_embed(images=rows, magview=[_header("empi_anon", "acc_anon", "numfind")])

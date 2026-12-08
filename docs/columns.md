@@ -213,8 +213,8 @@ Key: `entity_key`
 | `height` | integer | view: `whole_number` parser on field `height` (default column `Rows`) |
 | `width` | integer | view: `whole_number` parser on field `width` (default column `Columns`) |
 | `frame_count` | integer | view: `whole_number` parser on field `frame_count` (default column `NumberOfFrames`) |
-| `study_instance_uid` | string | view: `identifier` parser on field `study_instance_uid` |
-| `series_instance_uid` | string | view: `identifier` parser on field `series_instance_uid` |
+| `study_instance_uid` | string | view: `identifier` parser on field `study_instance_uid` (default column `StudyInstanceUID_anon`) |
+| `series_instance_uid` | string | view: `identifier` parser on field `series_instance_uid` (default column `SeriesInstanceUID_anon`) |
 | `coordinate_frame_id` | string | view: `identifier` parser on field `coordinate_frame_id` |
 | `manufacturer` | string | view: `text` parser on field `manufacturer` (default column `Manufacturer`) |
 | `series_description` | string | view: `text` parser on field `series_description` (default column `SeriesDescription`) |

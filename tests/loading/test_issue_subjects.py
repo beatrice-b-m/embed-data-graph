@@ -20,9 +20,6 @@ def test_magview_location_and_duplicate_finding_issues_have_subjects():
 
 def test_image_issues_name_the_image():
     report = load_embed(images=[
-        {"anon_dicom_path": "cohort1/P1/S/SE/U1.dcm", "empi_anon": "P2", "Rows": "tall"},
-        {"anon_dicom_path": "/x/U2.dcm", "SOPInstanceUID": "U3"},
-    ], columns={"images": {"source_sop_instance_uid": "SOPInstanceUID"}})
-    assert subjects(report, "source_patient_path_mismatch") == [("image", "U1")]
+        {"SOPInstanceUID_anon": "U1", "anon_dicom_path": "cohort1/P1/S/SE/U1.dcm", "empi_anon": "P2", "Rows": "tall"},
+    ])
     assert subjects(report, "value_parse") == [("image", "U1")]
-    assert subjects(report, "source_sop_path_mismatch") == [("image", "U3")]

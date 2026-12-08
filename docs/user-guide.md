@@ -404,7 +404,7 @@ from embed_data_graph import DbtForm, ViewModification, load_embed
 (image,) = load_embed(
     images=[
         {
-            "anon_dicom_path": "cohort1/P-004/S/SE/U-004.dcm", "acc_anon": "A-004",
+            "SOPInstanceUID_anon": "U-004", "anon_dicom_path": "cohort1/P-004/S/SE/U-004.dcm", "acc_anon": "A-004",
             "FinalImageType": "3D", "Manufacturer": "HOLOGIC, Inc.",
             "SeriesDescription": "L CC Tomosynthesis Projection",
             "ViewPosition": "CC", "ImageLateralityFinal": "L",
@@ -434,7 +434,7 @@ from embed_data_graph import load_embed
 (image,) = load_embed(
     images=[
         {
-            "anon_dicom_path": "cohort1/P-005/S/SE/U-005.dcm", "acc_anon": "A-005",
+            "SOPInstanceUID_anon": "U-005", "anon_dicom_path": "cohort1/P-005/S/SE/U-005.dcm", "acc_anon": "A-005",
             "FinalImageType": "2D", "ImagerPixelSpacing": "('0.1', '0.1')",
             "BreastImplantPresent": "NO", "SeriesNumber": "71100000.0", "ImagesInAcquisition": "1.0",
         }
@@ -617,13 +617,13 @@ assert len(patient.history_as_of(date(2020, 6, 1), kind="procedure")) == 1
 
 `MammogramImage.image_id` is the mutable model identity. The original
 `source_sop_instance_uid` and `source_paths` are separate source facts.
-EMBED files are named `<SOPInstanceUID>.dcm`, so without a mapped SOP column the
-filename supplies source identity wherever the file is stored. A path that also
-matches the EMBED convention `cohortN/patient/study/series/SOP.dcm` supplies
-patient, study and series context without opening pixels. An explicit SOP UID
-wins if it conflicts with the filename, and the report carries a
-`source_sop_path_mismatch` issue. Relocating a file
-adds a path alias; rekeying the model image does not break source lookup.
+The SOP UID comes from the `SOPInstanceUID_anon` column (its original partner
+`SOPInstanceUID` in the original space), and study and series UIDs from
+`StudyInstanceUID_anon` and `SeriesInstanceUID_anon`. Paths are never parsed:
+a row without a SOP UID or explicit image ID is reported as
+`unresolved_image_identity` instead of being keyed by its filename. EMBED V1c
+image tables need these columns added before their images load. Relocating a
+file adds a path alias; rekeying the model image does not break source lookup.
 
 Image metadata automatically projects its `ROI_coords` collection. A row in
 the explicit `rois` input overrides the automatic collection for the image it
@@ -643,6 +643,7 @@ path = "/data/cohort1/P-001/study-1/series-1/SOP-001.dcm"
 report = load_embed(
     images=[
         {
+            "SOPInstanceUID_anon": "SOP-001",
             "anon_dicom_path": path,
             "ROI_coords": "[(10, 20, 30, 50)]",
             "Rows": 100,
@@ -786,7 +787,7 @@ from embed_data_graph import load_embed
 graph = load_embed(
     images=[
         {
-            "anon_dicom_path": "/data/cohort1/P/study/series/SOP.dcm",
+            "SOPInstanceUID_anon": "SOP", "anon_dicom_path": "/data/cohort1/P/study/series/SOP.dcm",
             "Rows": 100,
             "Columns": 100,
             "ROI_coords": "[(1, 2, 10, 20)]",
@@ -829,8 +830,8 @@ exam = screening.exam("A1")
 
 report = load_embed(
     images=[
-        {"empi_anon": "P1", "acc_anon": "A1", "anon_dicom_path": "cohort1/P1/S/SE/I1.dcm"},
-        {"empi_anon": "P2", "acc_anon": "A2", "anon_dicom_path": "cohort1/P2/S/SE/I2.dcm"},
+        {"empi_anon": "P1", "acc_anon": "A1", "SOPInstanceUID_anon": "I1", "anon_dicom_path": "cohort1/P1/S/SE/I1.dcm"},
+        {"empi_anon": "P2", "acc_anon": "A2", "SOPInstanceUID_anon": "I2", "anon_dicom_path": "cohort1/P2/S/SE/I2.dcm"},
     ],
     into=screening,
     parents="existing",
@@ -866,8 +867,8 @@ from embed_data_graph import DatasetGraph, load_embed
 
 magview = [{"empi_anon": "P1", "empi": "M1", "acc_anon": "A1", "accession": "X1",
             "studydate_anon": "2019-01-04", "studydate": "2019-03-01"}]
-images = [{"anon_dicom_path": "cohort1/P1/1.2/1.3/1.4.dcm",
-           "orig_dicom_path": "/phi/M1/9.2/9.3/9.4.dcm",
+images = [{"SOPInstanceUID_anon": "1.4", "anon_dicom_path": "cohort1/P1/1.2/1.3/1.4.dcm",
+           "SOPInstanceUID": "9.4", "orig_dicom_path": "/phi/M1/9.2/9.3/9.4.dcm",
            "empi_anon": "P1", "PatientID": "M1", "acc_anon": "A1", "AccessionNumber": "X1"}]
 
 graph = load_embed(magview=magview, images=images, spaces=("anon", "orig"),
@@ -1095,7 +1096,7 @@ entity.
 from embed_data_graph import load_embed
 
 graph = load_embed(images=[
-    {"empi_anon": "P1", "acc_anon": "A1", "anon_dicom_path": "/d/cohort1/P1/S1/SE1/1.2.3.dcm",
+    {"empi_anon": "P1", "acc_anon": "A1", "SOPInstanceUID_anon": "1.2.3", "anon_dicom_path": "/d/cohort1/P1/S1/SE1/1.2.3.dcm",
      "PixelSpacing": "(0.07, 0.07)", "KVP": "29"},
 ]).graph
 images = graph.table("images", source_columns=["PixelSpacing", "KVP"])

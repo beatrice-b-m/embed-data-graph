@@ -4,7 +4,6 @@ from __future__ import annotations
 import ast
 from collections import defaultdict
 from numbers import Real
-from pathlib import PurePosixPath
 from typing import Any, Iterable, Mapping, Optional, Tuple
 
 from embed_data_graph.clinical.exams import Exam
@@ -31,10 +30,12 @@ def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mappin
     """
     image_columns, roi_columns = columns["images"], columns["rois"]
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    observed: list[tuple[Mapping[str, Any], dict[str, Any]]] = []
     for row in images:
         observation = _observation(row, image_columns, issues)
         if observation is not None:
             groups[observation["group"]].append(observation)
+            observed.append((row, observation))
     for key, observations in groups.items():
         # Typed fields come from the raw values after routing (views.VIEWS["image"]).
         first = observations[0]
@@ -69,22 +70,24 @@ def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mappin
                     graph.register(Patient(claim))
             record_claims(claims, accession, "images", patient_values)
 
-    # Each ROI row keeps the column map it was read with: image rows use the
-    # image's path and ID bindings, explicit ROI rows use the ROI bindings.
+    # Each ROI row keeps the column map it was read with. An image row's ROIs
+    # belong to that row's own image: there is nothing to match. Explicit ROI
+    # rows name their image by ID or SOP (see _roi_image).
     RoiRow = tuple[Mapping[str, Any], MammogramImage, Mapping[str, Optional[str]]]
     automatic: dict[str, list[RoiRow]] = defaultdict(list)
     explicit: dict[str, list[RoiRow]] = defaultdict(list)
     metadata_roi_columns = dict(roi_columns)
-    for field in ("image_id", "source_path"):
-        if image_columns.get(field) is not None:
-            metadata_roi_columns[field] = image_columns[field]
-    outside: dict[str, list[Mapping[str, Any]]] = {"images": [], "rois": []}
-    for table, rows, target_groups, cmap in (("images", images, automatic, metadata_roi_columns),
-                                             ("rois", rois or [], explicit, roi_columns)):
-        for row in rows:
-            image = _roi_image(row, cmap, image_columns, graph, issues, None if create_images else outside[table])
-            if image is not None:
-                target_groups[image.image_id].append((row, image, cmap))
+    for field in ("image_id", "source_sop_instance_uid", "source_path"):
+        metadata_roi_columns[field] = image_columns.get(field)
+    for row, observation in observed:
+        image = _row_image(observation, graph)
+        if image is not None:
+            automatic[image.image_id].append((row, image, metadata_roi_columns))
+    outside: dict[str, list[Mapping[str, Any]]] = {"rois": []}
+    for row in rois or []:
+        image = _roi_image(row, roi_columns, graph, issues, None if create_images else outside["rois"])
+        if image is not None:
+            explicit[image.image_id].append((row, image, roi_columns))
     if outside["rois"]:
         # Image rows were scoped by the loader; only explicit ROI rows are new here.
         issues.append(outside_graph_issue("rois", len(outside["rois"])))
@@ -115,22 +118,16 @@ def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mappin
 
 
 def _observation(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], issues: list[Issue]) -> Optional[dict[str, Any]]:
+    """An image row's identity, read from its columns only.
+
+    The image is keyed by an explicit image ID or its SOP Instance UID
+    column. Its file path is recorded as an alias, never parsed: a filename
+    or directory is not evidence of a SOP, study, series or patient.
+    """
+
     path = identifier(_mapped(row, columns, "source_path"))
-    # The filename names the SOP wherever the file is stored; the cohort
-    # layout only adds optional patient, study and series facts.
-    path_uid = _path_sop_uid(path)
-    parsed = _parse_embed_path(path)
-    explicit_uid = identifier(_mapped(row, columns, "source_sop_instance_uid"))
+    uid = identifier(_mapped(row, columns, "source_sop_instance_uid"))
     explicit_id = identifier(_mapped(row, columns, "image_id"))
-    uid = explicit_uid or path_uid
-    subject = ("image", explicit_id or uid) if explicit_id or uid else None
-    if explicit_uid and path_uid and explicit_uid != path_uid:
-        _issue(issues, "source_sop_path_mismatch", "Explicit SOP wins over path-derived SOP", subject=subject,
-               explicit_uid=explicit_uid, path_uid=path_uid, path=path)
-    explicit_patient = identifier(_mapped(row, columns, "patient_id"))
-    if explicit_patient and parsed and explicit_patient != parsed["patient_id"]:
-        _issue(issues, "source_patient_path_mismatch", "Explicit patient ID wins over path-derived patient ID", subject=subject,
-               explicit_patient_id=explicit_patient, path_patient_id=parsed["patient_id"], path=path)
     derived = _mapped(row, columns, "derived_from")
     if is_missing(derived):
         derived = None
@@ -139,37 +136,43 @@ def _observation(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], i
         return None
     image_id = explicit_id or uid
     if not image_id:
-        _issue(issues, "unresolved_image_identity", "Image needs an explicit ID, an explicit SOP UID or a source path ending in <SOP>.dcm", path=path)
+        _issue(issues, "unresolved_image_identity",
+               "Image needs an explicit image ID or a SOP Instance UID column value "
+               f"({columns.get('source_sop_instance_uid') or 'unbound'}); its path is never parsed",
+               path=path, column=columns.get("source_sop_instance_uid"))
         return None
     return {"group": image_id if derived is not None else uid or image_id, "image_id": image_id,
             "source_sop_instance_uid": uid, "source_paths": {path} if path else set(), "derived_from": derived,
-            "patient": explicit_patient or (parsed["patient_id"] if parsed else None),
+            "patient": identifier(_mapped(row, columns, "patient_id")),
             "accession": identifier(_mapped(row, columns, "accession"))}
 
 
-def _roi_image(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], image_columns: Mapping[str, Optional[str]], graph: Any,
-               issues: list[Issue], outside: Optional[list[Mapping[str, Any]]] = None) -> Any:
-    """Return the image an ROI row addresses, registering it when absent.
+def _row_image(observation: Mapping[str, Any], graph: Any) -> Any:
+    """The image registered for an observed image row: by ID for a derivative, else by SOP."""
 
-    When ``outside`` is a list, a row that would register a new image is
-    appended to it and None is returned instead.
+    if observation["derived_from"] is None and observation["source_sop_instance_uid"]:
+        return graph.source_image(observation["source_sop_instance_uid"])
+    return graph.image(observation["image_id"])
+
+
+def _roi_image(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], graph: Any,
+               issues: list[Issue], outside: Optional[list[Mapping[str, Any]]] = None) -> Any:
+    """Return the image an explicit ROI row names, registering it when absent.
+
+    The row names its image by an explicit image ID or SOP Instance UID
+    column, or by a source path already recorded on a registered image. A
+    path is matched as a whole recorded value and never parsed, so it never
+    creates an image. When ``outside`` is a list, a row that would register a
+    new image is appended to it and None is returned instead.
     """
     path = identifier(_mapped(row, columns, "source_path"))
     explicit_id = identifier(_mapped(row, columns, "image_id"))
-    uid = identifier(_mapped(row, image_columns, "source_sop_instance_uid"))
-    if explicit_id:
-        image = graph.image(explicit_id)
-        if image is not None:
-            return image
-    if path:
-        image = graph.image_at_path(path)
-        if image is not None:
-            return image
-    uid = uid or _path_sop_uid(path)
-    image = graph.source_image(uid) if uid else None
-    if image is not None:
-        if path:
-            graph.update(image, source_paths=set(image.source_paths) | {path})
+    uid = identifier(_mapped(row, columns, "source_sop_instance_uid"))
+    if explicit_id and (image := graph.image(explicit_id)) is not None:
+        return image
+    if uid and (image := graph.source_image(uid)) is not None:
+        return image
+    if path and (image := graph.image_at_path(path)) is not None:
         return image
     if is_missing(_mapped(row, columns, "coordinates")):
         return None
@@ -178,7 +181,8 @@ def _roi_image(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], ima
         return None
     image_id = explicit_id or uid
     if not image_id:
-        _issue(issues, "unresolved_roi_identity", "ROI collection lacks a usable source image identity")
+        _issue(issues, "unresolved_roi_identity", "ROI row names no registered image and has no image ID or SOP "
+               "Instance UID to register one; its path is never parsed", path=path)
         return None
     try:
         return graph.register(MammogramImage(image_id, source_sop_instance_uid=uid, source_paths={path} if path else ()))
@@ -260,47 +264,6 @@ def _distinct(values: Iterable[Any]) -> list[Any]:
 
 def _literal(value: Any) -> Any:
     return ast.literal_eval(value) if isinstance(value, str) else None if is_missing(value) else value
-
-
-def _path_sop_uid(path: Optional[str]) -> Optional[str]:
-    """Return the SOP UID named by a ``<SOP>.dcm`` filename, whatever its directories.
-
-    The ``.dcm`` suffix is matched case-insensitively. A path with another
-    suffix or an empty stem names no SOP UID.
-    """
-
-    if path is None:
-        return None
-    filename = PurePosixPath(path.replace("\\", "/")).name
-    if not filename.lower().endswith(".dcm") or not filename[:-4].strip():
-        return None
-    return filename[:-4]
-
-
-def _parse_embed_path(path: Optional[str]) -> Optional[dict[str, str]]:
-    """Return patient, study and series facts from a ``.../patient/study/series/SOP.dcm`` path.
-
-    EMBED paths end in these four components in every release and in both
-    identity spaces; the directories above them vary (no ``cohortN`` parent,
-    and 3D paths add a level), so they are not checked. A path with fewer
-    than four components below its root (``/`` or a Windows drive) gives None.
-    These facts are optional context; image identity comes from
-    :func:`_path_sop_uid`, which accepts any directory layout.
-    """
-
-    uid = _path_sop_uid(path)
-    if path is None or uid is None:
-        return None
-    location = PurePosixPath(path.replace("\\", "/"))
-    parts = location.parts[1:] if location.anchor else location.parts
-    if parts and parts[0].endswith(":"):
-        parts = parts[1:]  # a Windows drive is a root, not a directory
-    if len(parts) < 4:
-        return None
-    patient, study, series, _ = parts[-4:]
-    if not all((patient, study, series)):
-        return None
-    return dict(patient_id=patient, study_instance_uid=study, series_instance_uid=series, source_sop_instance_uid=uid)
 
 
 def _issue(issues: list[Issue], code: IssueCode, message: str, *, subject: Optional[Tuple[str, Any]] = None,

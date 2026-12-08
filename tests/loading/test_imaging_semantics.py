@@ -8,7 +8,7 @@ from embed_data_graph import DbtForm, ImageModality, load_embed, validate
 
 def image_row(**fields):
     row = {
-        "anon_dicom_path": "cohort1/P1/S1/SE1/U1.dcm",
+        "SOPInstanceUID_anon": "U1", "anon_dicom_path": "cohort1/P1/S1/SE1/U1.dcm",
         "acc_anon": "A1",
         "empi_anon": "P1",
         "ImageLateralityFinal": "L",

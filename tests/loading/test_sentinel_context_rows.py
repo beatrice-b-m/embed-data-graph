@@ -2,12 +2,12 @@
 
 from embed_data_graph import load_embed
 
-IMAGE = {"empi_anon": "P", "acc_anon": "999", "anon_dicom_path": "/d/cohort1/P/S/SE/1.2.3.dcm",
+IMAGE = {"empi_anon": "P", "acc_anon": "999", "SOPInstanceUID_anon": "1.2.3", "anon_dicom_path": "/d/cohort1/P/S/SE/1.2.3.dcm",
          "ImageLateralityFinal": "L", "ViewPosition": "CC", "ROI_coords": "[(1, 2, 10, 20)]"}
 
 
 def test_image_with_sentinel_accession_loads_without_exam_link():
-    report = load_embed(images=[IMAGE, dict(IMAGE, anon_dicom_path="/d/cohort1/P/S/SE/1.2.4.dcm")])
+    report = load_embed(images=[IMAGE, dict(IMAGE, SOPInstanceUID_anon="1.2.4", anon_dicom_path="/d/cohort1/P/S/SE/1.2.4.dcm")])
     graph = report.graph
     assert len(graph.images) == 2 and graph.exams == ()
     assert all(image.accession_number is None for image in graph.images)

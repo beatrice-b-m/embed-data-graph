@@ -22,6 +22,7 @@ def magview_row(anon="P1", orig="ZZM1", acc="A1", accession="ZZX1"):
 
 def image_row(sop="1.1", orig_sop="ZZS1", **extra):
     return {"anon_dicom_path": f"cohort1/P1/S/SE/{sop}.dcm", "orig_dicom_path": f"o/ZZM1/ZZST/ZZSE/{orig_sop}.dcm",
+            "SOPInstanceUID_anon": sop, "SOPInstanceUID": orig_sop,
             "empi_anon": "P1", "PatientID": "ZZM1", "acc_anon": "A1", "AccessionNumber": "ZZX1", **extra}
 
 
@@ -51,11 +52,11 @@ def test_one_space_tables_join_through_a_later_both_space_table():
     assert graph.exam("ZZX1", space="orig") is graph.exam("A1")
 
     # §7.2 test 8 (P3): an original-only image row finds its patient and exam through the
-    # learned pairs, with no duplicates. A new image has no anonymized path to key by, so
-    # only its path is reported missing.
-    report = load_embed(images=[{"orig_dicom_path": "o/ZZM1/ZZST/ZZSE/ZZS2.dcm", "PatientID": "ZZM1",
+    # learned pairs, with no duplicates. A new image has no anonymized SOP UID to key by, so
+    # only its SOP is reported missing.
+    report = load_embed(images=[{"SOPInstanceUID": "ZZS2", "orig_dicom_path": "o/ZZM1/ZZST/ZZSE/ZZS2.dcm", "PatientID": "ZZM1",
                                  "AccessionNumber": "ZZX1"}], into=graph, spaces=BOTH)
 
     assert [p.patient_id for p in graph.patients] == ["P1"] and [e.accession_number for e in graph.exams] == ["A1"]
     (missing,) = [issue for issue in report.issues if issue.code == "missing_primary_identity"]
-    assert missing.context["columns"] == ("orig_dicom_path",)
+    assert missing.context["columns"] == ("SOPInstanceUID",)

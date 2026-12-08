@@ -18,6 +18,9 @@ def magview_row(anon="P1", orig="M1", acc="A1", accession="X1", **extra):
 
 def image_row(sop="1.1", orig_sop="2.2", anon="P1", orig="M1", acc="A1", accession="X1"):
     return {"anon_dicom_path": f"cohort1/{anon}/S/SE/{sop}.dcm", "orig_dicom_path": f"o/{orig}/OS/OSE/{orig_sop}.dcm",
+            "SOPInstanceUID_anon": sop, "SOPInstanceUID": orig_sop,
+            "StudyInstanceUID_anon": "S", "StudyInstanceUID": "OS",
+            "SeriesInstanceUID_anon": "SE", "SeriesInstanceUID": "OSE",
             "empi_anon": anon, "PatientID": orig, "acc_anon": acc, "AccessionNumber": accession}
 
 
@@ -62,7 +65,7 @@ def test_a_phi_table_needs_the_original_space():
     with pytest.raises(ValueError, match="phi table"):
         load_embed(magview=phi)
     with pytest.raises(ValueError, match="phi table"):
-        load_embed(images=[{"anon_dicom_path": "x/1.dcm"}], table_versions={"images": "phi"})
+        load_embed(images=[{"SOPInstanceUID_anon": "1", "anon_dicom_path": "x/1.dcm"}], table_versions={"images": "phi"})
 
 
 def test_a_phi_table_resolves_through_learned_pairs_only():
@@ -113,7 +116,7 @@ def test_a_placeholder_anonymized_value_with_a_null_original_teaches_no_pair():
 
 
 def test_a_declared_version_that_contradicts_the_columns_warns_and_wins():
-    report = load_embed(images=[{"anon_dicom_path": "c/P/S/SE/1.dcm", "orig_dicom_path": "o/M/S/SE/9.dcm",
+    report = load_embed(images=[{"SOPInstanceUID_anon": "1", "anon_dicom_path": "c/P/S/SE/1.dcm", "SOPInstanceUID": "9", "orig_dicom_path": "o/M/S/SE/9.dcm",
                                  "PatientID": "M"}], table_versions={"images": "anon"})
 
     (mismatch,) = [issue for issue in report.issues if issue.code == "table_version_mismatch"]
@@ -141,7 +144,9 @@ def test_a_column_with_several_original_partners_pairs_none():
     (ambiguous,) = [issue for issue in report.issues if issue.code == "ambiguous_phi_pair"]
     assert ambiguous.context["column"] == "anon_dicom_path"
     assert ambiguous.context["candidates"] == ("orig_dicom_path", "original_dicom_path")
-    assert "orig" not in report.graph.image("1.1").ids
+    # Only the path pairing is ambiguous: the image still pairs by its SOP column.
+    original = report.graph.image("1.1").ids["orig"]
+    assert original.sop_instance_uid == "2.2" and original.paths == frozenset()
     assert report.graph.patient("P1").ids["orig"].patient_id == "M1"
 
 
@@ -235,8 +240,8 @@ def test_site_mrns_are_original_attributes_never_keys():
 
 def test_explicit_original_bindings_are_trusted_as_the_primary_space():
     # The embed-roi-curation shape: original columns bound into a default graph.
-    columns = {"images": {"source_path": "orig_dicom_path", "patient_id": "PatientID",
-                          "accession": "AccessionNumber"}}
+    columns = {"images": {"source_path": "orig_dicom_path", "source_sop_instance_uid": "SOPInstanceUID",
+                          "patient_id": "PatientID", "accession": "AccessionNumber"}}
     report = load_embed(images=[image_row()], columns=columns)
     graph = report.graph
 
