@@ -29,7 +29,7 @@ from embed_data_graph.clinical.incomplete import UnkeyedRegistryEntry, Unresolve
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.primitives import DbtForm, Laterality, ImageModality, ViewModification, ViewPosition
 from embed_data_graph.core.validation import ValidationResult, validate
-from embed_data_graph.core.graph import DatasetGraph
+from embed_data_graph.core.graph import AmbiguousLookupError, DatasetGraph
 from embed_data_graph.core.selection import Selection
 from embed_data_graph.core.source import Issue, IssueSeverity, SourceRef
 from embed_data_graph.core.source_store import Conflict, Provenance, SourceValue, SourceValues
@@ -40,6 +40,7 @@ from embed_data_graph.sources.embed import LoadReport, TableCounts, TableInput, 
 
 __all__ = [
     "AlignmentUnknownError",
+    "AmbiguousLookupError",
     "BreastSide",
     "Code",
     "Conflict",

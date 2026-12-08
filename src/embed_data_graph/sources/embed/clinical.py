@@ -484,7 +484,10 @@ def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns
     replaces the unkeyed snapshot of every patient the rows address,
     including with an empty one once all of a patient's rows carry IDs;
     merge keeps the stored snapshot because unkeyed records cannot be
-    matched to it. The registry group ID is an ordinary attribute.
+    matched to it. The registry group ID is an ordinary attribute, except
+    that rows of one patient and tumor number under different registry
+    groups (here or already in the graph) are never merged: see
+    ``_split_registry``.
     """
 
     grouped: Dict[Tuple[str, str], List[Mapping[str, Any]]] = defaultdict(list)
@@ -506,7 +509,7 @@ def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns
             unkeyed.setdefault(patient_id, [])
     payload_columns = {name: column for name, column in columns.items() if name not in {"patient_id", "record_id"}}
     _apply_unkeyed_registry(state, unkeyed, payload_columns)
-    for key, group in grouped.items():
+    for key, group in _split_registry(state, grouped, payload_columns.get("registry_id")):
         payload, conflicts = _combine([(row, payload_columns) for row in group], state.issues, key, "registry")
         unreadable = date_parse_issue(payload.get("diagnosis_date"), grain="registry", identity=key,
                                       field="diagnosis_date", subject=("registry", key),
@@ -517,7 +520,8 @@ def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns
         entity = state.graph.get("registry", key)
         if entity is None:
             state.graph.register(CancerRegistryEntry(key[0], key[1], payload=payload,
-                                                     registry_id=group_id.get("registry_id")))
+                                                     registry_id=group_id.get("registry_id"),
+                                                     identity_group=key[2] if len(key) == 3 else None))
             continue
         updates = _for_mode(payload, conflicts, state.merge)
         group_id = _for_mode(group_id, conflicts, state.merge)
@@ -528,6 +532,58 @@ def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns
                             issues=state.issues)
         changes: Dict[str, Any] = {"payload": {**current, **updates}, **group_id}
         state.graph._apply_update(entity, changes)
+
+
+def _split_registry(
+    state: _Snapshot, grouped: Mapping[Tuple[str, str], List[Mapping[str, Any]]], group_column: Optional[str]
+) -> List[Tuple[Tuple[str, ...], List[Mapping[str, Any]]]]:
+    """Entry keys for each tumor's rows, never merging tumors of different groups.
+
+    A patient's tumor number is expected to identify one tumor. When rows
+    (in this load, in an entry already split, or, when merging, in a stored
+    entry) put it under several registry groups, each group is a separate
+    tumor: its entry is keyed
+    ``(patient, record, group)``, a stored entry keyed by the pair alone is
+    rekeyed to its group, and rows without a group keep the pair key on
+    their own entry rather than joining one of them. Every value is kept;
+    ``ambiguous_registry_identity`` names the entries. With a single group,
+    rows without one merge into it as before.
+    """
+
+    graph = state.graph
+    result: List[Tuple[Tuple[str, ...], List[Mapping[str, Any]]]] = []
+    for (patient_id, record_id), rows in grouped.items():
+        by_group: Dict[Optional[str], List[Mapping[str, Any]]] = {}
+        for row in rows:
+            by_group.setdefault(_id_at(row, group_column), []).append(row)
+        stored = graph.registry_record_entries(patient_id, record_id)
+        # Refresh rewrites an unsplit entry's values, group included; merge
+        # accumulates, so a stored group unlike the rows' is another tumor.
+        groups = list(dict.fromkeys([*(entry.identity_group or (entry.registry_id if state.merge else None)
+                                       for entry in stored), *by_group]))
+        named = [group for group in groups if group is not None]
+        if len(named) < 2:
+            # A lone stored entry keeps its key, split or not.
+            result.append((stored[0].identity if len(stored) == 1 else (patient_id, record_id), rows))
+            continue
+        for entry in stored:
+            group = entry.registry_id
+            if entry.identity_group is None and group is not None:
+                graph.rekey(entry, identity_group=group)
+        for group, members in by_group.items():
+            key = (patient_id, record_id) if group is None else (patient_id, record_id, group)
+            result.append((key, members))
+        stored_keys: List[Tuple[str, ...]] = [entry.identity for entry in
+                                               graph.registry_record_entries(patient_id, record_id)]
+        keys = tuple(dict.fromkeys([*stored_keys, *(key for key, _ in result[-len(by_group):])]))
+        state.issues.append(issue(
+            "ambiguous_registry_identity",
+            f"Tumor record {record_id!r} of patient {patient_id!r} appears under registry groups "
+            f"{', '.join(map(repr, named))}; each group is kept as its own entry, never merged",
+            subject=("registry", (patient_id, record_id)),
+            context={"grain": "registry", "identity": (patient_id, record_id), "registry_ids": tuple(named),
+                     "candidates": keys, "patient_id": patient_id}))
+    return result
 
 
 def _apply_unkeyed_registry(

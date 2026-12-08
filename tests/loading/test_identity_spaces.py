@@ -4,7 +4,7 @@ import pickle
 
 import pytest
 
-from embed_data_graph import DatasetGraph, load_embed
+from embed_data_graph import AmbiguousLookupError, DatasetGraph, load_embed
 from embed_data_graph.core.identity import SpaceIds
 from embed_data_graph.sources.embed.spaces import classify_columns
 
@@ -151,7 +151,9 @@ def test_an_identifier_paired_with_several_primaries_is_never_chosen():
     graph = load_embed(images=rows, spaces=BOTH).graph
 
     assert graph.exam("A1").ids["orig"].accession == graph.exam("A2").ids["orig"].accession == "X"
-    assert graph.exam("X", space="orig") is None
+    with pytest.raises(AmbiguousLookupError) as raised:  # #60: several, not none
+        graph.exam("X", space="orig")
+    assert {exam.accession_number for exam in raised.value.candidates} == {"A1", "A2"}
 
     report = load_embed(exams=[{"accession": "X", "empi": "M1"}], into=graph, spaces=BOTH,
                         table_versions={"exams": "phi"})
@@ -190,7 +192,9 @@ def test_one_anonymized_accession_with_two_originals_is_ambiguous_both_ways():
     (lookup,) = [issue for issue in report.issues if issue.code == "ambiguous_phi_pair"]
     assert lookup.context["candidates"] == ("X1", "X2")
     assert (lookup.context["space"], lookup.context["partner_space"]) == ("anon", "orig")
-    assert original.exam("A1", space="anon") is None
+    with pytest.raises(AmbiguousLookupError) as raised:
+        original.exam("A1", space="anon")
+    assert {exam.accession_number for exam in raised.value.candidates} == {"X1", "X2"}
 
 
 def test_an_original_primary_graph_keys_by_original_identifiers():

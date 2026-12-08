@@ -1,6 +1,6 @@
 """Static consumer journey: checked by mypy, not executed by pytest."""
 from datetime import date
-from typing import Any, Dict, List, Literal, Mapping, Optional, Set, Tuple
+from typing import Any, Dict, List, Literal, Mapping, Optional, Set, Tuple, Union
 from typing_extensions import assert_type
 
 from mammo_aligner import Alignment, Edge
@@ -23,7 +23,7 @@ from embed_data_graph.clinical.procedures import Procedure, ProcedureIdentity
 from embed_data_graph.clinical.pathology import PathologySeverity
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.primitives import PatientOrientation
-from embed_data_graph import AlignmentUnknownError, RealignedImage
+from embed_data_graph import AlignmentUnknownError, AmbiguousLookupError, RealignedImage
 from embed_data_graph.core.identity import Space, SpaceIds
 from embed_data_graph.sources.embed.spaces import PHI_EXCEPTIONS, TableSpaces, TableVersion, classify_columns
 
@@ -138,7 +138,14 @@ assert_type(Exam("E").unkeyed_findings[0].reported_laterality, Laterality)
 registry_tumor = CancerRegistryEntry("P", "1", registry_id="R")
 assert_type(registry_tumor.record_id, str)
 assert_type(registry_tumor.registry_id, Optional[str])
-assert_type(registry_tumor.identity, Tuple[str, str])
+assert_type(registry_tumor.identity, Union[Tuple[str, str], Tuple[str, str, str]])
+assert_type(registry_tumor.identity_group, Optional[str])
+assert_type(registry_tumor.record_key, Tuple[str, str])
+assert_type(graph.registry_record_entries("P", "1"), Tuple[CancerRegistryEntry, ...])
+try:
+    graph.registry_entry("P", "1")
+except AmbiguousLookupError as ambiguous:
+    assert_type(ambiguous.candidates, Tuple[Any, ...])
 assert_type(registry_tumor.group, Optional[Tuple[str, str]])
 assert_type(registry_tumor.exams, Tuple[Exam, ...])
 assert_type(graph.registry_entry("P", "1"), Optional[CancerRegistryEntry])

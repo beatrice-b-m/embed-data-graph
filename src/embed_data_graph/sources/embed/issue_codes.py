@@ -44,7 +44,7 @@ IssueCode = Literal[
     "incomplete_procedure_identity", "incomplete_pathology_identity",
     "unknown_procedure_laterality", "possible_duplicate_procedure",
     "ambiguous_finding_reference", "incomplete_registry_identity", "incomplete_registry_assignment",
-    "unkeyed_registry_entries", "registry_merge_requires_record_id",
+    "unkeyed_registry_entries", "registry_merge_requires_record_id", "ambiguous_registry_identity",
     "incomplete_medication_history_identity", "incomplete_procedure_history_identity",
     "history_merge_requires_record_id",
     # identity spaces
@@ -85,6 +85,7 @@ ISSUE_SEVERITY: Mapping[str, IssueSeverity] = MappingProxyType({
     "unknown_procedure_laterality": _I, "possible_duplicate_procedure": _W,
     "ambiguous_finding_reference": _E, "incomplete_registry_identity": _E, "incomplete_registry_assignment": _E,
     "unkeyed_registry_entries": _I, "registry_merge_requires_record_id": _W,
+    "ambiguous_registry_identity": _W,
     "incomplete_medication_history_identity": _E, "incomplete_procedure_history_identity": _E,
     "history_merge_requires_record_id": _E,
     "undetermined_table_version": _W, "table_version_mismatch": _W, "ambiguous_phi_pair": _W,

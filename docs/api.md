@@ -48,6 +48,7 @@ checks it against `embed_data_graph.__all__`. Import these names from
 | `Box` | value | Half-open ROI box |
 | `embed_box` | function | Convert a box to EMBED inclusive pixels |
 | `RealignedImage` | value | `image.realigned()`: pixels, ROIs, shape and spacing in a target alignment |
+| `AmbiguousLookupError` | exception | A one-result lookup matched several entities; `candidates` holds them all |
 | `AlignmentUnknownError` | exception | `realigned()` on an image whose alignment is unknown; names the missing inputs |
 | `Code` | value | Source code with its meaning |
 | `Laterality` | enum | Breast side |
@@ -165,7 +166,10 @@ child)`, `update(entity, **fields)`, `rekey(entity, **fields)`, `pop(entity)`,
 many-valued containment and refuses one that is part of the child's key.
 `children`, `parents`, `descendants` and `ancestors` expose the structure.
 
-Lookups return the entity or None: `patient(id)`, `exam(accession)`,
+Lookups return the entity, or None when nothing matches; when several entities
+match, the space-qualified lookups and `registry_entry` raise
+`AmbiguousLookupError` (a `LookupError`) whose `candidates` holds every match,
+rather than choosing one or answering None: `patient(id)`, `exam(accession)`,
 `finding(accession, number)`, `procedure(identity)`, `registry_entry(patient_id, record_id)`, `registry_group(patient_id,
 registry_id)` (a tuple), `image(image_id)`, `roi(image_id, roi_key)`,
 `source_image(sop_uid)` and `image_at_path(path)` (original images by source
@@ -508,6 +512,7 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `incomplete_registry_assignment` | error | identity |
 | `unkeyed_registry_entries` | info | identity |
 | `registry_merge_requires_record_id` | warning | identity |
+| `ambiguous_registry_identity` | warning | identity |
 | `incomplete_medication_history_identity` | error | identity |
 | `incomplete_procedure_history_identity` | error | identity |
 | `history_merge_requires_record_id` | error | identity |
@@ -792,8 +797,10 @@ Registry identity maps `patient_id` to `empi_anon` and the required `record_id`
 to `TUMOR_RECORD_NUMBER`; an entry's key is `(patient_id, record_id)`. The
 optional `registry_id` binds `cancer_outcome_registry_id`, the column MagView's
 pointer names, and is a nullable attribute. A row with no tumor record ID
-is an unkeyed patient record. `graph.registry_entry(patient_id, record_id)` is an
-exact lookup; `graph.registry_group(patient_id, registry_id)` lists the entries a
+is an unkeyed patient record. `graph.registry_entry(patient_id, record_id)` finds
+the patient's entry with that record ID and raises `AmbiguousLookupError` when a
+tumor number collides across registry groups (`ambiguous_registry_identity`;
+`graph.registry_record_entries` lists them); `graph.registry_group(patient_id, registry_id)` lists the entries a
 MagView pointer reaches. `Exam.registry_group_references` holds those
 `(patient_id, registry_id)` pointers, each reaching every registered tumor of
 the group, including later additions; `Exam.registry_references` holds exact

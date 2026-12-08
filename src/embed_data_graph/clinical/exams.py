@@ -145,9 +145,10 @@ class Exam(MutableEntity):
     linked_accessions : iterable of str, optional
         Accessions of exams in the same imaging episode (never prior or
         follow-up exams). Targets may be missing.
-    registry_references : iterable of (str, str), optional
-        Exact registry entry keys ``(patient_id, record_id)``, each naming one
-        tumor record.
+    registry_references : iterable of tuple of str, optional
+        Exact registry entry keys, each naming one tumor record:
+        ``(patient_id, record_id)``, or ``(patient_id, record_id,
+        identity_group)`` for a tumor number shared across registry groups.
     owner_explicit : bool, optional
         Whether ``patient_id`` was chosen explicitly and survives later source
         claims. Default False.
@@ -230,8 +231,8 @@ class Exam(MutableEntity):
     """Source patient claims; not a choice of owner."""
     linked_accessions: Set[str]
     """Accessions of same-episode exams this exam lists."""
-    registry_references: Set[Tuple[str, str]]
-    """Exact registry entry keys ``(patient_id, record_id)``."""
+    registry_references: Set[Tuple[str, ...]]
+    """Exact registry entry keys: ``(patient_id, record_id[, identity_group])``."""
     registry_group_references: Set[Tuple[str, str]]
     """Registry group pointers ``(patient_id, registry_id)``; each reaches every
     entry of that group, including entries registered later."""
@@ -253,7 +254,7 @@ class Exam(MutableEntity):
         patient_age: Optional[float] = None,
         asserted_patient_ids: Optional[Iterable[str]] = None,
         linked_accessions: Optional[Iterable[str]] = None,
-        registry_references: Optional[Iterable[Tuple[str, str]]] = None,
+        registry_references: Optional[Iterable[Tuple[str, ...]]] = None,
         owner_explicit: bool = False,
         metadata: Optional[Mapping[str, Any]] = None,
         source: Optional[SourceRef] = None,

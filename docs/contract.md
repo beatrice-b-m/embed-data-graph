@@ -379,12 +379,21 @@ patient-scoped pathology record ID; finding ambiguity does not supply one.
 ## Registry tumor identity
 
 Registry entries are tumor records keyed by `(patient_id, record_id)`, the
-patient and `TUMOR_RECORD_NUMBER`, which is unique per patient. The registry
-group ID `cancer_outcome_registry_id` is a nullable attribute, never part of the
-key: it is often missing, and several tumors can share it. A row without a
-tumor record ID is an unkeyed record of its patient and is never matched to a
-keyed entry. Rows sharing a key are one entry; their disagreeing values become
-`conflicting_value`, never a second entry.
+patient and `TUMOR_RECORD_NUMBER`, expected to be unique per patient. The
+registry group ID `cancer_outcome_registry_id` is a nullable attribute: it is
+often missing, and several tumors can share it. A row without a tumor record
+ID is an unkeyed record of its patient and is never matched to a keyed entry.
+Rows sharing a key and a group (or with no group) are one entry; their
+disagreeing values become `conflicting_value`.
+
+Rows of one patient and tumor number under different non-null registry groups
+are different tumors sharing an identity, and are never merged. Each group's
+entry is keyed `(patient_id, record_id, identity_group)` with
+`identity_group` set to its group ID, an entry stored under the pair is
+rekeyed to its group, and rows without a group keep the pair key on their own
+entry. The load reports WARNING `ambiguous_registry_identity` naming the
+entries. On a merge load a stored entry's group counts; on a refresh load
+only an entry already split does, so refresh still rewrites a group ID.
 
 MagView's pointer is a group pointer `(patient_id, registry_id)` stored in
 `Exam.registry_group_references`. It reaches every registered entry of that
@@ -393,8 +402,11 @@ tumors. Exact entry keys live in `Exam.registry_references`. Pointer
 resolution is independent of load order and updates when tumors arrive, change
 group, or are removed. Unmatched pointers stay visible.
 
-`registry_entry(patient_id, record_id)` is an exact lookup and
-`registry_group(patient_id, registry_id)` lists a group. Rekeying a tumor
+`registry_entry(patient_id, record_id)` finds the one entry with that patient
+and record ID, None when there is none, and raises `AmbiguousLookupError`
+(with every entry as `candidates`) when there are several;
+`registry_record_entries(patient_id, record_id)` lists them without raising,
+and `registry_group(patient_id, registry_id)` lists a group. Rekeying a tumor
 updates exact references; a group pointer follows the group ID. Detaching one
 tumor reached through a group pointer replaces that pointer with exact
 references to the group's other current tumors. Copies preserve the reference

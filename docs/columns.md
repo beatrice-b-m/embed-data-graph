@@ -190,6 +190,7 @@ Key: `entity_key`
 | `progesterone_receptor_meaning` | string | typed by its adapter |
 | `her2` | string | typed by its adapter |
 | `her2_meaning` | string | typed by its adapter |
+| `identity_group` | string | structural: identity, ownership or completeness |
 
 ## images
 
@@ -405,6 +406,7 @@ Key: `record_key`
 | `progesterone_receptor_meaning` | string |
 | `her2` | string |
 | `her2_meaning` | string |
+| `identity_group` | string |
 | `raw_severity` | scalar |
 | `mass` | string |
 | `mass_meaning` | string |
