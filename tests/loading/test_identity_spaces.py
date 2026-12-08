@@ -33,7 +33,7 @@ def test_both_spaces_key_the_primary_and_index_the_other():
     patient, exam, image = graph.patient("P1"), graph.exam("A1"), graph.image("1.1")
     assert patient.ids["orig"].patient_id == "M1"
     assert exam.ids["orig"].accession == "X1"
-    assert image.ids["orig"] == SpaceIds("orig", patient_id="M1", sop_instance_uid="2.2",
+    assert image.ids["orig"] == SpaceIds("orig", patient_id="M1", accession="X1", sop_instance_uid="2.2",
                                          paths=frozenset({"o/M1/OS/OSE/2.2.dcm"}),
                                          study_instance_uid="OS", series_instance_uid="OSE")
     assert graph.patient("M1", space="orig") is patient and graph.patient("M1") is None
@@ -257,3 +257,34 @@ def test_partitions_keep_the_primary_space_label_and_secondary_indexes():
     assert parts["M2"].patient("M2", space="orig").patient_id == "P2"
     assert parts["M2"].patient("M1", space="orig") is None
     assert parts["M1"].contains_phi and parts["M1"].primary_space == "anon"
+
+
+def test_each_image_keeps_its_own_paired_accession_when_the_exam_pairing_is_ambiguous():
+    # #62: one original accession pairs with two anonymized ones; the exam's
+    # pair stays unknown, but each image row names exactly one.
+    rows = [image_row(sop="1.1", orig_sop="2.1", acc="A1"), image_row(sop="1.2", orig_sop="2.2", acc="A2")]
+    report = load_embed(images=rows, into=DatasetGraph(primary_space="orig"), spaces=BOTH)
+    graph = report.graph
+    assert [issue.context["field"] for issue in report.issues if issue.code == "ambiguous_phi_pair"] == [
+        "ids.anon.accession"]
+    assert graph.exam("X1").ids.get("anon") is None or graph.exam("X1").ids["anon"].accession is None
+    assert [image.ids["anon"].accession for image in graph.images] == ["A1", "A2"]
+
+
+def test_rows_of_one_image_naming_two_paired_accessions_leave_it_unknown():
+    rows = [image_row(accession="X1"), image_row(accession="X2")]
+    report = load_embed(images=rows, spaces=BOTH)
+    (image,) = report.graph.images
+    assert image.ids["orig"].accession is None
+    (conflict,) = [issue for issue in report.issues
+                   if issue.code == "conflicting_value" and issue.context["field"] == "ids.orig.accession"]
+    assert conflict.context["values"] == ["X1", "X2"]
+
+
+def test_a_merge_that_names_another_paired_accession_leaves_it_unknown():
+    graph = load_embed(images=[image_row(accession="X1")], spaces=BOTH).graph
+    report = load_embed(images=[image_row(accession="X2")], into=graph, spaces=BOTH, mode="merge")
+    assert graph.image("1.1").ids["orig"].accession is None
+    assert [(issue.context["grain"], issue.context["reason"]) for issue in report.issues
+            if issue.code == "conflicting_value" and issue.context["field"] == "ids.orig.accession"] == [
+        ("exam", "merge"), ("image", "merge")]

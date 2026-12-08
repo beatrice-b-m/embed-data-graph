@@ -56,6 +56,8 @@ class SpacePlan:
     learn: bool
     pairs: dict[str, dict[str, set[str]]] = field(default_factory=lambda: {kind: {} for kind in _ROLE})
     image_patients: dict[str, set[str]] = field(default_factory=dict)
+    # Primary image path -> the secondary accessions its own rows name.
+    image_accessions: dict[str, set[str]] = field(default_factory=dict)
     # For the level router: each row as read (after the unrequested-space
     # drop, before the rewrite) by ordinal, and each table's column spaces
     # with its original-to-anonymized partner names.
@@ -226,15 +228,16 @@ def _apply_image_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issu
     from embed_data_graph.sources.embed.imaging import _parse_embed_path, _path_sop_uid
 
     space = plan.secondary
-    images: dict[int, tuple[Any, set[str], set[str]]] = {}
+    images: dict[int, tuple[Any, set[str], set[str], set[str]]] = {}
     for primary_path, secondaries in sorted(plan.pairs["image"].items()):
         image = graph.image_at_path(primary_path)
         if image is None:
             continue
-        _, paths, patients = images.setdefault(id(image), (image, set(), set()))
+        _, paths, patients, accessions = images.setdefault(id(image), (image, set(), set(), set()))
         paths.update(secondaries)
         patients.update(plan.image_patients.get(primary_path, ()))
-    for image, paths, patients in images.values():
+        accessions.update(plan.image_accessions.get(primary_path, ()))
+    for image, paths, patients, accessions in images.values():
         current = image._space_ids.get(space)
         if mode == "merge" and current is not None:
             paths = paths | set(current.paths)
@@ -246,8 +249,20 @@ def _apply_image_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issu
             continue
         parsed = _parse_embed_path(min(paths)) or {}
         patient = sorted(patients)[0] if len(patients) == 1 else parsed.get("patient_id")
+        # The image's own rows name its accession in this space, whatever the
+        # exam-level pairing concludes (one original accession can pair with
+        # several anonymized ones). Rows or a merge that disagree leave it unknown.
+        accession = sorted(accessions)[0] if len(accessions) == 1 else None
+        if len(accessions) > 1:
+            _conflict(issues, "image", image.key, space, "accession", sorted(accessions), "rows")
+        elif (accession is not None and mode == "merge" and current is not None
+              and current.accession is not None and current.accession != accession):
+            _conflict(issues, "image", image.key, space, "accession", [current.accession, accession], "merge")
+            accession = None
+        elif accession is None and mode == "merge" and current is not None:
+            accession = current.accession
         graph._set_space_ids(image, SpaceIds(
-            space, patient_id=patient, sop_instance_uid=uids[0], paths=frozenset(paths),
+            space, patient_id=patient, accession=accession, sop_instance_uid=uids[0], paths=frozenset(paths),
             study_instance_uid=parsed.get("study_instance_uid"),
             series_instance_uid=parsed.get("series_instance_uid")))
 
@@ -349,6 +364,7 @@ def _learn(rows: list[Any], slots: list[_Slot], plan: SpacePlan) -> None:
     learning = [slot for slot in slots if slot.kind is not None and slot.read is not None
                 and slot.secondary is not None]
     patient_slot = next((slot for slot in learning if slot.kind == "patient"), None)
+    exam_slot = next((slot for slot in learning if slot.kind == "exam"), None)
     for row in rows:
         for slot in learning:
             primary_value = identifier(cell(row.mapping, slot.read))
@@ -360,6 +376,10 @@ def _learn(rows: list[Any], slots: list[_Slot], plan: SpacePlan) -> None:
                 patient = identifier(cell(row.mapping, patient_slot.secondary))
                 if patient is not None:
                     plan.image_patients.setdefault(primary_value, set()).add(patient)
+            if slot.kind == "image" and exam_slot is not None:
+                accession = identifier(cell(row.mapping, exam_slot.secondary))
+                if accession is not None:
+                    plan.image_accessions.setdefault(primary_value, set()).add(accession)
 
 
 def _call_reverse(plan: SpacePlan, kind: str) -> dict[str, set[str]]:

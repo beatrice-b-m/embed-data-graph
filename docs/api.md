@@ -243,7 +243,10 @@ assert graph.exam("X1") is None and graph.contains_phi
 `space=`. A value equal in both spaces finds each space's own entity. A
 secondary identifier several entities hold (one original image accession
 paired with several `acc_anon`) is kept on each, and a lookup by it returns
-None rather than choosing. `contains_phi` is True for an `orig`-primary graph,
+None rather than choosing. An image also keeps the accession its own rows name
+in the other space (`image.ids["anon"].accession` is that row's `acc_anon`), even
+when its exam's pair is ambiguous; rows of one image that name different
+accessions leave it None with `conflicting_value` (`field="ids.<space>.accession"`). `contains_phi` is True for an `orig`-primary graph,
 while any entity holds original identifiers, and once a load read original
 columns into the graph or the graph it was copied from; pickle, partitions and
 selections keep it and `primary_space`.
