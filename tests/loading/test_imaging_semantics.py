@@ -2,7 +2,7 @@
 
 import pytest
 
-from embed_data_graph import DbtForm, ImageModality, load_embed
+from embed_data_graph import DbtForm, ImageModality, load_embed, validate
 
 
 def image_row(**fields):
@@ -17,12 +17,38 @@ def image_row(**fields):
     return row
 
 
-@pytest.mark.parametrize("final_type, modality", [("3D", ImageModality.DBT), ("2D", ImageModality.FFDM)])
-def test_images_in_acquisition_is_never_the_frame_count(final_type, modality):
-    # D-d: ImagesInAcquisition is 1 for GE DBT and counts slices for Siemens.
-    (image,) = load_embed(images=[image_row(FinalImageType=final_type)]).graph.images
-    assert image.modality is modality
+def test_images_in_acquisition_is_the_frame_count_of_a_dbt_image():
+    # #61: the V1c frame count of a DBT image is ImagesInAcquisition.
+    report = load_embed(images=[image_row(FinalImageType="3D")])
+    (image,) = report.graph.images
+    assert image.modality is ImageModality.DBT
+    assert (image.frame_count, image.images_in_acquisition) == (60, 60)
+    assert not [issue for issue in report.issues if issue.code == "unknown_frame_count"]
+
+
+def test_images_in_acquisition_is_not_a_frame_count_for_2d_images():
+    (image,) = load_embed(images=[image_row(FinalImageType="2D")]).graph.images
+    assert image.modality is ImageModality.FFDM
     assert (image.frame_count, image.images_in_acquisition) == (None, 60)
+
+
+@pytest.mark.parametrize("fields, reason", [
+    ({"ImagesInAcquisition": 1, "Manufacturer": "GE MEDICAL SYSTEMS"}, "images_in_acquisition_one"),
+    ({"Manufacturer": "Siemens Healthineers"}, "per_slice_files"),
+])
+def test_dbt_layouts_without_a_file_frame_count_stay_unknown_and_are_reported(fields, reason):
+    report = load_embed(images=[image_row(FinalImageType="3D", **fields)])
+    (image,) = report.graph.images
+    assert image.frame_count is None
+    (found,) = [issue for issue in report.issues if issue.code == "unknown_frame_count"]
+    assert (found.severity.value, found.context["reason"]) == ("info", reason)
+
+
+def test_dbt_frame_count_enables_the_roi_frame_range_check():
+    graph = load_embed(images=[image_row(FinalImageType="3D", Rows=100, Columns=100,
+                                         ROI_coords="[(1, 2, 10, 20)]", ROI_frames="[[59, 60]]")]).graph
+    (bounds,) = [issue for issue in validate(graph).issues if issue.code == "roi_frame_bounds"]
+    assert bounds.context["frame"] == 60
 
 
 def test_number_of_frames_is_the_frame_count():

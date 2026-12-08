@@ -349,7 +349,7 @@
     "derived_from": null,
     "derived_image_type": "3D",
     "dicom_image_type": null,
-    "frame_count": null,
+    "frame_count": 60,
     "height": 2457,
     "image_id": "1.2.4",
     "imager_pixel_spacing": null,
@@ -1345,7 +1345,7 @@
     "derived_image_type": "3D",
     "dicom_image_type": null,
     "entity_key": "[\"str\",\"1.2.4\"]",
-    "frame_count": null,
+    "frame_count": 60,
     "height": 2457,
     "image_id": "1.2.4",
     "imager_pixel_spacing_column": null,
@@ -3460,7 +3460,7 @@
     "entity_key": "[\"str\",\"1.2.4\"]",
     "field": "/frame_count",
     "kind": "image",
-    "value": null
+    "value": 60
    },
    {
     "entity_key": "[\"str\",\"1.2.4\"]",

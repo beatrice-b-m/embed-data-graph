@@ -74,8 +74,13 @@ class MammogramImage(MutableEntity):
         Stored-frame width in pixels, the DICOM ``Columns``; same frame as
         ``height``. None means unknown. Default: None.
     frame_count : Optional[int], optional
-        Number of frames in the file, DICOM ``NumberOfFrames``; None means
-        unknown. Never read from ``ImagesInAcquisition``. Default: None.
+        Number of frames in the file; None means unknown. ``load_embed``
+        reads DICOM ``NumberOfFrames`` when populated, otherwise a DBT
+        image's ``ImagesInAcquisition`` (the V1c frame count). It stays None
+        for DBT rows whose ``ImagesInAcquisition`` is not the file's frame
+        count (1, as GE DBT writes it; Siemens one-file-per-slice DBT), with
+        an ``unknown_frame_count`` issue. ROI frame indices are zero-based and
+        less than this count. Default: None.
     accession_number : Optional[str], optional
         Non-empty exam accession identifying the clinical examination. Default:
         None.
@@ -115,8 +120,9 @@ class MammogramImage(MutableEntity):
         It keeps every source view, so it is the value to give orientation
         tools such as mammo-aligner (DICOM ``ViewPosition``). Default: None.
     images_in_acquisition : Optional[int], optional
-        DICOM ``ImagesInAcquisition`` as recorded. It is not a frame count:
-        it is 1 for GE DBT and counts slices for Siemens. Default: None.
+        DICOM ``ImagesInAcquisition`` as recorded, for every image type. On
+        DBT images ``load_embed`` also uses it as ``frame_count``; read
+        ``frame_count`` for the stack depth. Default: None.
     pixel_spacing : Optional[Tuple[float, float]], optional
         DICOM ``PixelSpacing`` as ``(row, column)`` mm in the stored frame;
         None when absent. Default: None.
@@ -190,7 +196,7 @@ class MammogramImage(MutableEntity):
     width: Optional[int]
     """Stored-frame width (DICOM ``Columns``), not an aligned shape; None means unknown."""
     frame_count: Optional[int]
-    """DICOM ``NumberOfFrames``; None means unknown. Never ``ImagesInAcquisition``."""
+    """Frames in the file: ``NumberOfFrames``, else a DBT image's ``ImagesInAcquisition``; None if unknown."""
     accession_number: Optional[str]
     """Non-empty exam accession identifying the clinical examination. Default: None."""
     patient_id: Optional[str]
@@ -223,7 +229,7 @@ class MammogramImage(MutableEntity):
     """View-position text as supplied, trimmed and uppercased; None when absent.
     Pass this, not ``view_position``, to orientation tools."""
     images_in_acquisition: Optional[int]
-    """DICOM ``ImagesInAcquisition`` as recorded; not a frame count."""
+    """DICOM ``ImagesInAcquisition`` as recorded; ``frame_count`` is the stack depth to read."""
     pixel_spacing: Optional[Tuple[float, float]]
     """DICOM ``PixelSpacing``, ``(row, column)`` mm in the stored frame; None when absent."""
     imager_pixel_spacing: Optional[Tuple[float, float]]

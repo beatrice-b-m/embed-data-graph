@@ -515,6 +515,7 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `unknown_procedure_history_result` | warning | values |
 | `unknown_cancer_history_subject` | warning | values |
 | `exceptional_finding_distance` | warning | values |
+| `unknown_frame_count` | info | values |
 | `unsupported_laterality` | warning | MagView location |
 | `unknown_location_code` | warning | MagView location |
 | `unknown_depth_code` | warning | MagView location |
@@ -680,10 +681,12 @@ sentinels such as -1 and 999999999 are kept as recorded);
 `spacing_between_slices` (mm) as numbers; and `images_in_acquisition`. An
 absent column leaves its attribute None (v1 Hologic DBT has no spacing; GE 2D
 has only `ImagerPixelSpacing`), and a populated value the parser cannot read is
-None with `value_parse`. `frame_count` is DICOM `NumberOfFrames`, None when the
-column is absent: `ImagesInAcquisition` is not a frame count outside Hologic v1
-(it is 1 for GE DBT and counts Siemens slices), so it is only
-`images_in_acquisition`. `core.parsers` exposes the readers as `PIXEL_SPACING`
+None with `value_parse`. `frame_count` is DICOM `NumberOfFrames` when populated,
+otherwise a DBT image's `ImagesInAcquisition`, the V1c frame count. It stays
+None, with an INFO `unknown_frame_count`, on a DBT row whose
+`ImagesInAcquisition` is 1 (GE DBT) or whose manufacturer is Siemens (one file
+per slice, so the value counts the stack). `images_in_acquisition` keeps the
+recorded value for every image. `core.parsers` exposes the readers as `PIXEL_SPACING`
 (`pixel_spacing`) and `YES_NO`. The supplied
 view text is kept, trimmed and uppercased, as `source_view_position`; a view
 code outside `ViewPosition` (`XCCM`, `AT`, `SPECIMEN` ...) reads as UNKNOWN

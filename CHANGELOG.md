@@ -4,6 +4,10 @@
 
 ### Migration (draft)
 
+| kind | old | new | action | silent | item |
+| --- | --- | --- | --- | --- | --- |
+| behavior | `MammogramImage.frame_count` read only `NumberOfFrames`, which no EMBED table has, so it was None on every EMBED load and frame-range checks (including `validate`'s `roi_frame_bounds`) were skipped (D-d) | it reads `NumberOfFrames` when populated, else a DBT image's `ImagesInAcquisition`, as before 0.4.0; a DBT row with `ImagesInAcquisition` 1 (GE DBT) or a Siemens one-file-per-slice DBT keeps None and reports INFO `unknown_frame_count`; `images_in_acquisition` is unchanged | drop any local `ImagesInAcquisition` fallback and read `frame_count`; expect `roi_frame_bounds` issues for out-of-range ROI frames again | y | #61 |
+
 ## 0.4.1 — 2026-12-04
 
 Source release `v0.4.1`: one tabular fix on top of 0.4.0, plus faster key

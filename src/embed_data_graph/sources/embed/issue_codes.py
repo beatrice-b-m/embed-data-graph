@@ -55,7 +55,7 @@ IssueCode = Literal[
     "unknown_medication_history_category", "unknown_procedure_history_category",
     "unknown_medication_history_code", "unknown_procedure_history_code",
     "unknown_procedure_history_result", "unknown_cancer_history_subject",
-    "exceptional_finding_distance",
+    "exceptional_finding_distance", "unknown_frame_count",
     # MagView location normalization
     "unsupported_laterality", "unknown_location_code", "unknown_depth_code", "conflicting_depth_code",
     "conflicting_clock_code", "conflicting_clock_quadrant", "conflicting_location_category",
@@ -93,7 +93,7 @@ ISSUE_SEVERITY: Mapping[str, IssueSeverity] = MappingProxyType({
     "unknown_medication_history_category": _W, "unknown_procedure_history_category": _W,
     "unknown_medication_history_code": _W, "unknown_procedure_history_code": _W,
     "unknown_procedure_history_result": _W, "unknown_cancer_history_subject": _W,
-    "exceptional_finding_distance": _W,
+    "exceptional_finding_distance": _W, "unknown_frame_count": _I,
     "unsupported_laterality": _W, "unknown_location_code": _W, "unknown_depth_code": _W, "conflicting_depth_code": _W,
     "conflicting_clock_code": _W, "conflicting_clock_quadrant": _W, "conflicting_location_category": _W,
     "conflicting_ml": _W, "conflicting_si": _W, "conflicting_depth": _W,

@@ -71,6 +71,41 @@ def materialize_views(graph: Any, touched: Touched, columns: Mapping[str, Mappin
         _apply(graph, "image", entity, tables, columns, read_columns, merge, issues)
 
 
+def _derive_frame_count(image: Any, values: Dict[str, Any], conflicts: Set[str], issues: List[Issue]) -> None:
+    """Fill a DBT image's ``frame_count`` from ``ImagesInAcquisition`` when ``NumberOfFrames`` gives none.
+
+    ``NumberOfFrames`` wins whenever it is populated. Otherwise a DBT image's
+    ``ImagesInAcquisition`` is its frame count (maintainer-confirmed for V1c),
+    except in two layouts where it is not the file's frame count; those stay
+    unknown and are reported as ``unknown_frame_count`` (INFO):
+
+    - ``ImagesInAcquisition`` 1 on a DBT image (GE DBT), whose file holds many
+      frames;
+    - Siemens DBT, stored one file per slice, where the value counts the stack.
+    """
+
+    if values.get("frame_count") is not None or "frame_count" in conflicts:
+        return
+    if "images_in_acquisition" not in values and "modality" not in values:
+        return  # This load supplied nothing the frame count depends on.
+    if "images_in_acquisition" in conflicts:
+        return
+    count = values.get("images_in_acquisition", image.images_in_acquisition)
+    modality = values.get("modality", image.modality)
+    if count is None or modality is not ImageModality.DBT:
+        return
+    manufacturer = values.get("manufacturer", image.manufacturer) or ""
+    reason = ("images_in_acquisition_one" if count == 1
+              else "per_slice_files" if "SIEMENS" in manufacturer.upper() else None)
+    if reason is None:
+        values["frame_count"] = count
+        return
+    issues.append(issue("unknown_frame_count", "ImagesInAcquisition is not this DBT file's frame count; "
+                        "frame_count stays unknown", subject=("image", image.key),
+                        context=_context("image", image.key, "frame_count", images_in_acquisition=count,
+                                         manufacturer=manufacturer or None, reason=reason)))
+
+
 def _supplied(kind: str, tables: Mapping[str, Mapping[str, Any]], columns: Mapping[str, Mapping[str, Optional[str]]],
               read_columns: Mapping[str, Mapping[str, Optional[str]]], fields: List[str]) -> Dict[str, List[Any]]:
     """Field to every raw candidate this load supplied for it (None for a supplied null)."""
@@ -155,7 +190,7 @@ def _apply(graph: Any, kind: str, entity: Any, tables: Mapping[str, Mapping[str,
         if conflicted:
             conflicts.add(view.attribute)
     if kind == "image":
-        _derive_image(entity, values, conflicts, supplied)
+        _derive_image(entity, values, conflicts, supplied, issues)
     updates = {name: value for name, value in values.items()
                if not merge or name in conflicts or not is_unknown(value)}
     if merge:
@@ -165,13 +200,15 @@ def _apply(graph: Any, kind: str, entity: Any, tables: Mapping[str, Mapping[str,
         graph.update(entity, **updates)
 
 
-def _derive_image(image: Any, values: Dict[str, Any], conflicts: Set[str], supplied: Mapping[str, List[Any]]) -> None:
-    """Image attributes that combine fields: modality and path UIDs."""
+def _derive_image(image: Any, values: Dict[str, Any], conflicts: Set[str], supplied: Mapping[str, List[Any]],
+                  issues: List[Issue]) -> None:
+    """Image attributes that combine fields: modality, the DBT frame count and path UIDs."""
 
     if "derived_image_type" in values or "source_modality" in values:
         inferred = ImageModality.coerce(values.get("derived_image_type"))
         values["modality"] = (inferred if inferred is not ImageModality.UNKNOWN
                               else ImageModality.coerce(values.get("source_modality")))
+    _derive_frame_count(image, values, conflicts, issues)
     from embed_data_graph.sources.embed.imaging import _parse_embed_path
 
     parsed = [found for raw in supplied.get("source_path", ())

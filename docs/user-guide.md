@@ -379,7 +379,7 @@ The supported default map is:
 | `exams` | `accession <- acc_anon`; `patient_id <- empi_anon`; `exam_date <- studydate_anon`; `exam_description <- desc`; `density <- tissueden`; `exam_type <- mg_exam_type`; `visit_type <- vtype`; `modality <- modality_desc`; `patient_age <- age_at_study_anon`; `location_id <- loc_num_anon` (opaque) |
 | `body_measurements` | patient `empi_anon`; required date `collection_date_anon`; `height_inches`, `weight_pounds`, `bmi` as dated attribute observations of the same names |
 | `findings` | `(accession, finding_number) <- (acc_anon, numfind)`; `patient_id <- empi_anon`; `laterality <- side` (a supplied null side is bilateral, like `B`); `assessment <- asses`; `recommendation <- recc`; `location <- location`; `depth <- depth`; `distance <- distance` (negative values are exceptional codes, kept raw only); descriptors `massshape`, `massmargin`, `massdens`, `calcfind`, `calcdistri`, `calcnumber`, `otherfind`, `implanfind` into `finding.descriptors` as source codes; the legacy derived flags `mass`, `asymmetry`, `arch_distortion` and `calc` are unbound |
-| `images` | source path `anon_dicom_path`; patient/accession `empi_anon`/`acc_anon`; laterality/view `ImageLateralityFinal`/`ViewPosition`; modality `Modality`; derived type `FinalImageType`; dimensions `Rows`/`Columns`; frames `NumberOfFrames` (never `ImagesInAcquisition`, which loads as `images_in_acquisition`); spacing `PixelSpacing`/`ImagerPixelSpacing`; `breast_implant_present <- BreastImplantPresent`; `bits_stored`, `series_number`, `instance_number`, `body_part_thickness`, `compression_force`, `slice_thickness`, `spacing_between_slices` from their DICOM keywords; study/series UIDs from the path; `manufacturer <- Manufacturer`; `series_description <- SeriesDescription`; `dicom_image_type <- ImageType`; `view_modifier <- 0_ViewCodeSequence_0_ViewModifierCodeSequence_CodeMeaning`; `spot_magnification <- spot_mag` |
+| `images` | source path `anon_dicom_path`; patient/accession `empi_anon`/`acc_anon`; laterality/view `ImageLateralityFinal`/`ViewPosition`; modality `Modality`; derived type `FinalImageType`; dimensions `Rows`/`Columns`; frames `NumberOfFrames`, else `ImagesInAcquisition` on DBT images (also kept as `images_in_acquisition`); spacing `PixelSpacing`/`ImagerPixelSpacing`; `breast_implant_present <- BreastImplantPresent`; `bits_stored`, `series_number`, `instance_number`, `body_part_thickness`, `compression_force`, `slice_thickness`, `spacing_between_slices` from their DICOM keywords; study/series UIDs from the path; `manufacturer <- Manufacturer`; `series_description <- SeriesDescription`; `dicom_image_type <- ImageType`; `view_modifier <- 0_ViewCodeSequence_0_ViewModifierCodeSequence_CodeMeaning`; `spot_magnification <- spot_mag` |
 | `rois` | source path `anon_dicom_path`; coordinates `ROI_coords`; frame facts `ROI_frames`; depth flag `ROI_depth_derived` |
 | `procedures` | identity `(empi_anon, procdate_anon, type, bside)`; optional accession/finding `(acc_anon, numfind)` |
 | `pathology` | optional record ID, otherwise the procedure `(empi_anon, procdate_anon, type, bside)` plus the finding `(acc_anon, numfind)`; procedure date `procdate_anon`; report date `pdate_anon`; severity `path_severity`; descriptors `path1` through `path10`; biopsy location `loc` (breast-location codes, comma-separated; a location alone creates no pathology); `diagnosis`, `result_category` and `malignant` unbound |
@@ -418,8 +418,10 @@ pair in mm, read from either release's tuple text, and `realigned()` reports
 `pixel_spacing`, else `imager_pixel_spacing`. Either may be None: v1 Hologic
 DBT rows carry neither, and GE 2D rows only `ImagerPixelSpacing`. A missing
 `BreastImplantPresent` is None, never False. `frame_count` reads
-`NumberOfFrames` only; `ImagesInAcquisition` is kept as
-`images_in_acquisition` because it is not a frame count outside Hologic v1.
+`NumberOfFrames`, else a DBT image's `ImagesInAcquisition`; a 2D image's
+`ImagesInAcquisition` is kept only as `images_in_acquisition`. A DBT row whose
+`ImagesInAcquisition` is 1 (GE DBT) or a Siemens one-file-per-slice DBT keeps
+`frame_count` None and reports `unknown_frame_count`.
 
 ```python
 from embed_data_graph import load_embed
