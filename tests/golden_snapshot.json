@@ -881,12 +881,10 @@
      ]
     ],
     "columns": {
-     "laterality": "bside",
      "performed_date": "procdate_anon"
     },
     "missing_fields": [
-     "performed_date",
-     "laterality"
+     "performed_date"
     ],
     "patient_id": "P3"
    },
@@ -903,7 +901,6 @@
      ]
     ],
     "columns": {
-     "laterality": "bside",
      "performed_date": "procdate_anon",
      "procedure_type": "type",
      "record_id": null
@@ -911,8 +908,7 @@
     "missing_fields": [
      "record_id",
      "performed_date",
-     "procedure_type",
-     "laterality"
+     "procedure_type"
     ],
     "patient_id": "P3"
    },
@@ -1396,22 +1392,22 @@
    },
    {
     "code": "incomplete_pathology_identity",
-    "context": "[\"map\",[[\"[\\\"str\\\",\\\"attachment\\\"]\",[\"tuple\",[[\"str\",\"finding\"],[\"tuple\",[[\"str\",\"A4\"],[\"str\",\"1\"]]]]]],[\"[\\\"str\\\",\\\"columns\\\"]\",[\"map\",[[\"[\\\"str\\\",\\\"laterality\\\"]\",[\"str\",\"bside\"]],[\"[\\\"str\\\",\\\"performed_date\\\"]\",[\"str\",\"procdate_anon\"]],[\"[\\\"str\\\",\\\"procedure_type\\\"]\",[\"str\",\"type\"]],[\"[\\\"str\\\",\\\"record_id\\\"]\",[\"NoneType\",null]]]]],[\"[\\\"str\\\",\\\"missing_fields\\\"]\",[\"tuple\",[[\"str\",\"record_id\"],[\"str\",\"performed_date\"],[\"str\",\"procedure_type\"],[\"str\",\"laterality\"]]]],[\"[\\\"str\\\",\\\"patient_id\\\"]\",[\"str\",\"P3\"]]]]",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"attachment\\\"]\",[\"tuple\",[[\"str\",\"finding\"],[\"tuple\",[[\"str\",\"A4\"],[\"str\",\"1\"]]]]]],[\"[\\\"str\\\",\\\"columns\\\"]\",[\"map\",[[\"[\\\"str\\\",\\\"performed_date\\\"]\",[\"str\",\"procdate_anon\"]],[\"[\\\"str\\\",\\\"procedure_type\\\"]\",[\"str\",\"type\"]],[\"[\\\"str\\\",\\\"record_id\\\"]\",[\"NoneType\",null]]]]],[\"[\\\"str\\\",\\\"missing_fields\\\"]\",[\"tuple\",[[\"str\",\"record_id\"],[\"str\",\"performed_date\"],[\"str\",\"procedure_type\"]]]],[\"[\\\"str\\\",\\\"patient_id\\\"]\",[\"str\",\"P3\"]]]]",
     "entity_key": "[\"tuple\",[[\"str\",\"A4\"],[\"str\",\"1\"]]]",
     "field": null,
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"incomplete_pathology_identity\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"attachment\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"finding\\\"],[\\\"tuple\\\",[[\\\"str\\\",\\\"A4\\\"],[\\\"str\\\",\\\"1\\\"]]]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"columns\\\\\\\"]\\\",[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"laterality\\\\\\\"]\\\",[\\\"str\\\",\\\"bside\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"performed_date\\\\\\\"]\\\",[\\\"str\\\",\\\"procdate_anon\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"procedure_type\\\\\\\"]\\\",[\\\"str\\\",\\\"type\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"record_id\\\\\\\"]\\\",[\\\"NoneType\\\",null]]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"missing_fields\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"record_id\\\"],[\\\"str\\\",\\\"performed_date\\\"],[\\\"str\\\",\\\"procedure_type\\\"],[\\\"str\\\",\\\"laterality\\\"]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"patient_id\\\\\\\"]\\\",[\\\"str\\\",\\\"P3\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A4\\\"],[\\\"str\\\",\\\"1\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Clinical record needs explicit identity; missing record_id (unbound), performed_date (procdate_anon), procedure_type (type), laterality (bside)\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"incomplete_pathology_identity\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"attachment\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"finding\\\"],[\\\"tuple\\\",[[\\\"str\\\",\\\"A4\\\"],[\\\"str\\\",\\\"1\\\"]]]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"columns\\\\\\\"]\\\",[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"performed_date\\\\\\\"]\\\",[\\\"str\\\",\\\"procdate_anon\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"procedure_type\\\\\\\"]\\\",[\\\"str\\\",\\\"type\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"record_id\\\\\\\"]\\\",[\\\"NoneType\\\",null]]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"missing_fields\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"record_id\\\"],[\\\"str\\\",\\\"performed_date\\\"],[\\\"str\\\",\\\"procedure_type\\\"]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"patient_id\\\\\\\"]\\\",[\\\"str\\\",\\\"P3\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A4\\\"],[\\\"str\\\",\\\"1\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Clinical record needs explicit identity; missing record_id (unbound), performed_date (procdate_anon), procedure_type (type)\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
     "kind": "finding",
-    "message": "Clinical record needs explicit identity; missing record_id (unbound), performed_date (procdate_anon), procedure_type (type), laterality (bside)",
+    "message": "Clinical record needs explicit identity; missing record_id (unbound), performed_date (procdate_anon), procedure_type (type)",
     "severity": "error"
    },
    {
     "code": "incomplete_procedure_identity",
-    "context": "[\"map\",[[\"[\\\"str\\\",\\\"attachment\\\"]\",[\"tuple\",[[\"str\",\"finding\"],[\"tuple\",[[\"str\",\"A4\"],[\"str\",\"1\"]]]]]],[\"[\\\"str\\\",\\\"columns\\\"]\",[\"map\",[[\"[\\\"str\\\",\\\"laterality\\\"]\",[\"str\",\"bside\"]],[\"[\\\"str\\\",\\\"performed_date\\\"]\",[\"str\",\"procdate_anon\"]]]]],[\"[\\\"str\\\",\\\"missing_fields\\\"]\",[\"tuple\",[[\"str\",\"performed_date\"],[\"str\",\"laterality\"]]]],[\"[\\\"str\\\",\\\"patient_id\\\"]\",[\"str\",\"P3\"]]]]",
+    "context": "[\"map\",[[\"[\\\"str\\\",\\\"attachment\\\"]\",[\"tuple\",[[\"str\",\"finding\"],[\"tuple\",[[\"str\",\"A4\"],[\"str\",\"1\"]]]]]],[\"[\\\"str\\\",\\\"columns\\\"]\",[\"map\",[[\"[\\\"str\\\",\\\"performed_date\\\"]\",[\"str\",\"procdate_anon\"]]]]],[\"[\\\"str\\\",\\\"missing_fields\\\"]\",[\"tuple\",[[\"str\",\"performed_date\"]]]],[\"[\\\"str\\\",\\\"patient_id\\\"]\",[\"str\",\"P3\"]]]]",
     "entity_key": "[\"tuple\",[[\"str\",\"A4\"],[\"str\",\"1\"]]]",
     "field": null,
-    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"incomplete_procedure_identity\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"attachment\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"finding\\\"],[\\\"tuple\\\",[[\\\"str\\\",\\\"A4\\\"],[\\\"str\\\",\\\"1\\\"]]]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"columns\\\\\\\"]\\\",[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"laterality\\\\\\\"]\\\",[\\\"str\\\",\\\"bside\\\"]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"performed_date\\\\\\\"]\\\",[\\\"str\\\",\\\"procdate_anon\\\"]]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"missing_fields\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"performed_date\\\"],[\\\"str\\\",\\\"laterality\\\"]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"patient_id\\\\\\\"]\\\",[\\\"str\\\",\\\"P3\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A4\\\"],[\\\"str\\\",\\\"1\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Clinical record needs explicit identity; missing performed_date (procdate_anon), laterality (bside)\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
+    "issue_key": "[\"map\",[[\"[\\\"str\\\",\\\"code\\\"]\",[\"str\",\"incomplete_procedure_identity\"]],[\"[\\\"str\\\",\\\"context\\\"]\",[\"str\",\"[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"attachment\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"finding\\\"],[\\\"tuple\\\",[[\\\"str\\\",\\\"A4\\\"],[\\\"str\\\",\\\"1\\\"]]]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"columns\\\\\\\"]\\\",[\\\"map\\\",[[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"performed_date\\\\\\\"]\\\",[\\\"str\\\",\\\"procdate_anon\\\"]]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"missing_fields\\\\\\\"]\\\",[\\\"tuple\\\",[[\\\"str\\\",\\\"performed_date\\\"]]]],[\\\"[\\\\\\\"str\\\\\\\",\\\\\\\"patient_id\\\\\\\"]\\\",[\\\"str\\\",\\\"P3\\\"]]]]\"]],[\"[\\\"str\\\",\\\"entity_key\\\"]\",[\"str\",\"[\\\"tuple\\\",[[\\\"str\\\",\\\"A4\\\"],[\\\"str\\\",\\\"1\\\"]]]\"]],[\"[\\\"str\\\",\\\"field\\\"]\",[\"NoneType\",null]],[\"[\\\"str\\\",\\\"kind\\\"]\",[\"str\",\"finding\"]],[\"[\\\"str\\\",\\\"message\\\"]\",[\"str\",\"Clinical record needs explicit identity; missing performed_date (procdate_anon)\"]],[\"[\\\"str\\\",\\\"severity\\\"]\",[\"str\",\"error\"]]]]",
     "kind": "finding",
-    "message": "Clinical record needs explicit identity; missing performed_date (procdate_anon), laterality (bside)",
+    "message": "Clinical record needs explicit identity; missing performed_date (procdate_anon)",
     "severity": "error"
    },
    {

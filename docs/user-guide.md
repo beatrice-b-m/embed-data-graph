@@ -116,7 +116,12 @@ finding-to-image or finding-to-ROI association from shared scope.
 
 Collections such as `patient.exams`, `exam.findings`, `image.rois`, and
 `exam.breast_sides` are computed on access from the graph's indexes.
-`exam.breast_sides` lists the sides that have a finding or image;
+`exam.breast_sides` lists the sides that have a finding, image or procedure,
+with each side's `procedures` and `pathology` placed by the procedure's own
+side; whatever cannot be placed (a procedure of unknown side, its pathology,
+pathology attached to the exam, an image without a single side) is listed on
+both sides as `possible_procedures`, `possible_pathology` and
+`possible_images`, never dropped;
 `exam.imaged_laterality` instead says which breasts the exam imaged, derived
 from the exam description alone, never from findings or images:
 
@@ -541,29 +546,31 @@ whether or not an exam is assigned to them. Rows without a tumor record ID are
 assigned to them, and refresh replaces the patient's unkeyed records while merge
 preserves them.
 
-Verified `procedures` use the complete identity `(patient_id, performed_date,
-procedure_type, laterality)`. Incomplete records remain accessible through
-`graph.unresolved_records` rather than becoming one procedure per physical row,
-and the patient their row names reaches them as typed records:
+Verified `procedures` use the identity `(patient_id, performed_date,
+procedure_type, laterality)`. A procedure whose side is missing or unreadable
+keeps laterality UNKNOWN (never the finding side) and stays a procedure, with
+its pathology, so a breast that may have a result is never shown as having
+none; the load reports `unknown_procedure_laterality`, and
+`possible_duplicate_procedure` when a procedure of the same patient, day and
+type has a known side. A row without a patient, date or type remains
+accessible through `graph.unresolved_records` rather than becoming one
+procedure per physical row, and the patient its row names reaches it as a
+typed record:
 
 ```python
-from embed_data_graph import load_embed
+from embed_data_graph import Laterality, load_embed
 
-graph = load_embed(
-    magview=[
-        {
-            "empi_anon": "P-003", "acc_anon": "A-003", "numfind": 1, "side": "L",
-            "procdate_anon": "2021-04-02", "type": "B", "bside": None,
-            "path_severity": 0,
-        }
-    ],
-).graph
-
-patient = graph.patient("P-003")
-assert patient is not None
-(pathology,) = [r for r in patient.unresolved_clinical_records if r.kind == "pathology"]
+row = {"empi_anon": "P-003", "acc_anon": "A-003", "numfind": 1, "side": "L",
+       "procdate_anon": "2021-04-02", "type": "B", "bside": None, "path_severity": 0}
+graph = load_embed(magview=[row]).graph
+(procedure,) = graph.procedures
+assert procedure.identity.laterality is Laterality.UNKNOWN  # never the finding side
+(pathology,) = graph.patient("P-003").pathology
 assert pathology.severity is not None and pathology.severity.name == "INVASIVE_BREAST_CANCER"
-assert pathology.laterality.value == "UNKNOWN"  # never the finding side
+
+undated = load_embed(magview=[{**row, "procdate_anon": None}]).graph
+(record,) = [r for r in undated.patient("P-003").unresolved_clinical_records if r.kind == "pathology"]
+assert record.reason == "incomplete_pathology_identity"
 ```
 Pathology prefers a supplied patient-scoped record ID. Without one, MagView
 pathology is keyed by its procedure: MagView repeats one procedure's result on

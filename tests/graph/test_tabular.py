@@ -188,7 +188,7 @@ def test_invalid_accession_diagnostics_follow_the_patient_into_subsets():
 
 
 @pytest.mark.parametrize("table", ["procedures", "pathology"])
-@pytest.mark.parametrize("missing", ["bside", "procdate_anon"])
+@pytest.mark.parametrize("missing", ["type", "procdate_anon"])
 def test_unresolved_clinical_rows_retain_reported_exam_and_finding(table, missing):
     row = {"empi_anon": "P", "acc_anon": "A2", "numfind": 1, "bside": "R",
            "procdate_anon": "2021-05-01", "type": "B", "path_severity": 0, missing: None}
@@ -241,7 +241,7 @@ def test_unkeyed_finding_projects_same_typed_descriptors_as_keyed_finding():
 @pytest.mark.parametrize("acc, numfind", [("A", 1), (999, None)])
 def test_unresolved_pathology_exposes_raw_severity(acc, numfind):
     graph = load_embed(pathology=[{"empi_anon": "P", "acc_anon": acc, "numfind": numfind, "type": "B",
-                                   "procdate_anon": "2021-05-01", "path_severity": 6}]).graph
+                                   "path_severity": 6}]).graph
     # Invalid accessions also keep a raw wrapper row; the typed record carries the fact.
     records = [r for r in graph.records("unresolved") if r["kind"] == "pathology"]
     assert all(r["severity"] is None for r in records)
@@ -253,8 +253,9 @@ def test_unresolved_pathology_exposes_raw_severity(acc, numfind):
 @pytest.mark.parametrize("acc, numfind", [("A", None), (999, None)])
 def test_unresolved_pathology_projects_descriptor_slots_like_pathology(acc, numfind):
     descriptors = {"path1": "IDC", "path3": "DCIS", "path10": "LYMPHOMA"}
-    base = {"empi_anon": "P", "type": "B", "procdate_anon": "2021-05-01", "path_severity": 0, **descriptors}
-    keyed = load_embed(pathology=[{**base, "acc_anon": "A", "numfind": 1, "side": "L", "bside": "L"}]).graph
+    base = {"empi_anon": "P", "type": "B", "path_severity": 0, **descriptors}
+    keyed = load_embed(pathology=[{**base, "acc_anon": "A", "numfind": 1, "side": "L", "bside": "L",
+                                   "procdate_anon": "2021-05-01"}]).graph
     unkeyed = load_embed(pathology=[{**base, "acc_anon": acc, "numfind": numfind}]).graph
     expected, = keyed.records("pathology")
     records = [r for r in unkeyed.records("unresolved") if r["kind"] == "pathology" and r["descriptor_1"] is not None]

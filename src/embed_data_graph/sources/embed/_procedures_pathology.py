@@ -55,8 +55,10 @@ def normalize_procedure(
     Returns
     -------
     Procedure or None, tuple of Issue
-        Resolved entity only with complete patient/date/type/known-side identity.
-        Missing components produce None and an incomplete_procedure_identity issue.
+        Resolved entity when patient, date and type are present; a missing or
+        unreadable side is kept as UNKNOWN in the identity, never taken from a
+        finding. A missing patient, date or type produces None and an
+        incomplete_procedure_identity issue.
 
     Notes
     -----
@@ -74,10 +76,6 @@ def normalize_procedure(
             ("patient_id", patient_id),
             ("performed_date", performed_date),
             ("procedure_type", procedure_type),
-            (
-                "laterality",
-                None if laterality is Laterality.UNKNOWN else laterality,
-            ),
         )
         if value is None
     )

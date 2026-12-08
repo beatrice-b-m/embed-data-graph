@@ -1,6 +1,8 @@
 """Pathology from MagView rows attaches to its procedure."""
 
-from embed_data_graph import load_embed
+import pytest
+
+from embed_data_graph import Laterality, load_embed
 
 
 def procedure_row(**fields):
@@ -93,33 +95,46 @@ def test_pathology_without_a_finding_uses_the_procedure_key():
 
 
 def test_pathology_without_a_complete_procedure_stays_unresolved():
-    report = load_embed(magview=[procedure_row(bside=None, pdate_anon="2020-01-05")])
+    report = load_embed(magview=[procedure_row(procdate_anon=None, pdate_anon="2020-01-05")])
 
     assert not report.graph.pathology
     assert report.graph.unresolved_records
     assert "incomplete_pathology_identity" in {issue.code for issue in report.issues}
 
 
-def test_cancer_on_a_procedure_without_a_side_is_reachable_from_the_patient():
+def test_cancer_on_a_procedure_without_a_side_stays_a_procedure_of_unknown_side():
+    # #59: an unknown side is uncertainty to show, not a reason to drop the result.
     report = load_embed(magview=[procedure_row(bside=None)])
     graph = report.graph
 
-    records = graph.patient("P1").unresolved_clinical_records
-    (pathology,) = [record for record in records if record.kind == "pathology"]
-    assert graph.procedures == () and graph.pathology == ()
+    (procedure,) = graph.procedures
+    (pathology,) = graph.pathology
+    assert procedure.identity.laterality is Laterality.UNKNOWN
     assert pathology.severity.name == "INVASIVE_BREAST_CANCER"
     assert [d.descriptor.code for d in pathology.descriptors] == ["IDC"]
-    assert pathology.performed_date == "2020-01-02" and pathology.procedure_type.code == "B"
-    assert pathology.patient_id == "P1"
-    issues = [issue for issue in report.issues if issue.code == "incomplete_pathology_identity"]
-    assert issues and issues[0].context["patient_id"] == "P1"
+    assert graph.finding("A1", "1").pathology == graph.patient("P1").pathology == (pathology,)
+    assert graph.patient("P1").unresolved_clinical_records == ()
+    (unknown,) = [issue for issue in report.issues if issue.code == "unknown_procedure_laterality"]
+    assert unknown.context["identity"] == procedure.identity
 
 
 def test_an_unreported_procedure_side_is_never_taken_from_the_finding():
     graph = load_embed(magview=[procedure_row(bside=None, side="R")]).graph
 
-    sides = {record.kind: record.laterality.value for record in graph.patient("P1").unresolved_clinical_records}
-    assert sides == {"procedure": "UNKNOWN", "pathology": "UNKNOWN"}
+    (procedure,) = graph.procedures
+    assert procedure.identity.laterality is Laterality.UNKNOWN
+
+
+@pytest.mark.parametrize("order", ["unknown first", "known first"])
+def test_an_unknown_side_procedure_beside_a_known_side_one_is_kept_and_named(order):
+    unknown, known = procedure_row(bside=None), procedure_row(numfind=2, side="R", bside="R")
+    graph = load_embed(magview=[unknown if order == "unknown first" else known]).graph
+    report = load_embed(magview=[known if order == "unknown first" else unknown], into=graph, mode="merge")
+
+    assert sorted(p.identity.laterality.value for p in graph.procedures) == ["R", "UNKNOWN"]
+    (duplicate,) = [issue for issue in report.issues if issue.code == "possible_duplicate_procedure"]
+    assert duplicate.context["identity"].laterality is Laterality.UNKNOWN
+    assert [c.laterality for c in duplicate.context["candidates"]] == [Laterality.RIGHT]
 
 
 def test_procedures_missing_date_or_type_keep_what_they_report():
@@ -155,7 +170,7 @@ def test_accessionless_unresolved_rows_are_kept_per_patient_and_refresh_per_pati
 
 def test_unresolved_records_travel_with_patient_partitions():
     graph = load_embed(
-        magview=[procedure_row(bside=None)],
+        magview=[procedure_row(procdate_anon=None)],
         procedures=[{"empi_anon": "P1", "procdate_anon": None, "type": "B", "bside": "L"}],
     ).graph
 
@@ -178,7 +193,7 @@ def test_patient_reaches_procedures_and_pathology_not_attached_to_an_exam():
 
 
 def test_patient_view_matches_graph_records_and_follows_refresh():
-    graph = load_embed(pathology=[procedure_row(bside=None)]).graph
+    graph = load_embed(pathology=[procedure_row(procdate_anon=None)]).graph
     patient = graph.patient("P1")
 
     (entry,) = graph.unresolved_records[("clinical", "pathology", ("finding", ("A1", "1")))]

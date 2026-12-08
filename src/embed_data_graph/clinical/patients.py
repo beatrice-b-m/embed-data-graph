@@ -237,7 +237,7 @@ class Patient(MutableEntity):
         --------
         >>> from embed_data_graph import load_embed
         >>> graph = load_embed(pathology=[{"empi_anon": "P1", "acc_anon": "A1", "numfind": 1,
-        ...     "procdate_anon": "2020-01-02", "type": "B", "path_severity": 0}]).graph
+        ...     "type": "B", "path_severity": 0}]).graph
         >>> (record,) = graph.patient("P1").unresolved_clinical_records
         >>> record.severity.name, record.laterality.value
         ('INVASIVE_BREAST_CANCER', 'UNKNOWN')

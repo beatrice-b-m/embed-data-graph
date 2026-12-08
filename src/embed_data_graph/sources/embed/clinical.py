@@ -23,7 +23,7 @@ from embed_data_graph.clinical.exams import Exam
 from embed_data_graph.clinical.incomplete import UnkeyedRegistryEntry, UnresolvedClinicalRecord
 from embed_data_graph.clinical.pathology import CancerRegistryEntry, Pathology, PathologyObservation
 from embed_data_graph.clinical.patients import Patient
-from embed_data_graph.clinical.procedures import Procedure
+from embed_data_graph.clinical.procedures import Procedure, ProcedureIdentity
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.graph import DatasetGraph, Level
 from embed_data_graph.core.parsers import CLINICAL_DAY, ParseError
@@ -148,6 +148,7 @@ def _load_clinical(
             _collect_pathology(state, row, table, columns["pathology"], procedure_rows, pathology_rows)
     for key, group in procedure_rows.items():
         _apply_procedure(state, key, group)
+    _report_unknown_sides(state, procedure_rows)
     for key, pathology_group in pathology_rows.items():
         _apply_pathology(state, key, pathology_group)
     _retain_ambiguous_exam_links(state)
@@ -313,6 +314,45 @@ def _apply_procedure(state: _Snapshot, key: Hashable, group: List[_ProcedureRow]
     graph.update(entity, **updates)
     for item in group:
         _link(graph, "procedure", key, item.attachment)
+
+
+def _report_unknown_sides(state: _Snapshot, procedure_rows: Mapping[Hashable, List[_ProcedureRow]]) -> None:
+    """Report each procedure this load wrote without a readable side.
+
+    It stays a procedure (with its pathology) of unknown side rather than an
+    unresolved record: a breast may have this result. When the graph also
+    holds a procedure of the same patient, day and type with a known side,
+    the two may be one procedure recorded twice; both are kept and named.
+    """
+
+    graph = state.graph
+    unknown: Dict[ProcedureIdentity, None] = {}
+    for key in procedure_rows:
+        if not isinstance(key, ProcedureIdentity):
+            continue
+        if key.laterality is Laterality.UNKNOWN:
+            state.issues.append(issue("unknown_procedure_laterality", "Procedure has no readable side; it is kept "
+                                      "with laterality UNKNOWN and may concern either breast",
+                                      subject=("procedure", key), context={"grain": "procedure", "identity": key}))
+            unknown[key] = None
+        else:
+            # A known side arriving after an unknown-side record of the same procedure.
+            sibling = _with_side(key, Laterality.UNKNOWN)
+            if graph.get("procedure", sibling) is not None:
+                unknown[sibling] = None
+    for key in unknown:
+        known = [identity for identity in (_with_side(key, side) for side in
+                                           (Laterality.LEFT, Laterality.RIGHT, Laterality.BILATERAL))
+                 if graph.get("procedure", identity) is not None]
+        if known:
+            state.issues.append(issue("possible_duplicate_procedure", "A procedure of unknown side shares its "
+                                      "patient, day and type with a procedure of known side; both are kept",
+                                      subject=("procedure", key),
+                                      context={"grain": "procedure", "identity": key, "candidates": tuple(known)}))
+
+
+def _with_side(identity: ProcedureIdentity, side: Laterality) -> ProcedureIdentity:
+    return ProcedureIdentity(identity.patient_id, identity.performed_date, identity.procedure_type, side)
 
 
 def _apply_pathology(state: _Snapshot, key: Hashable, group: List[_PathologyRow]) -> None:

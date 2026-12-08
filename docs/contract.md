@@ -82,7 +82,12 @@ with `ambiguous_finding_reference`. Neither finding side nor biopsy side is used
 to infer these links. Consumers may explicitly attach a resolved clinical entity
 to the intended split finding after reviewing the source.
 
-Procedure identity requires patient, performed date, procedure type, and laterality.
+Procedure identity is patient, performed date, procedure type, and laterality.
+A missing or unreadable side is UNKNOWN in the identity, never taken from a
+finding: the procedure and its pathology stay in the graph and may concern
+either breast (`unknown_procedure_laterality`; `possible_duplicate_procedure`
+when the same patient, day and type also has a known side). A missing patient,
+date or type leaves the row unresolved.
 Pathology uses an explicit patient-scoped record ID or, for MagView rows, the
 identity of the procedure it belongs to (`(empi_anon, procdate_anon, type,
 bside)`). MagView reports pathology per procedure and repeats it on every

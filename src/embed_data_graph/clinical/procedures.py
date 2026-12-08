@@ -36,8 +36,11 @@ class ProcedureIdentity:
         with its meaning; part of the identity, compared by code. Text is
         stored as a Code without meaning, so the attribute is always a Code.
     laterality : Laterality or str
-        Known LEFT, RIGHT or BILATERAL side, coerced to Laterality. UNKNOWN
-        raises ValueError.
+        LEFT, RIGHT or BILATERAL, coerced to Laterality. UNKNOWN (a side the
+        source did not record or that does not read as a side) is a valid
+        part of the identity: the procedure, and its pathology, may concern
+        either breast. ``BreastSide.possible_procedures`` lists it on both
+        sides; it is never assigned a side from its findings.
     """
 
     patient_id: str
@@ -51,7 +54,7 @@ class ProcedureIdentity:
     procedure_type: Code
     """Reported procedure type and its meaning; compared by code."""
     laterality: Laterality
-    """Known LEFT, RIGHT or BILATERAL side. UNKNOWN raises ValueError."""
+    """LEFT, RIGHT, BILATERAL, or UNKNOWN when the source records no readable side."""
 
     def __init__(self, patient_id: str, performed_date: str, procedure_type: Union[Code, str],
                  laterality: Union[Laterality, str]) -> None:
@@ -71,10 +74,7 @@ class ProcedureIdentity:
         if not isinstance(self.procedure_type, (str, Code)) or not str(getattr(self.procedure_type, "code", self.procedure_type)).strip():
             raise ValueError("procedure_type must be a non-empty code")
         object.__setattr__(self, "procedure_type", Code.coerce(self.procedure_type))
-        side = Laterality.coerce(self.laterality)
-        if side is Laterality.UNKNOWN:
-            raise ValueError("Resolved procedure identity requires known laterality")
-        object.__setattr__(self, "laterality", side)
+        object.__setattr__(self, "laterality", Laterality.coerce(self.laterality))
 
     def to_dict(self) -> Dict[str, Any]:
         """Return the identity as JSON-compatible values."""

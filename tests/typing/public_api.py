@@ -19,7 +19,7 @@ from embed_data_graph.core.parsers import DICOM_MULTI_VALUE, PIXEL_SPACING, YES_
 from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding
 from embed_data_graph.clinical.attributes import AttributeResolution
 from embed_data_graph.clinical.histories import CancerHistoryObservation, PatientHistoryObservation
-from embed_data_graph.clinical.procedures import ProcedureIdentity
+from embed_data_graph.clinical.procedures import Procedure, ProcedureIdentity
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.primitives import PatientOrientation
 from embed_data_graph import AlignmentUnknownError, RealignedImage
@@ -157,6 +157,10 @@ assert_type(image.patient, Optional[Patient])
 assert_type(RegionOfInterest((0, 0, 1, 1), "I", "0").image, Optional[MammogramImage])
 assert_type(Pathology(patient_id="P", record_id="r").exams, Tuple[Exam, ...])
 assert_type(Pathology(patient_id="P", record_id="r").procedure_identity, Optional[ProcedureIdentity])
+side_view = Exam("A").breast_sides[Laterality.LEFT]
+assert_type(side_view.procedures, Tuple[Procedure, ...])
+assert_type(side_view.possible_pathology, Tuple[Pathology, ...])
+assert_type(side_view.possible_images, Tuple[MammogramImage, ...])
 assert_type(Finding("A", "1", laterality="L").patient, Optional[Patient])
 
 assert_type(TABLE_NAMES, Tuple[TableName, ...])

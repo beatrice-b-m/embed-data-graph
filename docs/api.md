@@ -35,7 +35,7 @@ checks it against `embed_data_graph.__all__`. Import these names from
 | `Selection` | class | Live entities chosen by `DatasetGraph.select` |
 | `Patient` | entity | Patient keyed by `patient_id` |
 | `Exam` | entity | Exam keyed by accession |
-| `BreastSide` | value | Per-side view of an exam's findings |
+| `BreastSide` | value | Per-side view of an exam's findings, images, procedures and pathology, with what may concern either side |
 | `Finding` | entity | Finding keyed by accession and finding number |
 | `Procedure` | entity | Performed procedure keyed by `ProcedureIdentity` |
 | `ProcedureIdentity` | value | Patient, date, type and side of a procedure |
@@ -500,6 +500,8 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `series_patient_conflict` | error | identity |
 | `unkeyed_merge_requires_identity` | error | identity |
 | `incomplete_procedure_identity` | error | identity |
+| `unknown_procedure_laterality` | info | identity |
+| `possible_duplicate_procedure` | warning | identity |
 | `incomplete_pathology_identity` | error | identity |
 | `ambiguous_finding_reference` | error | identity |
 | `incomplete_registry_identity` | error | identity |
@@ -598,9 +600,11 @@ missing: an unreported procedure side is `Laterality.UNKNOWN` and is never taken
 from the finding side. A row without an accession is kept under
 `("patient", patient_id)` rather than unattached. `patient.unresolved_clinical_records`
 lists the records whose rows name the patient, so a cancer result on a
-procedure without a side, date or type is reachable from the patient, with its
+procedure without a date or type is reachable from the patient, with its
 `incomplete_procedure_identity` or `incomplete_pathology_identity` issue naming
-the patient. `patient.procedures` and `patient.pathology` likewise include
+the patient. A procedure without a side is not unresolved: it is a procedure
+whose `identity.laterality` is UNKNOWN, reached like any other and listed as
+possible on both breast sides (`BreastSide.possible_procedures`). `patient.procedures` and `patient.pathology` likewise include
 resolved procedures and bundles that name the patient but no exam reaches.
 
 `path_severity` loads as `PathologySeverity`, an inverse scale on which 0 is
