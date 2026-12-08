@@ -42,8 +42,9 @@ IssueCode = Literal[
     "duplicate_finding_number", "unexpected_finding_number", "unkeyed_merge_requires_identity",
     "exam_patient_conflict", "series_patient_conflict",
     "incomplete_procedure_identity", "incomplete_pathology_identity",
+    "unknown_procedure_laterality", "possible_duplicate_procedure",
     "ambiguous_finding_reference", "incomplete_registry_identity", "incomplete_registry_assignment",
-    "unkeyed_registry_entries", "registry_merge_requires_record_id",
+    "unkeyed_registry_entries", "registry_merge_requires_record_id", "ambiguous_registry_identity",
     "incomplete_medication_history_identity", "incomplete_procedure_history_identity",
     "history_merge_requires_record_id",
     # identity spaces
@@ -55,14 +56,13 @@ IssueCode = Literal[
     "unknown_medication_history_category", "unknown_procedure_history_category",
     "unknown_medication_history_code", "unknown_procedure_history_code",
     "unknown_procedure_history_result", "unknown_cancer_history_subject",
-    "exceptional_finding_distance",
+    "exceptional_finding_distance", "unknown_frame_count",
     # MagView location normalization
     "unsupported_laterality", "unknown_location_code", "unknown_depth_code", "conflicting_depth_code",
     "conflicting_clock_code", "conflicting_clock_quadrant", "conflicting_location_category",
     "conflicting_ml", "conflicting_si", "conflicting_depth",
     # images and ROIs
     "image_registration_failed", "derivative_requires_image_id", "unresolved_image_identity",
-    "source_sop_path_mismatch", "source_patient_path_mismatch",
     "invalid_roi_collection", "conflicting_roi_collections", "unresolved_roi_identity", "roi_image_collision",
 ]
 """Literal type of every registered code."""
@@ -81,8 +81,10 @@ ISSUE_SEVERITY: Mapping[str, IssueSeverity] = MappingProxyType({
     "duplicate_finding_number": _E, "unexpected_finding_number": _W, "unkeyed_merge_requires_identity": _E,
     "exam_patient_conflict": _E, "series_patient_conflict": _E,
     "incomplete_procedure_identity": _E, "incomplete_pathology_identity": _E,
+    "unknown_procedure_laterality": _I, "possible_duplicate_procedure": _W,
     "ambiguous_finding_reference": _E, "incomplete_registry_identity": _E, "incomplete_registry_assignment": _E,
     "unkeyed_registry_entries": _I, "registry_merge_requires_record_id": _W,
+    "ambiguous_registry_identity": _W,
     "incomplete_medication_history_identity": _E, "incomplete_procedure_history_identity": _E,
     "history_merge_requires_record_id": _E,
     "undetermined_table_version": _W, "table_version_mismatch": _W, "ambiguous_phi_pair": _W,
@@ -93,12 +95,11 @@ ISSUE_SEVERITY: Mapping[str, IssueSeverity] = MappingProxyType({
     "unknown_medication_history_category": _W, "unknown_procedure_history_category": _W,
     "unknown_medication_history_code": _W, "unknown_procedure_history_code": _W,
     "unknown_procedure_history_result": _W, "unknown_cancer_history_subject": _W,
-    "exceptional_finding_distance": _W,
+    "exceptional_finding_distance": _W, "unknown_frame_count": _I,
     "unsupported_laterality": _W, "unknown_location_code": _W, "unknown_depth_code": _W, "conflicting_depth_code": _W,
     "conflicting_clock_code": _W, "conflicting_clock_quadrant": _W, "conflicting_location_category": _W,
     "conflicting_ml": _W, "conflicting_si": _W, "conflicting_depth": _W,
     "image_registration_failed": _E, "derivative_requires_image_id": _E, "unresolved_image_identity": _E,
-    "source_sop_path_mismatch": _E, "source_patient_path_mismatch": _E,
     "invalid_roi_collection": _E, "conflicting_roi_collections": _E,
     "unresolved_roi_identity": _E, "roi_image_collision": _E,
 })

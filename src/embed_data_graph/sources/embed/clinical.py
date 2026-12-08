@@ -23,7 +23,7 @@ from embed_data_graph.clinical.exams import Exam
 from embed_data_graph.clinical.incomplete import UnkeyedRegistryEntry, UnresolvedClinicalRecord
 from embed_data_graph.clinical.pathology import CancerRegistryEntry, Pathology, PathologyObservation
 from embed_data_graph.clinical.patients import Patient
-from embed_data_graph.clinical.procedures import Procedure
+from embed_data_graph.clinical.procedures import Procedure, ProcedureIdentity
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.graph import DatasetGraph, Level
 from embed_data_graph.core.parsers import CLINICAL_DAY, ParseError
@@ -148,6 +148,7 @@ def _load_clinical(
             _collect_pathology(state, row, table, columns["pathology"], procedure_rows, pathology_rows)
     for key, group in procedure_rows.items():
         _apply_procedure(state, key, group)
+    _report_unknown_sides(state, procedure_rows)
     for key, pathology_group in pathology_rows.items():
         _apply_pathology(state, key, pathology_group)
     _retain_ambiguous_exam_links(state)
@@ -273,7 +274,6 @@ def _collect_pathology(
     state.addressed[("clinical", "pathology", _record_attachment(attachment, row, columns))] = None
     procedure, found = normalize_procedure(row, columns)
     _report_parse_issues(state, found)
-    target = attachment[1] if attachment is not None and attachment[0] == "finding" else None
     if procedure is not None:
         # Pathology rows also establish the procedure they were reported for.
         procedure_rows[procedure.identity].append(_ProcedureRow(procedure, attachment, row, {}))
@@ -284,10 +284,12 @@ def _collect_pathology(
     if record_id is not None and patient_id is not None:
         key: Hashable = (patient_id, record_id)
     elif record_id is None and procedure is not None:
-        # One result per procedure x finding (D-b): the reported finding is
-        # part of the key, as the source number. Without a finding the
-        # procedure alone keys it. The report date is an attribute only.
-        key = ("procedure", procedure.identity) if target is None else ("procedure", procedure.identity, target)
+        # One result per procedure (#59): MagView pathology (path1-10,
+        # path_severity) is reported per procedure and repeated on each finding
+        # row the procedure covers, so every row of the procedure describes the
+        # same result. Findings and exams reach it through the procedure, which
+        # the rows link to their findings. The report date is an attribute only.
+        key = ("procedure", procedure.identity)
     else:
         # Neither a (patient_id, record_id) key nor a complete procedure.
         missing = (*(("record_id",) if record_id is None else ("patient_id",)), *_missing_fields(found))
@@ -314,12 +316,52 @@ def _apply_procedure(state: _Snapshot, key: Hashable, group: List[_ProcedureRow]
         _link(graph, "procedure", key, item.attachment)
 
 
+def _report_unknown_sides(state: _Snapshot, procedure_rows: Mapping[Hashable, List[_ProcedureRow]]) -> None:
+    """Report each procedure this load wrote without a readable side.
+
+    It stays a procedure (with its pathology) of unknown side rather than an
+    unresolved record: a breast may have this result. When the graph also
+    holds a procedure of the same patient, day and type with a known side,
+    the two may be one procedure recorded twice; both are kept and named.
+    """
+
+    graph = state.graph
+    unknown: Dict[ProcedureIdentity, None] = {}
+    for key in procedure_rows:
+        if not isinstance(key, ProcedureIdentity):
+            continue
+        if key.laterality is Laterality.UNKNOWN:
+            state.issues.append(issue("unknown_procedure_laterality", "Procedure has no readable side; it is kept "
+                                      "with laterality UNKNOWN and may concern either breast",
+                                      subject=("procedure", key), context={"grain": "procedure", "identity": key}))
+            unknown[key] = None
+        else:
+            # A known side arriving after an unknown-side record of the same procedure.
+            sibling = _with_side(key, Laterality.UNKNOWN)
+            if graph.get("procedure", sibling) is not None:
+                unknown[sibling] = None
+    for key in unknown:
+        known = [identity for identity in (_with_side(key, side) for side in
+                                           (Laterality.LEFT, Laterality.RIGHT, Laterality.BILATERAL))
+                 if graph.get("procedure", identity) is not None]
+        if known:
+            state.issues.append(issue("possible_duplicate_procedure", "A procedure of unknown side shares its "
+                                      "patient, day and type with a procedure of known side; both are kept",
+                                      subject=("procedure", key),
+                                      context={"grain": "procedure", "identity": key, "candidates": tuple(known)}))
+
+
+def _with_side(identity: ProcedureIdentity, side: Laterality) -> ProcedureIdentity:
+    return ProcedureIdentity(identity.patient_id, identity.performed_date, identity.procedure_type, side)
+
+
 def _apply_pathology(state: _Snapshot, key: Hashable, group: List[_PathologyRow]) -> None:
     graph = state.graph
     slots = _descriptor_slots(group)
-    # Several results can share one procedure x finding target (K1). A slot or
-    # severity they disagree on becomes unknown with conflicting_value; every
-    # row's raw value stays in the entity's source values.
+    # The rows of one procedure repeat its result. A slot or severity they
+    # disagree on is a data defect: the typed value becomes unknown with
+    # conflicting_value, and every row's raw value stays in the entity's
+    # source values as the column's conflict candidates.
     for slot, candidates in slots.items():
         if len(candidates) > 1:
             state.issues.append(
@@ -442,7 +484,10 @@ def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns
     replaces the unkeyed snapshot of every patient the rows address,
     including with an empty one once all of a patient's rows carry IDs;
     merge keeps the stored snapshot because unkeyed records cannot be
-    matched to it. The registry group ID is an ordinary attribute.
+    matched to it. The registry group ID is an ordinary attribute, except
+    that rows of one patient and tumor number under different registry
+    groups (here or already in the graph) are never merged: see
+    ``_split_registry``.
     """
 
     grouped: Dict[Tuple[str, str], List[Mapping[str, Any]]] = defaultdict(list)
@@ -464,7 +509,7 @@ def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns
             unkeyed.setdefault(patient_id, [])
     payload_columns = {name: column for name, column in columns.items() if name not in {"patient_id", "record_id"}}
     _apply_unkeyed_registry(state, unkeyed, payload_columns)
-    for key, group in grouped.items():
+    for key, group in _split_registry(state, grouped, payload_columns.get("registry_id")):
         payload, conflicts = _combine([(row, payload_columns) for row in group], state.issues, key, "registry")
         unreadable = date_parse_issue(payload.get("diagnosis_date"), grain="registry", identity=key,
                                       field="diagnosis_date", subject=("registry", key),
@@ -475,7 +520,8 @@ def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns
         entity = state.graph.get("registry", key)
         if entity is None:
             state.graph.register(CancerRegistryEntry(key[0], key[1], payload=payload,
-                                                     registry_id=group_id.get("registry_id")))
+                                                     registry_id=group_id.get("registry_id"),
+                                                     identity_group=key[2] if len(key) == 3 else None))
             continue
         updates = _for_mode(payload, conflicts, state.merge)
         group_id = _for_mode(group_id, conflicts, state.merge)
@@ -486,6 +532,58 @@ def _apply_registry(state: _Snapshot, rows: Iterable[Mapping[str, Any]], columns
                             issues=state.issues)
         changes: Dict[str, Any] = {"payload": {**current, **updates}, **group_id}
         state.graph._apply_update(entity, changes)
+
+
+def _split_registry(
+    state: _Snapshot, grouped: Mapping[Tuple[str, str], List[Mapping[str, Any]]], group_column: Optional[str]
+) -> List[Tuple[Tuple[str, ...], List[Mapping[str, Any]]]]:
+    """Entry keys for each tumor's rows, never merging tumors of different groups.
+
+    A patient's tumor number is expected to identify one tumor. When rows
+    (in this load, in an entry already split, or, when merging, in a stored
+    entry) put it under several registry groups, each group is a separate
+    tumor: its entry is keyed
+    ``(patient, record, group)``, a stored entry keyed by the pair alone is
+    rekeyed to its group, and rows without a group keep the pair key on
+    their own entry rather than joining one of them. Every value is kept;
+    ``ambiguous_registry_identity`` names the entries. With a single group,
+    rows without one merge into it as before.
+    """
+
+    graph = state.graph
+    result: List[Tuple[Tuple[str, ...], List[Mapping[str, Any]]]] = []
+    for (patient_id, record_id), rows in grouped.items():
+        by_group: Dict[Optional[str], List[Mapping[str, Any]]] = {}
+        for row in rows:
+            by_group.setdefault(_id_at(row, group_column), []).append(row)
+        stored = graph.registry_record_entries(patient_id, record_id)
+        # Refresh rewrites an unsplit entry's values, group included; merge
+        # accumulates, so a stored group unlike the rows' is another tumor.
+        groups = list(dict.fromkeys([*(entry.identity_group or (entry.registry_id if state.merge else None)
+                                       for entry in stored), *by_group]))
+        named = [group for group in groups if group is not None]
+        if len(named) < 2:
+            # A lone stored entry keeps its key, split or not.
+            result.append((stored[0].identity if len(stored) == 1 else (patient_id, record_id), rows))
+            continue
+        for entry in stored:
+            group = entry.registry_id
+            if entry.identity_group is None and group is not None:
+                graph.rekey(entry, identity_group=group)
+        for group, members in by_group.items():
+            key = (patient_id, record_id) if group is None else (patient_id, record_id, group)
+            result.append((key, members))
+        stored_keys: List[Tuple[str, ...]] = [entry.identity for entry in
+                                               graph.registry_record_entries(patient_id, record_id)]
+        keys = tuple(dict.fromkeys([*stored_keys, *(key for key, _ in result[-len(by_group):])]))
+        state.issues.append(issue(
+            "ambiguous_registry_identity",
+            f"Tumor record {record_id!r} of patient {patient_id!r} appears under registry groups "
+            f"{', '.join(map(repr, named))}; each group is kept as its own entry, never merged",
+            subject=("registry", (patient_id, record_id)),
+            context={"grain": "registry", "identity": (patient_id, record_id), "registry_ids": tuple(named),
+                     "candidates": keys, "patient_id": patient_id}))
+    return result
 
 
 def _apply_unkeyed_registry(

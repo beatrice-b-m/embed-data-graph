@@ -100,7 +100,7 @@ DEFAULT_COLUMNS: Mapping[str, ColumnMap] = MappingProxyType(
             {
                 "image_id": None,
                 "source_path": "anon_dicom_path",
-                "source_sop_instance_uid": None,
+                "source_sop_instance_uid": "SOPInstanceUID_anon",
                 "derived_from": None,
                 "patient_id": "empi_anon",
                 "accession": "acc_anon",
@@ -111,8 +111,8 @@ DEFAULT_COLUMNS: Mapping[str, ColumnMap] = MappingProxyType(
                 "height": "Rows",
                 "width": "Columns",
                 "frame_count": "NumberOfFrames",
-                "study_instance_uid": None,
-                "series_instance_uid": None,
+                "study_instance_uid": "StudyInstanceUID_anon",
+                "series_instance_uid": "SeriesInstanceUID_anon",
                 "coordinate_frame_id": None,
                 "manufacturer": "Manufacturer",
                 "series_description": "SeriesDescription",
@@ -135,6 +135,7 @@ DEFAULT_COLUMNS: Mapping[str, ColumnMap] = MappingProxyType(
         "rois": MappingProxyType(
             {
                 "image_id": None,
+                "source_sop_instance_uid": "SOPInstanceUID_anon",
                 "source_path": "anon_dicom_path",
                 "roi_key": None,
                 "coordinates": "ROI_coords",

@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from embed_data_graph import load_embed
+from embed_data_graph import Laterality, load_embed
 
 MISSING = [None, float("nan"), np.nan, pd.NA, pd.NaT, "", "   "]
 
@@ -35,13 +35,16 @@ def test_float_identifiers_from_dataframes_match_integer_ones():
 
 
 @pytest.mark.parametrize("missing", MISSING, ids=repr)
-def test_missing_procedure_side_leaves_the_procedure_unresolved(missing):
+def test_missing_procedure_side_keeps_the_procedure_with_unknown_laterality(missing):
+    # #59: a procedure without a side is kept, so its pathology is not lost.
     report = load_embed(
         procedures=[{"empi_anon": "P", "procdate_anon": "2020-01-01", "type": "B", "bside": missing, "acc_anon": "A"}]
     )
 
-    assert not report.graph.procedures
-    assert "incomplete_procedure_identity" in {issue.code for issue in report.issues}
+    (procedure,) = report.graph.procedures
+    assert procedure.identity.laterality is Laterality.UNKNOWN
+    codes = {issue.code for issue in report.issues}
+    assert "unknown_procedure_laterality" in codes and "incomplete_procedure_identity" not in codes
 
 
 @pytest.mark.parametrize("missing", MISSING, ids=repr)

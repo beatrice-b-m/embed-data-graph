@@ -1,6 +1,6 @@
 """Static consumer journey: checked by mypy, not executed by pytest."""
 from datetime import date
-from typing import Any, Dict, List, Literal, Mapping, Optional, Set, Tuple
+from typing import Any, Dict, List, Literal, Mapping, Optional, Set, Tuple, Union
 from typing_extensions import assert_type
 
 from mammo_aligner import Alignment, Edge
@@ -15,14 +15,15 @@ from embed_data_graph.core.tabular import SOURCE_PREFIX, TABLE_NAMES, Scalar, So
 from embed_data_graph.sources.embed.columns import ResolvedTable, resolve_columns
 from embed_data_graph.sources.embed.specs import TABLE_SPECS, ColumnLevel, ColumnRule, EmbedTable, TableSpec
 from embed_data_graph.sources.embed.views import VIEWS, View
-from embed_data_graph.core.parsers import PIXEL_SPACING, YES_NO, Parser, pixel_spacing
+from embed_data_graph.core.parsers import DICOM_MULTI_VALUE, PIXEL_SPACING, YES_NO, Parser, dicom_multi_value, pixel_spacing
 from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, UnkeyedFinding
 from embed_data_graph.clinical.attributes import AttributeResolution
 from embed_data_graph.clinical.histories import CancerHistoryObservation, PatientHistoryObservation
-from embed_data_graph.clinical.procedures import ProcedureIdentity
+from embed_data_graph.clinical.procedures import Procedure, ProcedureIdentity
+from embed_data_graph.clinical.pathology import PathologySeverity
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.primitives import PatientOrientation
-from embed_data_graph import AlignmentUnknownError, RealignedImage
+from embed_data_graph import AlignmentUnknownError, AmbiguousLookupError, RealignedImage
 from embed_data_graph.core.identity import Space, SpaceIds
 from embed_data_graph.sources.embed.spaces import PHI_EXCEPTIONS, TableSpaces, TableVersion, classify_columns
 
@@ -55,6 +56,7 @@ assert_type(graph.select(level="image", predicate=lambda image: image.is_dbt), S
 parts = graph.partition(level="finding", key=lambda finding: finding.laterality)
 assert_type(parts[Laterality.LEFT], DatasetGraph)
 assert_type(graph.partition_by_validation(level="exam"), Tuple[DatasetGraph, DatasetGraph])
+assert_type(graph.empty_like(), DatasetGraph)
 assert_type(load_embed(patients=[{"empi_anon": "P"}], mode="merge"), LoadReport)
 assert_type(load_embed(magview=[{"acc_anon": "A"}], levels={"magview": {"loc": "procedure"}}, release="v1c"),
             LoadReport)
@@ -89,6 +91,9 @@ assert_type(c8_image.imager_pixel_spacing, Optional[Tuple[float, float]])
 assert_type(c8_image.breast_implant_present, Optional[bool])
 assert_type(c8_image.series_number, Optional[int])
 assert_type(c8_image.images_in_acquisition, Optional[int])
+assert_type(c8_image.image_type_values, Tuple[str, ...])
+assert_type(DICOM_MULTI_VALUE, Parser[str])
+assert_type(dicom_multi_value(["ORIGINAL", "PRIMARY"]), Optional[str])
 assert_type(c8_image.compression_force, Optional[float])
 assert_type(PIXEL_SPACING, Parser[Tuple[float, float]])
 assert_type(YES_NO.parse("YES"), Optional[bool])
@@ -133,7 +138,14 @@ assert_type(Exam("E").unkeyed_findings[0].reported_laterality, Laterality)
 registry_tumor = CancerRegistryEntry("P", "1", registry_id="R")
 assert_type(registry_tumor.record_id, str)
 assert_type(registry_tumor.registry_id, Optional[str])
-assert_type(registry_tumor.identity, Tuple[str, str])
+assert_type(registry_tumor.identity, Union[Tuple[str, str], Tuple[str, str, str]])
+assert_type(registry_tumor.identity_group, Optional[str])
+assert_type(registry_tumor.record_key, Tuple[str, str])
+assert_type(graph.registry_record_entries("P", "1"), Tuple[CancerRegistryEntry, ...])
+try:
+    graph.registry_entry("P", "1")
+except AmbiguousLookupError as ambiguous:
+    assert_type(ambiguous.candidates, Tuple[Any, ...])
 assert_type(registry_tumor.group, Optional[Tuple[str, str]])
 assert_type(registry_tumor.exams, Tuple[Exam, ...])
 assert_type(graph.registry_entry("P", "1"), Optional[CancerRegistryEntry])
@@ -152,7 +164,12 @@ assert_type(image.exam, Optional[Exam])
 assert_type(image.patient, Optional[Patient])
 assert_type(RegionOfInterest((0, 0, 1, 1), "I", "0").image, Optional[MammogramImage])
 assert_type(Pathology(patient_id="P", record_id="r").exams, Tuple[Exam, ...])
-assert_type(Pathology(patient_id="P", record_id="r").finding_key, Optional[Tuple[str, str]])
+assert_type(Pathology(patient_id="P", record_id="r").procedure_identity, Optional[ProcedureIdentity])
+side_view = Exam("A").breast_sides[Laterality.LEFT]
+assert_type(Finding("A", "1", laterality="L").most_severe_pathology_severity, Optional[PathologySeverity])
+assert_type(side_view.procedures, Tuple[Procedure, ...])
+assert_type(side_view.possible_pathology, Tuple[Pathology, ...])
+assert_type(side_view.possible_images, Tuple[MammogramImage, ...])
 assert_type(Finding("A", "1", laterality="L").patient, Optional[Patient])
 
 assert_type(TABLE_NAMES, Tuple[TableName, ...])

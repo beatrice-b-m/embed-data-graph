@@ -17,7 +17,7 @@ def main() -> None:
         {"empi_anon": "P1", "empi": "M1", "acc_anon": "A1", "accession": "X1", "numfind": 2,
          "desc": "MG Right", "tissueden": 3.0, "studydate_anon": "2020-01-02"},
     ]
-    images = [{"empi_anon": "P1", "acc_anon": "A1", "anon_dicom_path": "cohort1/P1/1.2/1.3/1.4.dcm",
+    images = [{"empi_anon": "P1", "acc_anon": "A1", "SOPInstanceUID_anon": "1.4", "anon_dicom_path": "cohort1/P1/1.2/1.3/1.4.dcm",
                "PixelSpacing": "('0.07', '0.07')", "KVP": "29"}]
     graph = load_embed(magview=magview, images=images, spaces=("anon", "orig"), release="v1c").graph
     exam = graph.exam("A1")

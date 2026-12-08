@@ -48,6 +48,7 @@ def test_raw_projection_rejects_a_bare_string_and_unknown_spaces():
 
 def image_row(sop="1.1", orig_sop="ZZS1"):
     return {"anon_dicom_path": f"cohort1/P1/S/SE/{sop}.dcm", "orig_dicom_path": f"o/ZZM1/ZZST/ZZSE/{orig_sop}.dcm",
+            "SOPInstanceUID_anon": sop, "SOPInstanceUID": orig_sop,
             "empi_anon": "P1", "PatientID": "ZZM1", "acc_anon": "A1", "AccessionNumber": "ZZX1"}
 
 
@@ -118,7 +119,8 @@ def test_without_space_keeps_the_primary_space():
 
 def test_keys_bound_to_original_columns_keep_the_phi_label():
     # The embed-roi-curation remap: original columns bound as the primary keys.
-    columns = {"images": {"source_path": "orig_dicom_path", "patient_id": "PatientID", "accession": "AccessionNumber"}}
+    columns = {"images": {"source_path": "orig_dicom_path", "source_sop_instance_uid": "SOPInstanceUID",
+                          "patient_id": "PatientID", "accession": "AccessionNumber"}}
     graph = load_embed(images=[image_row()], columns=columns).graph
 
     shared = graph.without_space("orig")

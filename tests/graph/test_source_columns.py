@@ -7,7 +7,7 @@ import pytest
 
 from embed_data_graph import load_embed
 
-_IMAGE = {"empi_anon": "P", "acc_anon": "A", "anon_dicom_path": "/d/c/P/S/SE/1.2.dcm", "KVP": "29",
+_IMAGE = {"empi_anon": "P", "acc_anon": "A", "SOPInstanceUID_anon": "1.2", "anon_dicom_path": "/d/c/P/S/SE/1.2.dcm", "KVP": "29",
           "PixelSpacing": "(0.1, 0.1)"}
 
 
@@ -28,7 +28,7 @@ def test_named_source_columns_are_appended_in_the_order_given():
 
 
 def test_true_adds_every_column_the_projected_entities_hold():
-    graph = load_embed(images=[_IMAGE, {**_IMAGE, "anon_dicom_path": "/d/c/P/S/SE/1.3.dcm", "KVP": None,
+    graph = load_embed(images=[_IMAGE, {**_IMAGE, "SOPInstanceUID_anon": "1.3", "anon_dicom_path": "/d/c/P/S/SE/1.3.dcm", "KVP": None,
                                         "Exposure": "12"}]).graph
     rows = graph.records("images", source_columns=True)
     raw = [name for name in rows[0] if name.startswith("src.")]

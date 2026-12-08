@@ -49,7 +49,11 @@ class SpaceIds:
         Patient identifier (patients, images, and patient-scoped clinical
         entities).
     accession : str or None, optional
-        Accession number (exams and findings).
+        Accession number (exams, findings and images). An image holds the
+        accession its own rows name in this space, even when its exam's pair
+        is ambiguous (one original accession with several anonymized ones);
+        rows or a merge that disagree leave it None with ``conflicting_value``.
+        Image accessions are not indexed for lookups.
     sop_instance_uid : str or None, optional
         SOP Instance UID of an original image: the ``<SOP>.dcm`` filename of
         its path in this space.

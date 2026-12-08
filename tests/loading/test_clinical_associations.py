@@ -117,11 +117,11 @@ def test_repeated_narrow_wide_rows_share_descendants_and_preserve_parent():
             graph.finding("A", "1").procedures[0]
             is graph.finding("A", "2").procedures[0]
         )
-        # D-b: one pathology bundle per procedure and finding.
-        assert {item.finding_key for item in graph.pathology} == {("A", "1"), ("A", "2")}
-        assert len(graph.patient("P").pathology) == 2
-        for item in graph.pathology:
-            assert [d.descriptor.code for d in item.descriptors] == ["ADH", "ADH"]
+        # #59: one pathology bundle per procedure, shared by both findings.
+        (item,) = graph.pathology
+        assert graph.patient("P").pathology == (item,)
+        assert graph.finding("A", "1").pathology == graph.finding("A", "2").pathology == (item,)
+        assert [d.descriptor.code for d in item.descriptors] == ["ADH", "ADH"]
 
 
 def test_fallback_descriptor_conflict_is_a_conflicting_value_on_one_bundle():

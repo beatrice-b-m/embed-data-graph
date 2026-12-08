@@ -190,6 +190,7 @@ Key: `entity_key`
 | `progesterone_receptor_meaning` | string | typed by its adapter |
 | `her2` | string | typed by its adapter |
 | `her2_meaning` | string | typed by its adapter |
+| `identity_group` | string | structural: identity, ownership or completeness |
 
 ## images
 
@@ -212,8 +213,8 @@ Key: `entity_key`
 | `height` | integer | view: `whole_number` parser on field `height` (default column `Rows`) |
 | `width` | integer | view: `whole_number` parser on field `width` (default column `Columns`) |
 | `frame_count` | integer | view: `whole_number` parser on field `frame_count` (default column `NumberOfFrames`) |
-| `study_instance_uid` | string | view: `identifier` parser on field `study_instance_uid` |
-| `series_instance_uid` | string | view: `identifier` parser on field `series_instance_uid` |
+| `study_instance_uid` | string | view: `identifier` parser on field `study_instance_uid` (default column `StudyInstanceUID_anon`) |
+| `series_instance_uid` | string | view: `identifier` parser on field `series_instance_uid` (default column `SeriesInstanceUID_anon`) |
 | `coordinate_frame_id` | string | view: `identifier` parser on field `coordinate_frame_id` |
 | `manufacturer` | string | view: `text` parser on field `manufacturer` (default column `Manufacturer`) |
 | `series_description` | string | view: `text` parser on field `series_description` (default column `SeriesDescription`) |
@@ -235,7 +236,7 @@ Key: `entity_key`
 | `compression_force` | number | view: `number` parser on field `compression_force` (default column `CompressionForce`) |
 | `slice_thickness` | number | view: `number` parser on field `slice_thickness` (default column `SliceThickness`) |
 | `spacing_between_slices` | number | view: `number` parser on field `spacing_between_slices` (default column `SpacingBetweenSlices`) |
-| `dicom_image_type` | string | view: `text` parser on field `dicom_image_type` (default column `ImageType`) |
+| `dicom_image_type` | string | view: `dicom_multi_value` parser on field `dicom_image_type` (default column `ImageType`) |
 | `dbt_form` | string | derived from view attributes on each projection |
 | `view_modification` | string | derived from view attributes on each projection |
 | `recovered_laterality` | string | derived from view attributes on each projection |
@@ -405,6 +406,7 @@ Key: `record_key`
 | `progesterone_receptor_meaning` | string |
 | `her2` | string |
 | `her2_meaning` | string |
+| `identity_group` | string |
 | `raw_severity` | scalar |
 | `mass` | string |
 | `mass_meaning` | string |

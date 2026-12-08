@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import TYPE_CHECKING, Any, Dict, Hashable, Iterable, Mapping, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Hashable, Iterable, Mapping, Optional, Set, Tuple, Union
 
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.dates import parse_clinical_day
@@ -154,11 +154,10 @@ class Pathology(MutableEntity):
 
     Notes
     -----
-    ``patient_id``, ``procedure_identity``, ``finding_key`` and ``record_id``
-    are read-only views of the key. A procedure-keyed bundle sets
-    ``procedure_identity`` (and ``finding_key`` when the key names a finding);
-    a record-keyed one sets ``record_id``; any other explicit identity leaves
-    them all None.
+    ``patient_id``, ``procedure_identity`` and ``record_id`` are read-only
+    views of the key. A procedure-keyed bundle (MagView pathology, one per
+    procedure) sets ``procedure_identity``; a record-keyed one sets
+    ``record_id``; any other explicit identity leaves them all None.
 
     Examples
     --------
@@ -303,24 +302,8 @@ class Pathology(MutableEntity):
         """
 
         identity = self.identity
-        if isinstance(identity, tuple) and len(identity) in (2, 3) and identity[0] == "procedure":
+        if isinstance(identity, tuple) and len(identity) == 2 and identity[0] == "procedure":
             return identity[1]
-        return None
-
-    @property
-    def finding_key(self) -> Optional[Tuple[str, str]]:
-        """``(accession, finding_number)`` of a procedure x finding key, else None.
-
-        The finding number is the source number, so it stays the same when a
-        repeated number is split into findings by side; the finding itself
-        may be missing from the graph or split. The tabular projection lists
-        this pair as the bundle's ``pathology_findings`` target, next to any
-        ``finding_references``, so a table join reaches only this finding.
-        """
-
-        identity = self.identity
-        if isinstance(identity, tuple) and len(identity) == 3 and identity[0] == "procedure":
-            return identity[2]
         return None
 
     @property
@@ -366,9 +349,9 @@ class Pathology(MutableEntity):
         return graph.patient(patient_id) if graph is not None and patient_id else None
 
     def _scope_patient_id(self) -> Optional[str]:
-        # Identity is (patient_id, record_id) or ("procedure", ProcedureIdentity[, finding]).
+        # Identity is (patient_id, record_id) or ("procedure", ProcedureIdentity).
         identity = self.identity
-        if isinstance(identity, tuple) and len(identity) in (2, 3) and identity[0] == "procedure":
+        if isinstance(identity, tuple) and len(identity) == 2 and identity[0] == "procedure":
             return getattr(identity[1], "patient_id", None)
         if isinstance(identity, tuple) and len(identity) == 2 and isinstance(identity[0], str):
             return identity[0]
@@ -554,11 +537,18 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
     """One tumor record of a patient in the cancer registry.
 
     Keyed by the patient and the registry's tumor record number
-    (``TUMOR_RECORD_NUMBER``), which is unique per patient. The registry
-    group ID (``cancer_outcome_registry_id``) is a nullable attribute: it is
-    often missing, several tumors can share it, and it is what MagView exams
-    point at. An entry is a reference to a registry record, not itself a
-    diagnosis or outcome.
+    (``TUMOR_RECORD_NUMBER``), which is expected to be unique per patient.
+    The registry group ID (``cancer_outcome_registry_id``) is a nullable
+    attribute: it is often missing, several tumors can share it, and it is
+    what MagView exams point at. An entry is a reference to a registry
+    record, not itself a diagnosis or outcome.
+
+    When one patient's tumor number appears under several registry groups,
+    the rows are different tumors that share an identity. They are never
+    merged: each group's entry is keyed ``(patient_id, record_id,
+    identity_group)`` with ``identity_group`` set to that group ID, and the
+    load reports ``ambiguous_registry_identity``. ``identity_group`` is None,
+    and the key the usual pair, for every other entry.
 
     Parameters
     ----------
@@ -576,12 +566,16 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
         Registry group ID. Default None: the entry is in no group, so no
         group pointer reaches it. Not part of the key; changing it moves the
         entry between groups.
+    identity_group : str or None, optional, keyword-only
+        Registry group ID that separates this entry from another tumor of
+        the same patient and record ID; part of the key when set. Default
+        None: the record ID alone identifies the tumor.
 
     Raises
     ------
     ValueError
         ``patient_id`` or ``record_id`` is empty or not a string, or a
-        supplied ``registry_id`` is.
+        supplied ``registry_id`` or ``identity_group`` is.
 
     Notes
     -----
@@ -600,7 +594,7 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
     """
 
     kind = "registry"
-    __key_fields__ = ("patient_id", "record_id")
+    __key_fields__ = ("patient_id", "record_id", "identity_group")
     _alias_fields = frozenset({"registry_id"})
 
     def _primary_ids(self, space: Space) -> SpaceIds:
@@ -618,6 +612,8 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
     """Tumor record ID within the patient; part of the key."""
     registry_id: Optional[str]
     """Registry group ID that MagView exams point at, or None."""
+    identity_group: Optional[str]
+    """Group ID keeping this tumor apart from another with its record ID, or None."""
     payload: Dict[str, Any]
     """Explicitly mapped registry fields."""
     metadata: Dict[str, Any]
@@ -632,11 +628,13 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
         source: Optional[SourceRef] = None,
         *,
         registry_id: Optional[str] = None,
+        identity_group: Optional[str] = None,
     ) -> None:
         super().__init__()
         self.patient_id = patient_id
         self.record_id = record_id
         self.registry_id = registry_id
+        self.identity_group = identity_group
         self.payload = dict(payload or {})
         self.metadata = dict(metadata or {})
         self.source = source
@@ -644,7 +642,7 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
     def _coerce(self, name: str, value: Any) -> Any:
         if name in {"patient_id", "record_id"}:
             return _required_text(value, name)
-        if name == "registry_id":
+        if name in {"registry_id", "identity_group"}:
             return None if value is None else _required_text(value, name)
         if name in {"payload", "metadata"}:
             return dict(value or {})
@@ -652,12 +650,21 @@ class CancerRegistryEntry(RegistryFacts, MutableEntity):
             return optional_source(value)
         return value
 
-    def _key_with(self, overrides: Mapping[str, Any]) -> Tuple[str, str]:
-        return overrides.get("patient_id", self.patient_id), overrides.get("record_id", self.record_id)
+    def _key_with(self, overrides: Mapping[str, Any]) -> Union[Tuple[str, str], Tuple[str, str, str]]:
+        patient_id = overrides.get("patient_id", self.patient_id)
+        record_id = overrides.get("record_id", self.record_id)
+        group = overrides.get("identity_group", self.__dict__.get("identity_group"))
+        return (patient_id, record_id) if group is None else (patient_id, record_id, group)
 
     @property
-    def identity(self) -> Tuple[str, str]:
-        """Return ``(patient_id, record_id)``."""
+    def record_key(self) -> Tuple[str, str]:
+        """``(patient_id, record_id)``, shared by entries kept apart by ``identity_group``."""
+
+        return self.patient_id, self.record_id
+
+    @property
+    def identity(self) -> Union[Tuple[str, str], Tuple[str, str, str]]:
+        """``(patient_id, record_id)``, or ``(patient_id, record_id, identity_group)`` when set."""
 
         return self._key_with({})
 

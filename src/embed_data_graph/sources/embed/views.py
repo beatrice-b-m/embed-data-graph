@@ -19,12 +19,12 @@ declarations, so the typed attribute and the raw value cannot drift apart:
 Several views may read one field: ``view_position`` feeds both the lenient
 ``ViewPosition`` enum and the verbatim ``source_view_position`` code.
 
-``VIEWS`` covers the exam and image kinds. Two image attributes are derived
+``VIEWS`` covers the exam and image kinds. Some image attributes are derived
 from views rather than declared, because they combine fields: ``modality``
-(``FinalImageType`` first, then ``Modality``) and the study and series UIDs
-(from the path when their columns give none). ``frame_count`` reads
-``NumberOfFrames`` only; ``ImagesInAcquisition`` is not a frame count outside
-Hologic v1 and loads as ``images_in_acquisition``. Findings, patients, procedures, pathology and registry entries
+(``FinalImageType`` first, then ``Modality``), ``frame_count``
+(``NumberOfFrames``, else a DBT image's ``ImagesInAcquisition``, except where
+that is 1 or the DBT is stored one file per slice) and the study and series
+UIDs (from the path when their columns give none). Findings, patients, procedures, pathology and registry entries
 are still typed by their adapters, through the same parsers.
 
 Examples
@@ -44,6 +44,7 @@ from typing import Any, Mapping, Tuple
 from embed_data_graph.core.parsers import (
     CLINICAL_DAY_TEXT,
     CODE,
+    DICOM_MULTI_VALUE,
     EXAM_AGE,
     FLAG01,
     IDENTIFIER,
@@ -125,7 +126,7 @@ VIEWS: Mapping[str, Tuple[View, ...]] = MappingProxyType({
         View("coordinate_frame_id", "coordinate_frame_id", IDENTIFIER),
         View("manufacturer", "manufacturer", TEXT),
         View("series_description", "series_description", TEXT),
-        View("dicom_image_type", "dicom_image_type", TEXT),
+        View("dicom_image_type", "dicom_image_type", DICOM_MULTI_VALUE),
         View("view_modifier", "view_modifier", TEXT),
         View("spot_magnification", "spot_magnification", FLAG01),
         View("images_in_acquisition", "images_in_acquisition", WHOLE_NUMBER),

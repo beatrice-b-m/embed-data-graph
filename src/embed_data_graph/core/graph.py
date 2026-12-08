@@ -49,6 +49,40 @@ KINDS = ("patient", "exam", "finding", "procedure", "pathology", "registry", "im
 Level = Literal["patient", "exam", "finding", "procedure", "pathology", "registry", "image", "roi"]
 
 
+class AmbiguousLookupError(LookupError):
+    """A single-result lookup matched several entities.
+
+    Lookups that return one entity or None raise this instead of choosing
+    one or answering None: None means *nothing matches*, so it must not
+    stand for *several match*. Every match is kept in ``candidates``; the
+    graph is not changed.
+
+    Attributes
+    ----------
+    candidates : tuple
+        Every matching entity, in index order.
+
+    Examples
+    --------
+    >>> from embed_data_graph import AmbiguousLookupError, CancerRegistryEntry, DatasetGraph
+    >>> graph = DatasetGraph()
+    >>> for group in ("G1", "G2"):
+    ...     _ = graph.register(CancerRegistryEntry("P", "1", registry_id=group, identity_group=group))
+    >>> try:
+    ...     graph.registry_entry("P", "1")
+    ... except AmbiguousLookupError as error:
+    ...     print([entry.identity for entry in error.candidates])
+    [('P', '1', 'G1'), ('P', '1', 'G2')]
+    """
+
+    candidates: Tuple[Any, ...]
+    """Every matching entity, in index order."""
+
+    def __init__(self, message: str, candidates: Iterable[Any]) -> None:
+        super().__init__(message)
+        self.candidates = tuple(candidates)
+
+
 class DatasetGraph:
     """Owns entities, resolves their key references and keeps lookup indexes.
 
@@ -133,6 +167,7 @@ class DatasetGraph:
         self.load_issues: Tuple[Issue, ...] = ()
         self._claimants: Dict[str, Dict[int, Exam]] = defaultdict(dict)
         self._registry_groups: Dict[Tuple[str, str], Dict[int, MutableEntity]] = defaultdict(dict)
+        self._registry_records: Dict[Tuple[str, str], Dict[int, MutableEntity]] = defaultdict(dict)
 
     # -- pickling ------------------------------------------------------------
 
@@ -319,10 +354,15 @@ class DatasetGraph:
         return tuple(self._space_holders.get(index, {}).get(value, {}).values())
 
     def _space_lookup(self, index: str, value: Hashable) -> Any:
-        """The one entity holding ``value`` in a secondary index; None for none or several."""
+        """The one entity holding ``value`` in a secondary index, or None for none.
+
+        Raises AmbiguousLookupError, naming every holder, when several hold it.
+        """
 
         holders = self._space_holders_of(index, value)
-        return holders[0] if len(holders) == 1 else None
+        if len(holders) > 1:
+            raise AmbiguousLookupError(f"{len(holders)} entities hold {value!r} in {index}", holders)
+        return holders[0] if holders else None
 
     def _set_space_ids(self, entity: MutableEntity, ids: Any) -> None:
         """Store or clear (None) the entity's identifiers in one secondary space.
@@ -460,14 +500,15 @@ class DatasetGraph:
         Returns
         -------
         Patient or None
-            The patient, or None when no patient holds the identifier. In the
-            secondary space, None also when several patients hold it: a lookup
-            never picks one of them.
+            The patient, or None when no patient holds the identifier.
 
         Raises
         ------
         ValueError
             ``space`` is not an identity space.
+        AmbiguousLookupError
+            Several patients hold the identifier in the secondary space; the
+            lookup never picks one, and ``candidates`` names them all.
 
         Examples
         --------
@@ -487,7 +528,8 @@ class DatasetGraph:
 
         ``space`` selects the identity space of ``accession`` as in
         ``patient``; default None is the primary space. A secondary accession
-        held by several exams finds none.
+        held by several exams raises ``AmbiguousLookupError`` naming them;
+        None means no exam holds it.
         """
         index = self._space_index("exam", space)
         if index is not None:
@@ -499,10 +541,18 @@ class DatasetGraph:
 
         ``space`` selects the identity space of ``accession``, resolved
         through the exam; default None is the primary space. Finding numbers
-        are the same in every space.
+        are the same in every space. A secondary accession held by several
+        exams raises ``AmbiguousLookupError`` whose ``candidates`` are those
+        exams' findings with this number.
         """
         if self._space_index("exam", space) is not None:
-            exam = self.exam(accession, space=space)
+            try:
+                exam = self.exam(accession, space=space)
+            except AmbiguousLookupError as error:
+                number = str(finding_number)
+                findings = [self.get("finding", (holder.accession_number, number)) for holder in error.candidates]
+                raise AmbiguousLookupError(f"{len(error.candidates)} exams hold accession {accession!r} in "
+                                           f"{space}", [item for item in findings if item is not None]) from None
             if exam is None:
                 return None
             accession = exam.accession_number
@@ -533,7 +583,7 @@ class DatasetGraph:
         return self.get("roi", (image_id, str(roi_key)))
 
     def registry_entry(self, patient_id: str, record_id: Any) -> Optional[CancerRegistryEntry]:
-        """Look up the registry entry ``(patient_id, record_id)``, or None.
+        """Look up the patient's registry entry with this tumor record ID.
 
         Parameters
         ----------
@@ -545,10 +595,44 @@ class DatasetGraph:
         Returns
         -------
         CancerRegistryEntry or None
-            Live entry at the exact key, or None. Use ``registry_group`` for
-            the entries sharing a registry group ID.
+            The one live entry with this patient and record ID, whatever its
+            ``identity_group``. None only when the patient has no entry with
+            this record ID. Use ``registry_group`` for the entries sharing a
+            registry group ID.
+
+        Raises
+        ------
+        AmbiguousLookupError
+            Several entries share this patient and record ID (one tumor
+            number under several registry groups; see
+            ``CancerRegistryEntry``). ``candidates`` holds all of them;
+            ``registry_record_entries`` returns them without raising.
         """
-        return self.get("registry", (patient_id, str(record_id)))
+        found = self.registry_record_entries(patient_id, record_id)
+        if len(found) > 1:
+            raise AmbiguousLookupError(
+                f"{len(found)} registry entries share patient {patient_id!r} and record {str(record_id)!r}", found)
+        return found[0] if found else None
+
+    def registry_record_entries(self, patient_id: str, record_id: Any) -> Tuple[CancerRegistryEntry, ...]:
+        """Every registry entry with this patient and tumor record ID.
+
+        Parameters
+        ----------
+        patient_id : str
+            Patient identifier.
+        record_id : object
+            Tumor record identifier, converted to text.
+
+        Returns
+        -------
+        tuple of CancerRegistryEntry
+            Live entries in registration order: empty for none, one in the
+            usual case, several when the record ID appears under several
+            registry groups.
+        """
+        return cast("Tuple[CancerRegistryEntry, ...]",
+                    tuple(self._registry_records.get((patient_id, str(record_id)), {}).values()))
 
     def registry_group(self, patient_id: str, registry_id: Any) -> Tuple[CancerRegistryEntry, ...]:
         """Return the patient's registry entries with this registry group ID.
@@ -576,7 +660,8 @@ class DatasetGraph:
         ``space`` selects the identity space of ``sop_uid``; default None is
         the primary space. Each space has its own index, so a UID that is
         equal in both spaces finds each space's image. A secondary UID held by
-        several images finds none.
+        several images raises ``AmbiguousLookupError`` naming them; None
+        means no image holds it.
         """
         index = self._space_index("sop", space)
         if index is not None:
@@ -587,7 +672,8 @@ class DatasetGraph:
         """Return the original image with this source path alias, or None.
 
         ``space`` selects the identity space of ``path``; default None is the
-        primary space. A secondary path held by several images finds none.
+        primary space. A secondary path held by several images raises
+        ``AmbiguousLookupError`` naming them; None means no image holds it.
         """
         index = self._space_index("path", space)
         if index is not None:
@@ -723,6 +809,8 @@ class DatasetGraph:
         group = getattr(entity, "group", None) if entity.kind == "registry" else None
         if group is not None:
             self._registry_groups[group][id(entity)] = entity
+        if entity.kind == "registry":
+            self._registry_records[getattr(entity, "record_key")][id(entity)] = entity
         object.__setattr__(entity, "_graph", self)
         for ref in entity._references:
             for target in self._targets(entity, ref):
@@ -749,6 +837,13 @@ class DatasetGraph:
                 members.pop(id(entity), None)
                 if not members:
                     del self._registry_groups[group]
+        if entity.kind == "registry":
+            record = getattr(entity, "record_key")
+            holders = self._registry_records.get(record)
+            if holders is not None:
+                holders.pop(id(entity), None)
+                if not holders:
+                    del self._registry_records[record]
         registry = self._entities[entity.kind]
         if registry.get(entity.key) is entity:
             del registry[entity.key]
@@ -833,8 +928,35 @@ class DatasetGraph:
         for entity in additions:
             self._index(entity)
 
-    def _empty(self) -> DatasetGraph:
-        """A new empty graph with this graph's scope, primary space and PHI label."""
+    def empty_like(self) -> DatasetGraph:
+        """Return a new empty graph with this graph's configuration.
+
+        Use it for a derived graph, for example a fallback when ``partition``
+        returns ``{}``, or a fresh graph to ``register`` copied entities in.
+        Listing the constructor keywords by hand would miss configuration
+        added later. The new graph shares no entities, issues or unresolved
+        records with this one.
+
+        Copied: ``source_scope``, ``primary_space``, the PHI label
+        (``contains_phi`` stays True when this graph read original-space
+        columns or keyed by them), the names of the columns loads classified
+        per identity space (so ``without_space`` still drops them), and the
+        load counter that orders source-value provenance, so later loads into
+        the new graph sort after this graph's values.
+
+        Returns
+        -------
+        DatasetGraph
+            An empty graph; this graph is not changed.
+
+        Examples
+        --------
+        >>> from embed_data_graph import DatasetGraph
+        >>> graph = DatasetGraph(source_scope="site-a", primary_space="orig")
+        >>> empty = graph.empty_like()
+        >>> empty.source_scope, empty.primary_space, len(empty.exams)
+        ('site-a', 'orig', 0)
+        """
 
         output = DatasetGraph(source_scope=self.source_scope, primary_space=self._primary_space)
         output._read_phi = self._read_phi
@@ -914,7 +1036,7 @@ class DatasetGraph:
 
         self._require_member(entity)
         extracted = self._extract(entity)
-        self._empty()._add(extracted)
+        self.empty_like()._add(extracted)
         return entity
 
     def _extract(self, entity: MutableEntity) -> List[MutableEntity]:
@@ -1392,7 +1514,7 @@ class DatasetGraph:
         Examples
         --------
         >>> from embed_data_graph import load_embed
-        >>> graph = load_embed(images=[{"acc_anon": "A", "anon_dicom_path": "/d/c/P/S/SE/1.2.dcm",
+        >>> graph = load_embed(images=[{"acc_anon": "A", "SOPInstanceUID_anon": "1.2", "anon_dicom_path": "/d/c/P/S/SE/1.2.dcm",
         ...                             "KVP": "29"}]).graph
         >>> graph.table("images", source_columns=["KVP"])["src.KVP"].tolist()
         ['29']
@@ -1649,7 +1771,7 @@ class DatasetGraph:
                 if inbound:
                     copy = copies[marker]
                     copy.update(linked_accessions={*getattr(copy, "linked_accessions"), *inbound})
-        output = self._empty()
+        output = self.empty_like()
         output._add(copies.values())
         output._context = {id(copies[marker]) for marker in context}
         included = [*members.values(), *context.values()]
@@ -1708,8 +1830,8 @@ class DatasetGraph:
 
         check = validator or validate
         parts = self.partition(level=level, key=lambda obj: check(obj).valid)
-        valid = parts.get(True) or self._empty()
-        invalid = parts.get(False) or self._empty()
+        valid = parts.get(True) or self.empty_like()
+        invalid = parts.get(False) or self.empty_like()
         return valid, invalid
 
     def to_dict(self, *, source: bool = False, spaces: Optional[Iterable[Space]] = None) -> Dict[str, Any]:

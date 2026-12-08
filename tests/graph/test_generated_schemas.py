@@ -49,7 +49,7 @@ def test_a_scalar_view_without_a_projection_shape_is_rejected(monkeypatch):
 
 
 def test_view_columns_project_the_typed_attribute():
-    graph = load_embed(images=[{"empi_anon": "P", "acc_anon": "A", "anon_dicom_path": "/d/c/P/S/SE/1.2.dcm",
+    graph = load_embed(images=[{"empi_anon": "P", "acc_anon": "A", "SOPInstanceUID_anon": "1.2", "anon_dicom_path": "/d/c/P/S/SE/1.2.dcm",
                                 "ImageType": "ORIGINAL\\PRIMARY", "PixelSpacing": "(0.1, 0.2)"}]).graph
     (row,) = graph.records("images")
     (image,) = graph.images
@@ -59,10 +59,10 @@ def test_view_columns_project_the_typed_attribute():
 
 def test_view_derived_image_columns_project_the_image_properties():
     graph = load_embed(images=[
-        {"empi_anon": "P", "acc_anon": "A", "anon_dicom_path": "/d/c/P/S/SE/1.3.dcm", "FinalImageType": "3D",
+        {"empi_anon": "P", "acc_anon": "A", "SOPInstanceUID_anon": "1.3", "anon_dicom_path": "/d/c/P/S/SE/1.3.dcm", "FinalImageType": "3D",
          "Manufacturer": "HOLOGIC, Inc.", "SeriesDescription": "R MLO Tomosynthesis Projection",
          "ViewPosition": "SPOT CC"},
-        {"empi_anon": "P", "acc_anon": "A", "anon_dicom_path": "/d/c/P/S/SE/1.4.dcm", "FinalImageType": "2D",
+        {"empi_anon": "P", "acc_anon": "A", "SOPInstanceUID_anon": "1.4", "anon_dicom_path": "/d/c/P/S/SE/1.4.dcm", "FinalImageType": "2D",
          "SeriesDescription": "L CC"},
     ]).graph
     rows = {row["image_id"]: row for row in graph.records("images")}

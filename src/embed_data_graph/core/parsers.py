@@ -43,6 +43,7 @@ __all__ = [
     "CLINICAL_DAY_TEXT",
     "CLOCK_HOUR",
     "CODE",
+    "DICOM_MULTI_VALUE",
     "EXAM_AGE",
     "FLAG01",
     "HISTORY_AGE",
@@ -58,6 +59,7 @@ __all__ = [
     "WHOLE_NUMBER",
     "YES_NO",
     "code",
+    "dicom_multi_value",
     "enum_parser",
     "identifier",
     "is_missing",
@@ -112,6 +114,43 @@ def text(value: Any) -> Optional[str]:
         return value.strip() or None
     value = scalar(value)
     return None if is_missing(value) else str(value).strip()
+
+
+def dicom_multi_value(value: Any) -> Optional[str]:
+    r"""Return a DICOM multi-valued element as backslash text, or None when missing.
+
+    Text is kept as written (stripped), whatever separator it uses. A
+    sequence (a list or tuple from pydicom or parquet, or a NumPy array) is
+    joined with the DICOM value separator ``\``, each value stripped, so every
+    input format of one element gives the same text. An empty value inside
+    a sequence is kept as an empty slot, so value positions do not shift.
+
+    Parameters
+    ----------
+    value : object
+        One raw cell.
+
+    Returns
+    -------
+    str or None
+        Backslash-separated values; None when missing or when every value of
+        a sequence is empty.
+
+    Examples
+    --------
+    >>> dicom_multi_value(["ORIGINAL", "PRIMARY"])
+    'ORIGINAL\\PRIMARY'
+    >>> dicom_multi_value(" ORIGINAL\\PRIMARY ")
+    'ORIGINAL\\PRIMARY'
+    """
+
+    value = scalar(value)
+    if is_missing(value):
+        return None
+    if isinstance(value, (str, bytes, bytearray)) or not hasattr(value, "__iter__"):
+        return text(value)
+    parts = [text(part) or "" for part in value]
+    return "\\".join(parts) if any(parts) else None
 
 
 def code(value: Any) -> Optional[str]:
@@ -376,6 +415,10 @@ IDENTIFIER: Parser[str] = Parser("identifier", identifier, "string")
 """Identifier text; ``1.0`` and ``1`` agree."""
 TEXT: Parser[str] = Parser("text", text, "string")
 """Stripped text."""
+DICOM_MULTI_VALUE: Parser[str] = Parser("dicom_multi_value", dicom_multi_value, "string",
+                                         compare=_comparing(dicom_multi_value))
+"""DICOM multi-valued element as backslash text, from text or any sequence
+(``dicom_multi_value``); the spellings of one value agree."""
 CODE: Parser[str] = Parser("code", code, "string", compare=_comparing(code))
 """Trimmed, uppercased source code without a vocabulary."""
 NUMBER: Parser[float] = Parser("number", number, "number", compare=_comparing(number))

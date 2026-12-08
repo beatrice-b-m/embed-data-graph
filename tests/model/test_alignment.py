@@ -333,7 +333,7 @@ def test_roi_realigned_needs_a_registered_image_with_a_known_alignment_and_shape
 
 
 def test_loaded_tuple_text_orientation_gives_an_alignment():
-    row = {"empi_anon": "P", "acc_anon": "A", "anon_dicom_path": "/x/P/st/se/1.2.3.dcm",
+    row = {"empi_anon": "P", "acc_anon": "A", "SOPInstanceUID_anon": "1.2.3", "anon_dicom_path": "/x/P/st/se/1.2.3.dcm",
            "ImageLateralityFinal": "L", "ViewPosition": "MLO", "Manufacturer": "HOLOGIC, Inc.",
            "PatientOrientation": "('P', 'L')", "FieldOfViewRotation": 0.0, "FieldOfViewHorizontalFlip": "NO",
            "Rows": 4, "Columns": 6}

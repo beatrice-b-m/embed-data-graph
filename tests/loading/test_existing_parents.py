@@ -13,7 +13,8 @@ MAGVIEW = [
 
 
 def image_row(patient, accession, sop, **extra):
-    row = {"empi_anon": patient, "acc_anon": accession, "anon_dicom_path": f"cohort1/{patient}/S/SE/{sop}.dcm"}
+    row = {"empi_anon": patient, "acc_anon": accession, "SOPInstanceUID_anon": sop,
+           "anon_dicom_path": f"cohort1/{patient}/S/SE/{sop}.dcm"}
     return {**row, **extra}
 
 
@@ -89,15 +90,16 @@ def test_a_row_claiming_an_absent_patient_for_a_present_exam_is_not_loaded():
     assert graph.patient("P2") is None
 
 
-def test_path_patient_counts_when_the_patient_column_is_absent():
+def test_without_a_patient_column_rows_are_checked_by_accession_never_by_path():
+    # #63: a path directory is not a patient ID.
     graph = load_embed(magview=MAGVIEW[:1]).graph
-    rows = [{"acc_anon": "A1", "anon_dicom_path": "cohort1/P9/S/SE/I1.dcm"},
-            {"acc_anon": "A1", "anon_dicom_path": "cohort1/P1/S/SE/I2.dcm"}]
+    rows = [{"acc_anon": "A1", "SOPInstanceUID_anon": "I1", "anon_dicom_path": "cohort1/P9/S/SE/I1.dcm"},
+            {"acc_anon": "A9", "SOPInstanceUID_anon": "I2", "anon_dicom_path": "cohort1/P1/S/SE/I2.dcm"}]
 
     report = load_embed(images=rows, into=graph, parents="existing")
 
-    assert [image.image_id for image in graph.images] == ["I2"]
-    assert graph.patient("P9") is None
+    assert [image.image_id for image in graph.images] == ["I1"]
+    assert graph.image("I1").patient_id is None and graph.patient("P9") is None
     assert outside(report) == {"images": 1}
 
 
@@ -146,8 +148,8 @@ def test_roi_rows_attach_only_to_images_present_or_loaded_in_the_same_call():
     report = load_embed(
         images=[image_row("P1", "A1", "I1")],
         rois=[
-            {"anon_dicom_path": "cohort1/P1/S/SE/I1.dcm", "ROI_coords": "[(3, 3, 4, 4)]"},
-            {"anon_dicom_path": "cohort1/P9/S/SE/I9.dcm", "ROI_coords": "[(1, 1, 2, 2)]"},
+            {"SOPInstanceUID_anon": "I1", "anon_dicom_path": "cohort1/P1/S/SE/I1.dcm", "ROI_coords": "[(3, 3, 4, 4)]"},
+            {"SOPInstanceUID_anon": "I9", "anon_dicom_path": "cohort1/P9/S/SE/I9.dcm", "ROI_coords": "[(1, 1, 2, 2)]"},
         ],
         into=graph,
         parents="existing",

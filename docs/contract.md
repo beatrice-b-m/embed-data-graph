@@ -82,13 +82,21 @@ with `ambiguous_finding_reference`. Neither finding side nor biopsy side is used
 to infer these links. Consumers may explicitly attach a resolved clinical entity
 to the intended split finding after reviewing the source.
 
-Procedure identity requires patient, performed date, procedure type, and laterality.
+Procedure identity is patient, performed date, procedure type, and laterality.
+A missing or unreadable side is UNKNOWN in the identity, never taken from a
+finding: the procedure and its pathology stay in the graph and may concern
+either breast (`unknown_procedure_laterality`; `possible_duplicate_procedure`
+when the same patient, day and type also has a known side). A missing patient,
+date or type leaves the row unresolved.
 Pathology uses an explicit patient-scoped record ID or, for MagView rows, the
-identity of the procedure it belongs to plus the finding it was reported for
-(`(empi_anon, procdate_anon, type, bside, acc_anon, numfind)`); a row without a
-finding keys by the procedure alone. The provisional pathology report date is
-an attribute, never identity. Rows with one key that disagree on a descriptor
-slot or a supplied severity make that value unknown with `conflicting_value`.
+identity of the procedure it belongs to (`(empi_anon, procdate_anon, type,
+bside)`). MagView reports pathology per procedure and repeats it on every
+finding row the procedure covers, so one procedure has one result: each finding
+and exam linked to the procedure reaches that one bundle, once. The
+provisional pathology report date is an attribute, never identity. Rows with
+one key that disagree on a descriptor slot or a supplied severity make that
+typed value unknown with `conflicting_value`; every disagreeing raw value stays
+on the bundle as `source_values[column].conflict.candidates`.
 Pathology without a complete procedure or record ID remains an unresolved record. Unresolved records stay reachable from the patient their row
 names, keep what the row reported, and never take a missing procedure side from
 the finding side.
@@ -99,11 +107,13 @@ A reported fact is known as of its context exam's date; one without a resolvable
 context exam date has no as-of date and is never treated as known earlier.
 
 An image's mutable `image_id` is separate from its source SOP UID and path aliases.
-Without an explicit SOP UID, the adapter takes source identity from the
-`<SOP>.dcm` filename in any directory layout. The last four components of a
-path, EMBED's `patient/study/series/SOP.dcm` convention, additionally supply
-patient, study and series context, whatever directories precede them. Explicit SOP UIDs take precedence over conflicting
-path-derived UIDs. Derivatives have explicit IDs and `derived_from`.
+Image identifiers (SOP, study and series UIDs, patient, accession) are read
+from table columns only; a file path is a location alias and is never parsed,
+since a filename or directory layout is not evidence of an identifier. A row
+without an image ID or SOP UID value is reported (`unresolved_image_identity`)
+rather than keyed by its path. ROIs on an image row belong to that row's image;
+a separate ROI row names its image by ID, SOP UID or a recorded path alias, and
+never registers an image from a path. Derivatives have explicit IDs and `derived_from`.
 
 Image metadata describes the stored DICOM frame: `height`/`width` are the
 stored `Rows`/`Columns`, ROI coordinates are in that frame, and
@@ -371,12 +381,21 @@ patient-scoped pathology record ID; finding ambiguity does not supply one.
 ## Registry tumor identity
 
 Registry entries are tumor records keyed by `(patient_id, record_id)`, the
-patient and `TUMOR_RECORD_NUMBER`, which is unique per patient. The registry
-group ID `cancer_outcome_registry_id` is a nullable attribute, never part of the
-key: it is often missing, and several tumors can share it. A row without a
-tumor record ID is an unkeyed record of its patient and is never matched to a
-keyed entry. Rows sharing a key are one entry; their disagreeing values become
-`conflicting_value`, never a second entry.
+patient and `TUMOR_RECORD_NUMBER`, expected to be unique per patient. The
+registry group ID `cancer_outcome_registry_id` is a nullable attribute: it is
+often missing, and several tumors can share it. A row without a tumor record
+ID is an unkeyed record of its patient and is never matched to a keyed entry.
+Rows sharing a key and a group (or with no group) are one entry; their
+disagreeing values become `conflicting_value`.
+
+Rows of one patient and tumor number under different non-null registry groups
+are different tumors sharing an identity, and are never merged. Each group's
+entry is keyed `(patient_id, record_id, identity_group)` with
+`identity_group` set to its group ID, an entry stored under the pair is
+rekeyed to its group, and rows without a group keep the pair key on their own
+entry. The load reports WARNING `ambiguous_registry_identity` naming the
+entries. On a merge load a stored entry's group counts; on a refresh load
+only an entry already split does, so refresh still rewrites a group ID.
 
 MagView's pointer is a group pointer `(patient_id, registry_id)` stored in
 `Exam.registry_group_references`. It reaches every registered entry of that
@@ -385,8 +404,11 @@ tumors. Exact entry keys live in `Exam.registry_references`. Pointer
 resolution is independent of load order and updates when tumors arrive, change
 group, or are removed. Unmatched pointers stay visible.
 
-`registry_entry(patient_id, record_id)` is an exact lookup and
-`registry_group(patient_id, registry_id)` lists a group. Rekeying a tumor
+`registry_entry(patient_id, record_id)` finds the one entry with that patient
+and record ID, None when there is none, and raises `AmbiguousLookupError`
+(with every entry as `candidates`) when there are several;
+`registry_record_entries(patient_id, record_id)` lists them without raising,
+and `registry_group(patient_id, registry_id)` lists a group. Rekeying a tumor
 updates exact references; a group pointer follows the group ID. Detaching one
 tumor reached through a group pointer replaces that pointer with exact
 references to the group's other current tumors. Copies preserve the reference

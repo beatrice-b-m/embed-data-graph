@@ -591,6 +591,10 @@
    [
     "her2_meaning",
     "string"
+   ],
+   [
+    "identity_group",
+    "string"
    ]
   ],
   "key": [
@@ -1188,6 +1192,10 @@
    ],
    [
     "her2_meaning",
+    "string"
+   ],
+   [
+    "identity_group",
     "string"
    ],
    [

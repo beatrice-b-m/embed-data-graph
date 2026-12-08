@@ -73,14 +73,14 @@ def wide_image_rows(rows: int, columns: int) -> list[dict[str, Any]]:
     0.4.0 source-value store keeps them, so this case measures its memory cost
     against the about-4 GB-per-million-images budget (roadmap A8, CORE2-1).
     """
-    base = ("empi_anon", "acc_anon", "anon_dicom_path", "ImageLateralityFinal", "ViewPosition",
+    base = ("empi_anon", "acc_anon", "SOPInstanceUID_anon", "anon_dicom_path", "ImageLateralityFinal", "ViewPosition",
             "Modality", "Rows", "Columns")
     padding = [f"Meta{i:03d}" for i in range(max(0, columns - len(base)))]
     out = []
     for index in range(rows):
         patient, accession = f"P{index // 8}", f"A{index // 4}"
         row: dict[str, Any] = {
-            "empi_anon": patient, "acc_anon": accession,
+            "empi_anon": patient, "acc_anon": accession, "SOPInstanceUID_anon": str(index),
             "anon_dicom_path": f"/data/cohort1/{patient}/{accession}/series/{index}.dcm",
             "ImageLateralityFinal": "LR"[index % 2], "ViewPosition": ("CC", "MLO")[index // 2 % 2],
             "Modality": "MG", "Rows": 4096, "Columns": 3328,

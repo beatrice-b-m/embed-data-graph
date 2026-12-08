@@ -2,9 +2,8 @@
 
 Each patient contributes four MagView rows (two findings x two procedures), one
 image row with two equal ROI slots and one registry entry, which load as
-fourteen objects: one patient, exam and image, two findings, procedures and
-ROIs, four pathology bundles (one per procedure and finding) and one registry
-entry.
+twelve objects: one patient, exam and image, two findings, procedures,
+pathology bundles (one per procedure) and ROIs, and one registry entry.
 """
 
 from __future__ import annotations
@@ -27,7 +26,7 @@ def fixture(patient_count: int) -> Dict[str, list[dict[str, Any]]]:
                     "linkedaccession_anon": "A" + str(index + 1) if index + 1 < patient_count else None,
                 })
         tables["images"].append({
-            "empi_anon": patient, "acc_anon": accession,
+            "empi_anon": patient, "acc_anon": accession, "SOPInstanceUID_anon": f"SOP{index}",
             "anon_dicom_path": f"/data/cohort1/{patient}/study/series/SOP{index}.dcm",
             "ImageLateralityFinal": "L", "ViewPosition": "CC", "Modality": "MG",
             "Rows": 1000, "Columns": 1000, "ROI_coords": "[(1, 2, 10, 20), (1, 2, 10, 20)]",
@@ -40,7 +39,7 @@ def assert_cardinality(graph: Any, size: int) -> Dict[str, int]:
     counts = {name: len(getattr(graph, name)) for name in (
         "patients", "exams", "findings", "procedures", "pathology", "images", "rois", "registry_entries")}
     expected = dict(patients=size, exams=size, findings=2 * size, procedures=2 * size,
-                    pathology=4 * size, images=size, rois=2 * size, registry_entries=size)
+                    pathology=2 * size, images=size, rois=2 * size, registry_entries=size)
     assert counts == expected, (counts, expected)
     assert len(graph.patient("P0").procedures) == 2
     assert len(graph.exam("A0").registry_entries) == 1

@@ -24,11 +24,19 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class BreastSide:
-    """The findings and images of one breast within an exam.
+    """The findings, images, procedures and pathology of one breast within an exam.
 
     Computed from the exam on each access, so it always reflects current
-    finding and image laterality. A bilateral finding appears on both sides;
-    images of unknown laterality appear on neither.
+    laterality. A bilateral finding or procedure appears on both sides.
+    Procedures are placed by their own side (``identity.laterality``), not by
+    the side of the findings they are linked to, which can differ.
+
+    What cannot be placed on a side is listed on both sides as *possible*,
+    never dropped: a procedure of UNKNOWN side, its pathology and pathology
+    attached to the exam itself may concern either breast, and an image
+    without a single known side may show either. Treat a ``possible_*``
+    entry as "this breast may have it", not as a confirmed fact, and not its
+    absence as a negative result.
 
     Attributes
     ----------
@@ -40,6 +48,29 @@ class BreastSide:
         Findings on this side in the exam's order.
     images : tuple of MammogramImage
         Images of this side in the exam's order.
+    procedures : tuple of Procedure
+        The exam's procedures (attached to it or to its findings) whose side
+        is this one or BILATERAL.
+    pathology : tuple of Pathology
+        Pathology of those procedures, plus pathology attached directly to a
+        finding on this side, once each.
+    possible_procedures : tuple of Procedure
+        The exam's procedures of UNKNOWN side; listed on both sides.
+    possible_pathology : tuple of Pathology
+        Pathology of those procedures and pathology attached directly to the
+        exam, not already in ``pathology``; listed on both sides.
+    possible_images : tuple of MammogramImage
+        Images whose laterality is not a single side (UNKNOWN or BILATERAL);
+        listed on both sides.
+
+    Examples
+    --------
+    >>> from embed_data_graph import Laterality, load_embed
+    >>> row = {"empi_anon": "P", "acc_anon": "A", "numfind": 1, "side": "L",
+    ...        "procdate_anon": "2021-04-02", "type": "B", "bside": None, "path_severity": 0}
+    >>> sides = load_embed(magview=[row]).graph.exam("A").breast_sides
+    >>> [(side.value, len(view.pathology), len(view.possible_pathology)) for side, view in sides.items()]
+    [('L', 0, 1), ('R', 0, 1)]
     """
 
     accession_number: str
@@ -50,6 +81,16 @@ class BreastSide:
     """Findings on this side."""
     images: Tuple["MammogramImage", ...] = ()
     """Images of this side."""
+    procedures: Tuple["Procedure", ...] = ()
+    """Procedures on this side or bilateral, placed by the procedure's own side."""
+    pathology: Tuple["Pathology", ...] = ()
+    """Pathology of this side's procedures and of this side's findings, once each."""
+    possible_procedures: Tuple["Procedure", ...] = ()
+    """Procedures of UNKNOWN side, which may concern this breast."""
+    possible_pathology: Tuple["Pathology", ...] = ()
+    """Pathology that may concern this breast: unknown-side procedures' and the exam's own."""
+    possible_images: Tuple["MammogramImage", ...] = ()
+    """Images without a single known side, which may show this breast."""
 
 
 def _description_laterality(description: Optional[str]) -> Laterality:
@@ -104,9 +145,10 @@ class Exam(MutableEntity):
     linked_accessions : iterable of str, optional
         Accessions of exams in the same imaging episode (never prior or
         follow-up exams). Targets may be missing.
-    registry_references : iterable of (str, str), optional
-        Exact registry entry keys ``(patient_id, record_id)``, each naming one
-        tumor record.
+    registry_references : iterable of tuple of str, optional
+        Exact registry entry keys, each naming one tumor record:
+        ``(patient_id, record_id)``, or ``(patient_id, record_id,
+        identity_group)`` for a tumor number shared across registry groups.
     owner_explicit : bool, optional
         Whether ``patient_id`` was chosen explicitly and survives later source
         claims. Default False.
@@ -189,8 +231,8 @@ class Exam(MutableEntity):
     """Source patient claims; not a choice of owner."""
     linked_accessions: Set[str]
     """Accessions of same-episode exams this exam lists."""
-    registry_references: Set[Tuple[str, str]]
-    """Exact registry entry keys ``(patient_id, record_id)``."""
+    registry_references: Set[Tuple[str, ...]]
+    """Exact registry entry keys: ``(patient_id, record_id[, identity_group])``."""
     registry_group_references: Set[Tuple[str, str]]
     """Registry group pointers ``(patient_id, registry_id)``; each reaches every
     entry of that group, including entries registered later."""
@@ -212,7 +254,7 @@ class Exam(MutableEntity):
         patient_age: Optional[float] = None,
         asserted_patient_ids: Optional[Iterable[str]] = None,
         linked_accessions: Optional[Iterable[str]] = None,
-        registry_references: Optional[Iterable[Tuple[str, str]]] = None,
+        registry_references: Optional[Iterable[Tuple[str, ...]]] = None,
         owner_explicit: bool = False,
         metadata: Optional[Mapping[str, Any]] = None,
         source: Optional[SourceRef] = None,
@@ -420,21 +462,56 @@ class Exam(MutableEntity):
 
     @property
     def breast_sides(self) -> Mapping[Laterality, BreastSide]:
-        """Left and right views that have at least one finding or image."""
+        """Left and right views of this exam, keyed LEFT then RIGHT.
+
+        A side is listed when it has a finding, an image or a procedure. When
+        anything cannot be placed on a side (a procedure of UNKNOWN side, its
+        pathology, pathology attached to the exam itself, or an image without
+        a single side), both sides are listed and carry it in their
+        ``possible_*`` fields: a breast that may have a result is never shown
+        as having none. See ``BreastSide``.
+        """
+
+        def empty() -> Dict[str, list]:
+            return {"findings": [], "images": [], "procedures": [], "pathology": []}
 
         sides: Dict[Laterality, Dict[str, list]] = {}
         for finding in self.findings:
             for side in finding.laterality.expand():
-                sides.setdefault(side, {"findings": [], "images": []})["findings"].append(finding)
+                items = sides.setdefault(side, empty())
+                items["findings"].append(finding)
+                items["pathology"].extend(finding._children("pathology"))
+        possible_images = []
         for image in self.images:
             if image.laterality.is_unilateral:
-                sides.setdefault(image.laterality, {"findings": [], "images": []})["images"].append(image)
-        return readonly_mapping(
-            {
-                side: BreastSide(self.accession_number, side, tuple(items["findings"]), tuple(items["images"]))
-                for side, items in sorted(sides.items(), key=lambda item: item[0].value)
-            }
-        )
+                sides.setdefault(image.laterality, empty())["images"].append(image)
+            else:
+                possible_images.append(image)
+        possible_procedures = []
+        for procedure in self.procedures:
+            placed = procedure.identity.laterality.expand()
+            if not placed:
+                possible_procedures.append(procedure)
+            for side in placed:
+                items = sides.setdefault(side, empty())
+                items["procedures"].append(procedure)
+                items["pathology"].extend(procedure.pathology)
+        possible_pathology = _unique([*(item for procedure in possible_procedures for item in procedure.pathology),
+                                      *self._children("pathology")])
+        if possible_procedures or possible_pathology or possible_images:
+            for side in (Laterality.LEFT, Laterality.RIGHT):
+                sides.setdefault(side, empty())
+        views = {}
+        for side, items in sorted(sides.items(), key=lambda item: item[0].value):
+            pathology = _unique(items["pathology"])
+            views[side] = BreastSide(
+                self.accession_number, side, tuple(items["findings"]), tuple(items["images"]),
+                procedures=_unique(items["procedures"]), pathology=pathology,
+                possible_procedures=tuple(possible_procedures),
+                possible_pathology=tuple(item for item in possible_pathology
+                                         if all(item is not placed for placed in pathology)),
+                possible_images=tuple(possible_images))
+        return readonly_mapping(views)
 
     # -- building ----------------------------------------------------------
 

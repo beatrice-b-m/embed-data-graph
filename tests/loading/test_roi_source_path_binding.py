@@ -2,7 +2,7 @@
 
 from embed_data_graph import load_embed
 
-ROW = {"anon_dicom_path": "/anon/cohort1/P/S/SE/1.2.3.dcm", "orig_dicom_path": "/orig/x/y/z/9.dcm",
+ROW = {"SOPInstanceUID_anon": "1.2.3", "anon_dicom_path": "/anon/cohort1/P/S/SE/1.2.3.dcm", "SOPInstanceUID": "9", "orig_dicom_path": "/orig/x/y/z/9.dcm",
        "empi_anon": "P", "acc_anon": "A", "ROI_coords": "[(10, 20, 30, 50)]"}
 
 

@@ -31,7 +31,7 @@ segment it replaced). Typed views parse those (``_views``).
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, Hashable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from embed_data_graph.core.source import Issue
 from embed_data_graph.core.parsers import identifier, is_null_scalar
@@ -154,8 +154,6 @@ class _Router:
             pathology_columns = bound["pathology"] if table == "magview" else own
             record_id = column("record_id", pathology_columns)
             pathology_patient = column("patient_id", pathology_columns)
-            pathology_accession = column("accession", pathology_columns)
-            pathology_number = column("finding_number", pathology_columns)
             cache: Dict[int, Any] = {}
 
             def procedure(row: Mapping[str, Any]) -> Any:
@@ -178,18 +176,24 @@ class _Router:
                     normalize_procedure(row, pathology_columns)[0]
                 if found is None:
                     return None
-                acc, num = pathology_accession(row), pathology_number(row)
-                key: Hashable = (("procedure", found.identity, (acc, num)) if acc is not None and num is not None
-                                 else ("procedure", found.identity))
-                return g.get("pathology", key)
+                return g.get("pathology", ("procedure", found.identity))
 
             lookups["procedure"] = procedure_entity
             lookups["pathology"] = pathology_entity
         if "registry" in spec.keys:
             record = column("record_id")
-            lookups["registry"] = lambda row: (
-                None if (pid := patient_id(row)) is None or (rid := record(row)) is None
-                else g.get("registry", (pid, rid)))
+            group = column("registry_id")
+
+            def registry_entity(row: Mapping[str, Any]) -> Any:
+                if (pid := patient_id(row)) is None or (rid := record(row)) is None:
+                    return None
+                found = g.registry_record_entries(pid, rid)
+                if len(found) <= 1:
+                    return found[0] if found else None
+                # One tumor number in several groups (#60): the row's group decides.
+                return g.get("registry", (pid, rid) if (gid := group(row)) is None else (pid, rid, gid))
+
+            lookups["registry"] = registry_entity
         if "image" in spec.keys:
             image_columns = own if own.get("source_path") else bound["images"]
             path = column("source_path", image_columns)
@@ -197,12 +201,13 @@ class _Router:
             sop_uid = column("source_sop_instance_uid", image_columns)
 
             def image(row: Mapping[str, Any]) -> Any:
-                # The image adapter's own order: an explicit ID, then the path, then the SOP.
+                # The image adapter's own order: an explicit ID, then the SOP column,
+                # then a source path already recorded on an image (never parsed).
                 if (explicit := image_id(row)) is not None and (found := g.image(explicit)) is not None:
                     return found
-                if (p := path(row)) is not None and (found := g.image_at_path(p)) is not None:
+                if (uid := sop_uid(row)) is not None and (found := g.source_image(uid)) is not None:
                     return found
-                return (uid := sop_uid(row)) is not None and g.source_image(uid) or None
+                return (p := path(row)) is not None and g.image_at_path(p) or None
 
             lookups["image"] = image
         return lookups

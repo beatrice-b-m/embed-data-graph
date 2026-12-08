@@ -1,13 +1,14 @@
 """EMBED image-metadata semantics honoured by the loader."""
 
+import numpy as np
 import pytest
 
-from embed_data_graph import DbtForm, ImageModality, load_embed
+from embed_data_graph import DbtForm, ImageModality, load_embed, validate
 
 
 def image_row(**fields):
     row = {
-        "anon_dicom_path": "cohort1/P1/S1/SE1/U1.dcm",
+        "SOPInstanceUID_anon": "U1", "anon_dicom_path": "cohort1/P1/S1/SE1/U1.dcm",
         "acc_anon": "A1",
         "empi_anon": "P1",
         "ImageLateralityFinal": "L",
@@ -17,12 +18,38 @@ def image_row(**fields):
     return row
 
 
-@pytest.mark.parametrize("final_type, modality", [("3D", ImageModality.DBT), ("2D", ImageModality.FFDM)])
-def test_images_in_acquisition_is_never_the_frame_count(final_type, modality):
-    # D-d: ImagesInAcquisition is 1 for GE DBT and counts slices for Siemens.
-    (image,) = load_embed(images=[image_row(FinalImageType=final_type)]).graph.images
-    assert image.modality is modality
+def test_images_in_acquisition_is_the_frame_count_of_a_dbt_image():
+    # #61: the V1c frame count of a DBT image is ImagesInAcquisition.
+    report = load_embed(images=[image_row(FinalImageType="3D")])
+    (image,) = report.graph.images
+    assert image.modality is ImageModality.DBT
+    assert (image.frame_count, image.images_in_acquisition) == (60, 60)
+    assert not [issue for issue in report.issues if issue.code == "unknown_frame_count"]
+
+
+def test_images_in_acquisition_is_not_a_frame_count_for_2d_images():
+    (image,) = load_embed(images=[image_row(FinalImageType="2D")]).graph.images
+    assert image.modality is ImageModality.FFDM
     assert (image.frame_count, image.images_in_acquisition) == (None, 60)
+
+
+@pytest.mark.parametrize("fields, reason", [
+    ({"ImagesInAcquisition": 1, "Manufacturer": "GE MEDICAL SYSTEMS"}, "images_in_acquisition_one"),
+    ({"Manufacturer": "Siemens Healthineers"}, "per_slice_files"),
+])
+def test_dbt_layouts_without_a_file_frame_count_stay_unknown_and_are_reported(fields, reason):
+    report = load_embed(images=[image_row(FinalImageType="3D", **fields)])
+    (image,) = report.graph.images
+    assert image.frame_count is None
+    (found,) = [issue for issue in report.issues if issue.code == "unknown_frame_count"]
+    assert (found.severity.value, found.context["reason"]) == ("info", reason)
+
+
+def test_dbt_frame_count_enables_the_roi_frame_range_check():
+    graph = load_embed(images=[image_row(FinalImageType="3D", Rows=100, Columns=100,
+                                         ROI_coords="[(1, 2, 10, 20)]", ROI_frames="[[59, 60]]")]).graph
+    (bounds,) = [issue for issue in validate(graph).issues if issue.code == "roi_frame_bounds"]
+    assert bounds.context["frame"] == 60
 
 
 def test_number_of_frames_is_the_frame_count():
@@ -160,3 +187,29 @@ def test_quote_styles_of_one_spacing_from_two_releases_agree():
                                 image_row(PixelSpacing=("0.07", "0.07"))])
     assert report.graph.images[0].pixel_spacing == (0.07, 0.07)
     assert not [issue for issue in report.issues if issue.code in {"value_parse", "conflicting_value"}]
+
+
+@pytest.mark.parametrize("raw", [
+    "ORIGINAL\\PRIMARY\\TOMO_PROJ",
+    " ORIGINAL\\PRIMARY\\TOMO_PROJ ",
+    ["ORIGINAL", "PRIMARY", "TOMO_PROJ"],
+    ("ORIGINAL", " PRIMARY", "TOMO_PROJ"),
+    np.array(["ORIGINAL", "PRIMARY", "TOMO_PROJ"]),
+])
+def test_image_type_is_backslash_text_for_every_input_format(raw):
+    # #64: a sequence ImageType used to load as its Python repr.
+    image = loaded(ImageType=raw, FinalImageType="3D")
+    assert image.dicom_image_type == "ORIGINAL\\PRIMARY\\TOMO_PROJ"
+    assert image.image_type_values == ("ORIGINAL", "PRIMARY", "TOMO_PROJ")
+    assert image.dbt_form is DbtForm.PROJECTION
+
+
+def test_image_type_spellings_of_one_value_do_not_conflict():
+    report = load_embed(images=[image_row(ImageType=["ORIGINAL", "PRIMARY"]),
+                                image_row(ImageType="ORIGINAL\\PRIMARY")])
+    assert report.graph.images[0].dicom_image_type == "ORIGINAL\\PRIMARY"
+    assert not [issue for issue in report.issues if issue.code == "conflicting_value"]
+
+
+def test_image_type_values_is_empty_without_an_image_type():
+    assert loaded().image_type_values == ()

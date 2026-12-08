@@ -4,7 +4,7 @@ import pickle
 
 import pytest
 
-from embed_data_graph import DatasetGraph, load_embed
+from embed_data_graph import AmbiguousLookupError, DatasetGraph, load_embed
 from embed_data_graph.core.identity import SpaceIds
 from embed_data_graph.sources.embed.spaces import classify_columns
 
@@ -18,6 +18,9 @@ def magview_row(anon="P1", orig="M1", acc="A1", accession="X1", **extra):
 
 def image_row(sop="1.1", orig_sop="2.2", anon="P1", orig="M1", acc="A1", accession="X1"):
     return {"anon_dicom_path": f"cohort1/{anon}/S/SE/{sop}.dcm", "orig_dicom_path": f"o/{orig}/OS/OSE/{orig_sop}.dcm",
+            "SOPInstanceUID_anon": sop, "SOPInstanceUID": orig_sop,
+            "StudyInstanceUID_anon": "S", "StudyInstanceUID": "OS",
+            "SeriesInstanceUID_anon": "SE", "SeriesInstanceUID": "OSE",
             "empi_anon": anon, "PatientID": orig, "acc_anon": acc, "AccessionNumber": accession}
 
 
@@ -33,7 +36,7 @@ def test_both_spaces_key_the_primary_and_index_the_other():
     patient, exam, image = graph.patient("P1"), graph.exam("A1"), graph.image("1.1")
     assert patient.ids["orig"].patient_id == "M1"
     assert exam.ids["orig"].accession == "X1"
-    assert image.ids["orig"] == SpaceIds("orig", patient_id="M1", sop_instance_uid="2.2",
+    assert image.ids["orig"] == SpaceIds("orig", patient_id="M1", accession="X1", sop_instance_uid="2.2",
                                          paths=frozenset({"o/M1/OS/OSE/2.2.dcm"}),
                                          study_instance_uid="OS", series_instance_uid="OSE")
     assert graph.patient("M1", space="orig") is patient and graph.patient("M1") is None
@@ -62,7 +65,7 @@ def test_a_phi_table_needs_the_original_space():
     with pytest.raises(ValueError, match="phi table"):
         load_embed(magview=phi)
     with pytest.raises(ValueError, match="phi table"):
-        load_embed(images=[{"anon_dicom_path": "x/1.dcm"}], table_versions={"images": "phi"})
+        load_embed(images=[{"SOPInstanceUID_anon": "1", "anon_dicom_path": "x/1.dcm"}], table_versions={"images": "phi"})
 
 
 def test_a_phi_table_resolves_through_learned_pairs_only():
@@ -113,7 +116,7 @@ def test_a_placeholder_anonymized_value_with_a_null_original_teaches_no_pair():
 
 
 def test_a_declared_version_that_contradicts_the_columns_warns_and_wins():
-    report = load_embed(images=[{"anon_dicom_path": "c/P/S/SE/1.dcm", "orig_dicom_path": "o/M/S/SE/9.dcm",
+    report = load_embed(images=[{"SOPInstanceUID_anon": "1", "anon_dicom_path": "c/P/S/SE/1.dcm", "SOPInstanceUID": "9", "orig_dicom_path": "o/M/S/SE/9.dcm",
                                  "PatientID": "M"}], table_versions={"images": "anon"})
 
     (mismatch,) = [issue for issue in report.issues if issue.code == "table_version_mismatch"]
@@ -141,7 +144,9 @@ def test_a_column_with_several_original_partners_pairs_none():
     (ambiguous,) = [issue for issue in report.issues if issue.code == "ambiguous_phi_pair"]
     assert ambiguous.context["column"] == "anon_dicom_path"
     assert ambiguous.context["candidates"] == ("orig_dicom_path", "original_dicom_path")
-    assert "orig" not in report.graph.image("1.1").ids
+    # Only the path pairing is ambiguous: the image still pairs by its SOP column.
+    original = report.graph.image("1.1").ids["orig"]
+    assert original.sop_instance_uid == "2.2" and original.paths == frozenset()
     assert report.graph.patient("P1").ids["orig"].patient_id == "M1"
 
 
@@ -151,7 +156,9 @@ def test_an_identifier_paired_with_several_primaries_is_never_chosen():
     graph = load_embed(images=rows, spaces=BOTH).graph
 
     assert graph.exam("A1").ids["orig"].accession == graph.exam("A2").ids["orig"].accession == "X"
-    assert graph.exam("X", space="orig") is None
+    with pytest.raises(AmbiguousLookupError) as raised:  # #60: several, not none
+        graph.exam("X", space="orig")
+    assert {exam.accession_number for exam in raised.value.candidates} == {"A1", "A2"}
 
     report = load_embed(exams=[{"accession": "X", "empi": "M1"}], into=graph, spaces=BOTH,
                         table_versions={"exams": "phi"})
@@ -190,7 +197,9 @@ def test_one_anonymized_accession_with_two_originals_is_ambiguous_both_ways():
     (lookup,) = [issue for issue in report.issues if issue.code == "ambiguous_phi_pair"]
     assert lookup.context["candidates"] == ("X1", "X2")
     assert (lookup.context["space"], lookup.context["partner_space"]) == ("anon", "orig")
-    assert original.exam("A1", space="anon") is None
+    with pytest.raises(AmbiguousLookupError) as raised:
+        original.exam("A1", space="anon")
+    assert {exam.accession_number for exam in raised.value.candidates} == {"X1", "X2"}
 
 
 def test_an_original_primary_graph_keys_by_original_identifiers():
@@ -231,8 +240,8 @@ def test_site_mrns_are_original_attributes_never_keys():
 
 def test_explicit_original_bindings_are_trusted_as_the_primary_space():
     # The embed-roi-curation shape: original columns bound into a default graph.
-    columns = {"images": {"source_path": "orig_dicom_path", "patient_id": "PatientID",
-                          "accession": "AccessionNumber"}}
+    columns = {"images": {"source_path": "orig_dicom_path", "source_sop_instance_uid": "SOPInstanceUID",
+                          "patient_id": "PatientID", "accession": "AccessionNumber"}}
     report = load_embed(images=[image_row()], columns=columns)
     graph = report.graph
 
@@ -257,3 +266,34 @@ def test_partitions_keep_the_primary_space_label_and_secondary_indexes():
     assert parts["M2"].patient("M2", space="orig").patient_id == "P2"
     assert parts["M2"].patient("M1", space="orig") is None
     assert parts["M1"].contains_phi and parts["M1"].primary_space == "anon"
+
+
+def test_each_image_keeps_its_own_paired_accession_when_the_exam_pairing_is_ambiguous():
+    # #62: one original accession pairs with two anonymized ones; the exam's
+    # pair stays unknown, but each image row names exactly one.
+    rows = [image_row(sop="1.1", orig_sop="2.1", acc="A1"), image_row(sop="1.2", orig_sop="2.2", acc="A2")]
+    report = load_embed(images=rows, into=DatasetGraph(primary_space="orig"), spaces=BOTH)
+    graph = report.graph
+    assert [issue.context["field"] for issue in report.issues if issue.code == "ambiguous_phi_pair"] == [
+        "ids.anon.accession"]
+    assert graph.exam("X1").ids.get("anon") is None or graph.exam("X1").ids["anon"].accession is None
+    assert [image.ids["anon"].accession for image in graph.images] == ["A1", "A2"]
+
+
+def test_rows_of_one_image_naming_two_paired_accessions_leave_it_unknown():
+    rows = [image_row(accession="X1"), image_row(accession="X2")]
+    report = load_embed(images=rows, spaces=BOTH)
+    (image,) = report.graph.images
+    assert image.ids["orig"].accession is None
+    (conflict,) = [issue for issue in report.issues
+                   if issue.code == "conflicting_value" and issue.context["field"] == "ids.orig.accession"]
+    assert conflict.context["values"] == ["X1", "X2"]
+
+
+def test_a_merge_that_names_another_paired_accession_leaves_it_unknown():
+    graph = load_embed(images=[image_row(accession="X1")], spaces=BOTH).graph
+    report = load_embed(images=[image_row(accession="X2")], into=graph, spaces=BOTH, mode="merge")
+    assert graph.image("1.1").ids["orig"].accession is None
+    assert [(issue.context["grain"], issue.context["reason"]) for issue in report.issues
+            if issue.code == "conflicting_value" and issue.context["field"] == "ids.orig.accession"] == [
+        ("exam", "merge"), ("image", "merge")]

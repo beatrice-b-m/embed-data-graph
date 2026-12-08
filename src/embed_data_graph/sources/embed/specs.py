@@ -414,8 +414,8 @@ _MAGVIEW_RULES: Tuple[ColumnRule, ...] = (
     # Procedure session.
     *_rules("procedure", "bcomp", "surgery", "lymphsurg", "diag_out", "bdepth", "binit",
             "surgeon", "biop_loc", "surg_loc"),
-    # Pathology: one procedure x finding (D-b), including the per-target
-    # technique, biopsy site and location columns.
+    # Pathology: one result per procedure (#59), including the technique,
+    # biopsy site and location columns MagView repeats on each finding row.
     *_rules("pathology", "technique", "biopsite", "loc", "bdistance", "path_severity",
             "concord", "hgrade", "stage", "focality", "nfocal", "dcissize", "invsize",
             "superior", "inferior", "anterior", "posterior", "medial", "lateral", "est",

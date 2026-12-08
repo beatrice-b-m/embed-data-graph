@@ -116,7 +116,12 @@ finding-to-image or finding-to-ROI association from shared scope.
 
 Collections such as `patient.exams`, `exam.findings`, `image.rois`, and
 `exam.breast_sides` are computed on access from the graph's indexes.
-`exam.breast_sides` lists the sides that have a finding or image;
+`exam.breast_sides` lists the sides that have a finding, image or procedure,
+with each side's `procedures` and `pathology` placed by the procedure's own
+side; whatever cannot be placed (a procedure of unknown side, its pathology,
+pathology attached to the exam, an image without a single side) is listed on
+both sides as `possible_procedures`, `possible_pathology` and
+`possible_images`, never dropped;
 `exam.imaged_laterality` instead says which breasts the exam imaged, derived
 from the exam description alone, never from findings or images:
 
@@ -379,7 +384,7 @@ The supported default map is:
 | `exams` | `accession <- acc_anon`; `patient_id <- empi_anon`; `exam_date <- studydate_anon`; `exam_description <- desc`; `density <- tissueden`; `exam_type <- mg_exam_type`; `visit_type <- vtype`; `modality <- modality_desc`; `patient_age <- age_at_study_anon`; `location_id <- loc_num_anon` (opaque) |
 | `body_measurements` | patient `empi_anon`; required date `collection_date_anon`; `height_inches`, `weight_pounds`, `bmi` as dated attribute observations of the same names |
 | `findings` | `(accession, finding_number) <- (acc_anon, numfind)`; `patient_id <- empi_anon`; `laterality <- side` (a supplied null side is bilateral, like `B`); `assessment <- asses`; `recommendation <- recc`; `location <- location`; `depth <- depth`; `distance <- distance` (negative values are exceptional codes, kept raw only); descriptors `massshape`, `massmargin`, `massdens`, `calcfind`, `calcdistri`, `calcnumber`, `otherfind`, `implanfind` into `finding.descriptors` as source codes; the legacy derived flags `mass`, `asymmetry`, `arch_distortion` and `calc` are unbound |
-| `images` | source path `anon_dicom_path`; patient/accession `empi_anon`/`acc_anon`; laterality/view `ImageLateralityFinal`/`ViewPosition`; modality `Modality`; derived type `FinalImageType`; dimensions `Rows`/`Columns`; frames `NumberOfFrames` (never `ImagesInAcquisition`, which loads as `images_in_acquisition`); spacing `PixelSpacing`/`ImagerPixelSpacing`; `breast_implant_present <- BreastImplantPresent`; `bits_stored`, `series_number`, `instance_number`, `body_part_thickness`, `compression_force`, `slice_thickness`, `spacing_between_slices` from their DICOM keywords; study/series UIDs from the path; `manufacturer <- Manufacturer`; `series_description <- SeriesDescription`; `dicom_image_type <- ImageType`; `view_modifier <- 0_ViewCodeSequence_0_ViewModifierCodeSequence_CodeMeaning`; `spot_magnification <- spot_mag` |
+| `images` | source path `anon_dicom_path`; patient/accession `empi_anon`/`acc_anon`; laterality/view `ImageLateralityFinal`/`ViewPosition`; modality `Modality`; derived type `FinalImageType`; dimensions `Rows`/`Columns`; frames `NumberOfFrames`, else `ImagesInAcquisition` on DBT images (also kept as `images_in_acquisition`); spacing `PixelSpacing`/`ImagerPixelSpacing`; `breast_implant_present <- BreastImplantPresent`; `bits_stored`, `series_number`, `instance_number`, `body_part_thickness`, `compression_force`, `slice_thickness`, `spacing_between_slices` from their DICOM keywords; study/series UIDs from the path; `manufacturer <- Manufacturer`; `series_description <- SeriesDescription`; `dicom_image_type <- ImageType`; `view_modifier <- 0_ViewCodeSequence_0_ViewModifierCodeSequence_CodeMeaning`; `spot_magnification <- spot_mag` |
 | `rois` | source path `anon_dicom_path`; coordinates `ROI_coords`; frame facts `ROI_frames`; depth flag `ROI_depth_derived` |
 | `procedures` | identity `(empi_anon, procdate_anon, type, bside)`; optional accession/finding `(acc_anon, numfind)` |
 | `pathology` | optional record ID, otherwise the procedure `(empi_anon, procdate_anon, type, bside)` plus the finding `(acc_anon, numfind)`; procedure date `procdate_anon`; report date `pdate_anon`; severity `path_severity`; descriptors `path1` through `path10`; biopsy location `loc` (breast-location codes, comma-separated; a location alone creates no pathology); `diagnosis`, `result_category` and `malignant` unbound |
@@ -399,7 +404,7 @@ from embed_data_graph import DbtForm, ViewModification, load_embed
 (image,) = load_embed(
     images=[
         {
-            "anon_dicom_path": "cohort1/P-004/S/SE/U-004.dcm", "acc_anon": "A-004",
+            "SOPInstanceUID_anon": "U-004", "anon_dicom_path": "cohort1/P-004/S/SE/U-004.dcm", "acc_anon": "A-004",
             "FinalImageType": "3D", "Manufacturer": "HOLOGIC, Inc.",
             "SeriesDescription": "L CC Tomosynthesis Projection",
             "ViewPosition": "CC", "ImageLateralityFinal": "L",
@@ -418,8 +423,10 @@ pair in mm, read from either release's tuple text, and `realigned()` reports
 `pixel_spacing`, else `imager_pixel_spacing`. Either may be None: v1 Hologic
 DBT rows carry neither, and GE 2D rows only `ImagerPixelSpacing`. A missing
 `BreastImplantPresent` is None, never False. `frame_count` reads
-`NumberOfFrames` only; `ImagesInAcquisition` is kept as
-`images_in_acquisition` because it is not a frame count outside Hologic v1.
+`NumberOfFrames`, else a DBT image's `ImagesInAcquisition`; a 2D image's
+`ImagesInAcquisition` is kept only as `images_in_acquisition`. A DBT row whose
+`ImagesInAcquisition` is 1 (GE DBT) or a Siemens one-file-per-slice DBT keeps
+`frame_count` None and reports `unknown_frame_count`.
 
 ```python
 from embed_data_graph import load_embed
@@ -427,7 +434,7 @@ from embed_data_graph import load_embed
 (image,) = load_embed(
     images=[
         {
-            "anon_dicom_path": "cohort1/P-005/S/SE/U-005.dcm", "acc_anon": "A-005",
+            "SOPInstanceUID_anon": "U-005", "anon_dicom_path": "cohort1/P-005/S/SE/U-005.dcm", "acc_anon": "A-005",
             "FinalImageType": "2D", "ImagerPixelSpacing": "('0.1', '0.1')",
             "BreastImplantPresent": "NO", "SeriesNumber": "71100000.0", "ImagesInAcquisition": "1.0",
         }
@@ -539,35 +546,38 @@ whether or not an exam is assigned to them. Rows without a tumor record ID are
 assigned to them, and refresh replaces the patient's unkeyed records while merge
 preserves them.
 
-Verified `procedures` use the complete identity `(patient_id, performed_date,
-procedure_type, laterality)`. Incomplete records remain accessible through
-`graph.unresolved_records` rather than becoming one procedure per physical row,
-and the patient their row names reaches them as typed records:
+Verified `procedures` use the identity `(patient_id, performed_date,
+procedure_type, laterality)`. A procedure whose side is missing or unreadable
+keeps laterality UNKNOWN (never the finding side) and stays a procedure, with
+its pathology, so a breast that may have a result is never shown as having
+none; the load reports `unknown_procedure_laterality`, and
+`possible_duplicate_procedure` when a procedure of the same patient, day and
+type has a known side. A row without a patient, date or type remains
+accessible through `graph.unresolved_records` rather than becoming one
+procedure per physical row, and the patient its row names reaches it as a
+typed record:
 
 ```python
-from embed_data_graph import load_embed
+from embed_data_graph import Laterality, load_embed
 
-graph = load_embed(
-    magview=[
-        {
-            "empi_anon": "P-003", "acc_anon": "A-003", "numfind": 1, "side": "L",
-            "procdate_anon": "2021-04-02", "type": "B", "bside": None,
-            "path_severity": 0,
-        }
-    ],
-).graph
-
-patient = graph.patient("P-003")
-assert patient is not None
-(pathology,) = [r for r in patient.unresolved_clinical_records if r.kind == "pathology"]
+row = {"empi_anon": "P-003", "acc_anon": "A-003", "numfind": 1, "side": "L",
+       "procdate_anon": "2021-04-02", "type": "B", "bside": None, "path_severity": 0}
+graph = load_embed(magview=[row]).graph
+(procedure,) = graph.procedures
+assert procedure.identity.laterality is Laterality.UNKNOWN  # never the finding side
+(pathology,) = graph.patient("P-003").pathology
 assert pathology.severity is not None and pathology.severity.name == "INVASIVE_BREAST_CANCER"
-assert pathology.laterality.value == "UNKNOWN"  # never the finding side
+
+undated = load_embed(magview=[{**row, "procdate_anon": None}]).graph
+(record,) = [r for r in undated.patient("P-003").unresolved_clinical_records if r.kind == "pathology"]
+assert record.reason == "incomplete_pathology_identity"
 ```
 Pathology prefers a supplied patient-scoped record ID. Without one, MagView
-pathology is keyed by the procedure and the finding it was reported for
-(`bundle.finding_key`), or by the procedure alone when the row names no finding;
-rows with one key that disagree on a value make it unknown with
-`conflicting_value`, and an insufficient key remains unresolved. Descriptor slots retain
+pathology is keyed by its procedure: MagView repeats one procedure's result on
+each finding row it covers, so every finding and exam of the procedure reaches
+the same bundle, once. Rows of one procedure that disagree on a value make the
+typed value unknown with `conflicting_value` and keep every raw value in
+`source_values`; an insufficient key remains unresolved. Descriptor slots retain
 order and duplicate values. A report date is not substituted for the procedure
 date or a diagnosis event date.
 
@@ -607,13 +617,13 @@ assert len(patient.history_as_of(date(2020, 6, 1), kind="procedure")) == 1
 
 `MammogramImage.image_id` is the mutable model identity. The original
 `source_sop_instance_uid` and `source_paths` are separate source facts.
-EMBED files are named `<SOPInstanceUID>.dcm`, so without a mapped SOP column the
-filename supplies source identity wherever the file is stored. A path that also
-matches the EMBED convention `cohortN/patient/study/series/SOP.dcm` supplies
-patient, study and series context without opening pixels. An explicit SOP UID
-wins if it conflicts with the filename, and the report carries a
-`source_sop_path_mismatch` issue. Relocating a file
-adds a path alias; rekeying the model image does not break source lookup.
+The SOP UID comes from the `SOPInstanceUID_anon` column (its original partner
+`SOPInstanceUID` in the original space), and study and series UIDs from
+`StudyInstanceUID_anon` and `SeriesInstanceUID_anon`. Paths are never parsed:
+a row without a SOP UID or explicit image ID is reported as
+`unresolved_image_identity` instead of being keyed by its filename. EMBED V1c
+image tables need these columns added before their images load. Relocating a
+file adds a path alias; rekeying the model image does not break source lookup.
 
 Image metadata automatically projects its `ROI_coords` collection. A row in
 the explicit `rois` input overrides the automatic collection for the image it
@@ -633,6 +643,7 @@ path = "/data/cohort1/P-001/study-1/series-1/SOP-001.dcm"
 report = load_embed(
     images=[
         {
+            "SOPInstanceUID_anon": "SOP-001",
             "anon_dicom_path": path,
             "ROI_coords": "[(10, 20, 30, 50)]",
             "Rows": 100,
@@ -776,7 +787,7 @@ from embed_data_graph import load_embed
 graph = load_embed(
     images=[
         {
-            "anon_dicom_path": "/data/cohort1/P/study/series/SOP.dcm",
+            "SOPInstanceUID_anon": "SOP", "anon_dicom_path": "/data/cohort1/P/study/series/SOP.dcm",
             "Rows": 100,
             "Columns": 100,
             "ROI_coords": "[(1, 2, 10, 20)]",
@@ -819,8 +830,8 @@ exam = screening.exam("A1")
 
 report = load_embed(
     images=[
-        {"empi_anon": "P1", "acc_anon": "A1", "anon_dicom_path": "cohort1/P1/S/SE/I1.dcm"},
-        {"empi_anon": "P2", "acc_anon": "A2", "anon_dicom_path": "cohort1/P2/S/SE/I2.dcm"},
+        {"empi_anon": "P1", "acc_anon": "A1", "SOPInstanceUID_anon": "I1", "anon_dicom_path": "cohort1/P1/S/SE/I1.dcm"},
+        {"empi_anon": "P2", "acc_anon": "A2", "SOPInstanceUID_anon": "I2", "anon_dicom_path": "cohort1/P2/S/SE/I2.dcm"},
     ],
     into=screening,
     parents="existing",
@@ -856,8 +867,8 @@ from embed_data_graph import DatasetGraph, load_embed
 
 magview = [{"empi_anon": "P1", "empi": "M1", "acc_anon": "A1", "accession": "X1",
             "studydate_anon": "2019-01-04", "studydate": "2019-03-01"}]
-images = [{"anon_dicom_path": "cohort1/P1/1.2/1.3/1.4.dcm",
-           "orig_dicom_path": "/phi/M1/9.2/9.3/9.4.dcm",
+images = [{"SOPInstanceUID_anon": "1.4", "anon_dicom_path": "cohort1/P1/1.2/1.3/1.4.dcm",
+           "SOPInstanceUID": "9.4", "orig_dicom_path": "/phi/M1/9.2/9.3/9.4.dcm",
            "empi_anon": "P1", "PatientID": "M1", "acc_anon": "A1", "AccessionNumber": "X1"}]
 
 graph = load_embed(magview=magview, images=images, spaces=("anon", "orig"),
@@ -1085,7 +1096,7 @@ entity.
 from embed_data_graph import load_embed
 
 graph = load_embed(images=[
-    {"empi_anon": "P1", "acc_anon": "A1", "anon_dicom_path": "/d/cohort1/P1/S1/SE1/1.2.3.dcm",
+    {"empi_anon": "P1", "acc_anon": "A1", "SOPInstanceUID_anon": "1.2.3", "anon_dicom_path": "/d/cohort1/P1/S1/SE1/1.2.3.dcm",
      "PixelSpacing": "(0.07, 0.07)", "KVP": "29"},
 ]).graph
 images = graph.table("images", source_columns=["PixelSpacing", "KVP"])

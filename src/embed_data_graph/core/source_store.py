@@ -264,6 +264,31 @@ class LayoutPool:
         return len(self._layouts)
 
 
+# Column -> slot positions per layout, so one column is found without scanning
+# the layout. Keyed by id() because tuples do not cache their hash and a wide
+# layout would be rehashed on every lookup; the entry holds the layout, so the
+# id cannot be reused while it is cached. Interned layouts are few; the bound
+# only stops ad-hoc layouts (``where``, ``without_space``) from accumulating.
+_POSITIONS: Dict[int, Tuple[Layout, Dict[str, Tuple[int, ...]]]] = {}
+_POSITIONS_LIMIT = 4096
+
+
+def _positions(layout: Layout) -> Dict[str, Tuple[int, ...]]:
+    """Return ``{column: positions}`` for ``layout``, cached per layout object."""
+
+    entry = _POSITIONS.get(id(layout))
+    if entry is not None and entry[0] is layout:
+        return entry[1]
+    found: Dict[str, List[int]] = {}
+    for position, (column, _) in enumerate(layout):
+        found.setdefault(column, []).append(position)
+    index = {column: tuple(positions) for column, positions in found.items()}
+    if len(_POSITIONS) >= _POSITIONS_LIMIT:
+        _POSITIONS.clear()
+    _POSITIONS[id(layout)] = (layout, index)
+    return index
+
+
 def put_segment(segments: Tuple[Segment, ...], segment: Segment) -> Tuple[Segment, ...]:
     """Return ``segments`` with ``segment`` replacing the one of the same scope.
 
@@ -433,6 +458,26 @@ class SourceValues(Mapping[str, SourceValue]):
             self._merged = {column: self._merge(column, entries) for column, entries in gathered.items()}
         return self._merged
 
+    def _lookup(self, column: str) -> Optional[SourceValue]:
+        """Merge one column without merging the others.
+
+        Single-column reads (``raw``, ``[column]``, ``in``) are how typed
+        properties such as ``alignment`` read the store; merging every column
+        of a wide row to answer one of them made their cost grow with the
+        table's width (#53). Entries are gathered in the same order as
+        ``_values``, so the result is identical.
+        """
+
+        if self._merged is not None:
+            return self._merged.get(column)
+        entries: List[Tuple[Provenance, Optional[str], Any]] = []
+        for segment in self._segments:
+            for position in _positions(segment.layout).get(column, ()):
+                value = segment.values[position]
+                if value is not ABSENT:
+                    entries.append((segment.provenance, segment.layout[position][1], value))
+        return self._merge(column, entries) if entries else None
+
     def _merge(self, column: str, entries: List[Tuple[Provenance, Optional[str], Any]]) -> SourceValue:
         same = self._same
         candidates: List[Any] = []
@@ -452,7 +497,13 @@ class SourceValues(Mapping[str, SourceValue]):
         )
 
     def __getitem__(self, column: str) -> SourceValue:
-        return self._values()[column]
+        found = self._lookup(column)
+        if found is None:
+            raise KeyError(column)
+        return found
+
+    def __contains__(self, column: object) -> bool:
+        return isinstance(column, str) and self._lookup(column) is not None
 
     def __iter__(self) -> Iterator[str]:
         return iter(self._values())
@@ -475,7 +526,7 @@ class SourceValues(Mapping[str, SourceValue]):
             The column is in conflict; inspect ``self[column].conflict``.
         """
 
-        found = self._values().get(column)
+        found = self._lookup(column)
         if found is None:
             return default
         if found.conflict is not None:

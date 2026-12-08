@@ -156,7 +156,7 @@ _DECLARED: Mapping[str, Tuple[_Column, ...]] = MappingProxyType({
     "registry": (_s("patient_id"), _s("record_id"), _a("registry_id"), _a("diagnosis_date", "datetime"),
                  _a("laterality"), _a("source_laterality"), _a("histology"), _a("behavior"), _a("icdo3"),
                  _a("primary_site"), _a("t_stage"), _a("n_stage"), _a("m_stage"), _a("stage_group"),
-                 _a("vital_status"), *_codes(*_REGISTRY_CODES)),
+                 _a("vital_status"), *_codes(*_REGISTRY_CODES), _s("identity_group")),
     "images": (_s("image_id"), _s("accession_number"), _s("patient_id"), _s("source_sop_instance_uid"),
                _s("derived_from"), _v("laterality"), _v("view_position"), _d("modality"), _v("source_modality"),
                _v("derived_image_type"), _v("height"), _v("width"), _v("frame_count"), _v("study_instance_uid"),
@@ -404,7 +404,7 @@ def _entity_row(entity: Any, table: str, exam_at: Callable[[str], Any], key: str
     row.update(entity_key=key, incomplete=False)
     if table in {"procedures", "pathology"}:
         identity = entity.identity
-        if table == "pathology" and isinstance(identity, tuple) and len(identity) in (2, 3) and identity[0] == "procedure":
+        if table == "pathology" and isinstance(identity, tuple) and len(identity) == 2 and identity[0] == "procedure":
             identity = identity[1]
         if hasattr(identity, "patient_id"):
             for name in ("patient_id", "performed_date", "procedure_type", "laterality"):
@@ -636,11 +636,6 @@ def project(
             if not included(entity):
                 continue
             targets = set(getattr(entity, field))
-            if table == "pathology_findings" and entity.finding_key is not None:
-                # A procedure x finding bundle (D-b) names its finding in its
-                # key, as the MagView row supplied it: link it like an
-                # explicit reference so the table matches finding.pathology.
-                targets.add(entity.finding_key)
             if table == "exam_registry":
                 # A group pointer lists its member entries, else stays as the pointer.
                 for group in entity.registry_group_references:

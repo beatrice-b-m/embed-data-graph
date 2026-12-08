@@ -8,7 +8,7 @@ from itertools import permutations
 
 import pytest
 
-from embed_data_graph import CancerRegistryEntry, DatasetGraph, Exam, Laterality, load_embed
+from embed_data_graph import AmbiguousLookupError, CancerRegistryEntry, DatasetGraph, Exam, Laterality, load_embed
 
 
 ROWS = [
@@ -179,3 +179,45 @@ def test_decimal_code_text_reads_as_integer_codes():
     entry = load_embed(registry=[row]).graph.registry_entry("P", "1")
     assert (entry.source_laterality, entry.laterality) == ("2", Laterality.LEFT)
     assert (entry.histology, entry.estrogen_receptor.code, entry.her2.code, entry.t_stage) == ("8500", "1", "30", "T1c")
+
+
+def _colliding(**second):
+    return [ROWS[0], {**ROWS[0], "cancer_outcome_registry_id": "R2", "DATE_OF_DIAGNOSIS_ANON": "2021-07-01",
+                      "LATERALITY": 1, "HISTOLOGY_ICDO3": 8520, **second}]
+
+
+def test_one_tumor_number_in_two_groups_is_two_entries_never_merged():
+    # #60: merging nulled both tumors' date, side and histology.
+    report = load_embed(registry=_colliding(), magview=[POINTER])
+    graph = report.graph
+
+    first, second = graph.registry_record_entries("P", "1")
+    assert (first.identity, second.identity) == (("P", "1", "R"), ("P", "1", "R2"))
+    assert [str(e.diagnosis_date) for e in (first, second)] == ["2020-02-01", "2021-07-01"]
+    assert (first.laterality, second.laterality) == (Laterality.LEFT, Laterality.RIGHT)
+    assert not [issue for issue in report.issues if issue.code == "conflicting_value"]
+    (ambiguous,) = [issue for issue in report.issues if issue.code == "ambiguous_registry_identity"]
+    assert ambiguous.context["candidates"] == (first.identity, second.identity)
+    with pytest.raises(AmbiguousLookupError) as raised:
+        graph.registry_entry("P", "1")
+    assert raised.value.candidates == (first, second)
+    assert graph.exam("A").registry_entries == (first,)
+    assert len(graph.table("registry")) == 2
+
+
+def test_a_second_group_arriving_in_a_merge_load_splits_the_stored_entry():
+    graph = load_embed(registry=[ROWS[0]], magview=[POINTER]).graph
+    stored = graph.registry_entry("P", "1")
+    report = load_embed(registry=_colliding()[1:], into=graph, mode="merge")
+
+    assert stored.identity == ("P", "1", "R") and str(stored.diagnosis_date) == "2020-02-01"
+    assert len(graph.registry_record_entries("P", "1")) == 2
+    assert any(issue.code == "ambiguous_registry_identity" for issue in report.issues)
+    assert graph.exam("A").registry_entries == (stored,)
+
+
+def test_rows_without_a_group_join_a_single_group_but_not_a_collision():
+    single = load_embed(registry=[ROWS[0], {**ROWS[0], "cancer_outcome_registry_id": None}]).graph
+    assert [e.identity for e in single.registry_entries] == [("P", "1")]
+    split = load_embed(registry=[*_colliding(), {**ROWS[0], "cancer_outcome_registry_id": None}]).graph
+    assert sorted(e.identity for e in split.registry_entries) == [("P", "1"), ("P", "1", "R"), ("P", "1", "R2")]

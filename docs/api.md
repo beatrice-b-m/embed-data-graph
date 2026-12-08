@@ -35,7 +35,7 @@ checks it against `embed_data_graph.__all__`. Import these names from
 | `Selection` | class | Live entities chosen by `DatasetGraph.select` |
 | `Patient` | entity | Patient keyed by `patient_id` |
 | `Exam` | entity | Exam keyed by accession |
-| `BreastSide` | value | Per-side view of an exam's findings |
+| `BreastSide` | value | Per-side view of an exam's findings, images, procedures and pathology, with what may concern either side |
 | `Finding` | entity | Finding keyed by accession and finding number |
 | `Procedure` | entity | Performed procedure keyed by `ProcedureIdentity` |
 | `ProcedureIdentity` | value | Patient, date, type and side of a procedure |
@@ -48,6 +48,7 @@ checks it against `embed_data_graph.__all__`. Import these names from
 | `Box` | value | Half-open ROI box |
 | `embed_box` | function | Convert a box to EMBED inclusive pixels |
 | `RealignedImage` | value | `image.realigned()`: pixels, ROIs, shape and spacing in a target alignment |
+| `AmbiguousLookupError` | exception | A one-result lookup matched several entities; `candidates` holds them all |
 | `AlignmentUnknownError` | exception | `realigned()` on an image whose alignment is unknown; names the missing inputs |
 | `Code` | value | Source code with its meaning |
 | `Laterality` | enum | Breast side |
@@ -165,7 +166,10 @@ child)`, `update(entity, **fields)`, `rekey(entity, **fields)`, `pop(entity)`,
 many-valued containment and refuses one that is part of the child's key.
 `children`, `parents`, `descendants` and `ancestors` expose the structure.
 
-Lookups return the entity or None: `patient(id)`, `exam(accession)`,
+Lookups return the entity, or None when nothing matches; when several entities
+match, the space-qualified lookups and `registry_entry` raise
+`AmbiguousLookupError` (a `LookupError`) whose `candidates` holds every match,
+rather than choosing one or answering None: `patient(id)`, `exam(accession)`,
 `finding(accession, number)`, `procedure(identity)`, `registry_entry(patient_id, record_id)`, `registry_group(patient_id,
 registry_id)` (a tuple), `image(image_id)`, `roi(image_id, roi_key)`,
 `source_image(sop_uid)` and `image_at_path(path)` (original images by source
@@ -174,7 +178,7 @@ SOP UID or path alias), `roi_at_source(path, position)`, and the generic
 for a pathology bundle: `get("pathology", bundle.identity)`). The
 collections `patients`, `exams`, `findings`, `procedures`, `pathology`,
 `registry_entries`, `images` and `rois` list every registered entity. The
-graph also has `select`, `partition`, `partition_by_validation`,
+graph also has `select`, `partition`, `partition_by_validation`, `empty_like`,
 `is_context`, `without_space`, the projections below, `to_dict` and the
 diagnostic collections `load_issues`, `unresolved_records` and
 `unresolved_references`.
@@ -207,6 +211,13 @@ The context mark is fixed when the partition is made and ends when the entity is
 removed or moved. Copy failures raise an informative error; consumer
 `__deepcopy__` hooks are supported.
 
+`empty_like()` returns a new empty graph with this graph's configuration:
+`source_scope`, `primary_space`, the PHI label and the per-space column names.
+Use it as the fallback when `partition` returns `{}`, or as the graph to
+`register` copied entities in; listing constructor keywords by hand misses
+configuration added later, and an `anon`-primary graph refuses an image copied
+from an `orig`-primary one.
+
 ### Identity spaces
 
 The rules are in the [identity-spaces contract](contract.md#identity-spaces);
@@ -236,7 +247,10 @@ assert graph.exam("X1") is None and graph.contains_phi
 `space=`. A value equal in both spaces finds each space's own entity. A
 secondary identifier several entities hold (one original image accession
 paired with several `acc_anon`) is kept on each, and a lookup by it returns
-None rather than choosing. `contains_phi` is True for an `orig`-primary graph,
+None rather than choosing. An image also keeps the accession its own rows name
+in the other space (`image.ids["anon"].accession` is that row's `acc_anon`), even
+when its exam's pair is ambiguous; rows of one image that name different
+accessions leave it None with `conflicting_value` (`field="ids.<space>.accession"`). `contains_phi` is True for an `orig`-primary graph,
 while any entity holds original identifiers, and once a load read original
 columns into the graph or the graph it was copied from; pickle, partitions and
 selections keep it and `primary_space`.
@@ -323,7 +337,7 @@ level its rows reach, and the role (`patient_id`, `accession`, `date`, `age`,
 loader keys entities through `DEFAULT_COLUMNS`; after identity is resolved,
 the level router stores every column raw on the entity of its spec level, read
 through `entity.source_values` (see "Source values" below). A spec never
-changes identity. The MagView pathology key is procedure × finding and the
+changes identity. The MagView pathology key is the procedure and the
 registry key `(empi_anon, TUMOR_RECORD_NUMBER)`.
 
 `resolve_columns(columns=None, *, levels=None)` is the supported resolver. It
@@ -490,12 +504,15 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `series_patient_conflict` | error | identity |
 | `unkeyed_merge_requires_identity` | error | identity |
 | `incomplete_procedure_identity` | error | identity |
+| `unknown_procedure_laterality` | info | identity |
+| `possible_duplicate_procedure` | warning | identity |
 | `incomplete_pathology_identity` | error | identity |
 | `ambiguous_finding_reference` | error | identity |
 | `incomplete_registry_identity` | error | identity |
 | `incomplete_registry_assignment` | error | identity |
 | `unkeyed_registry_entries` | info | identity |
 | `registry_merge_requires_record_id` | warning | identity |
+| `ambiguous_registry_identity` | warning | identity |
 | `incomplete_medication_history_identity` | error | identity |
 | `incomplete_procedure_history_identity` | error | identity |
 | `history_merge_requires_record_id` | error | identity |
@@ -515,6 +532,7 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `unknown_procedure_history_result` | warning | values |
 | `unknown_cancer_history_subject` | warning | values |
 | `exceptional_finding_distance` | warning | values |
+| `unknown_frame_count` | info | values |
 | `unsupported_laterality` | warning | MagView location |
 | `unknown_location_code` | warning | MagView location |
 | `unknown_depth_code` | warning | MagView location |
@@ -528,8 +546,6 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `image_registration_failed` | error | images and ROIs |
 | `derivative_requires_image_id` | error | images and ROIs |
 | `unresolved_image_identity` | error | images and ROIs |
-| `source_sop_path_mismatch` | error | images and ROIs |
-| `source_patient_path_mismatch` | error | images and ROIs |
 | `invalid_roi_collection` | error | images and ROIs |
 | `conflicting_roi_collections` | error | images and ROIs |
 | `unresolved_roi_identity` | error | images and ROIs |
@@ -557,22 +573,28 @@ negative result.
 
 A pathology bundle is keyed by a supplied patient-scoped record ID,
 `(patient_id, record_id)`, or, for MagView procedure rows without one, by the
-procedure and the finding it was reported for,
-`("procedure", ProcedureIdentity, (accession, finding_number))`; a row with no
-finding falls back to `("procedure", ProcedureIdentity)`. The finding number is
-the source number, so a number split by side keys one bundle. Read the parts
-with `bundle.patient_id`, `bundle.record_id`, `bundle.procedure_identity` and
-`bundle.finding_key` instead of unpacking the tuple. `finding.pathology`
-includes a procedure's bundles keyed to no finding or to that finding, not those
-reported for a sibling finding of a shared procedure. The
+procedure alone, `("procedure", ProcedureIdentity)`. MagView reports pathology
+per procedure (`path1`–`path10` and `path_severity` repeat on every finding row
+the procedure covers), so one procedure has one bundle. Read the parts with
+`bundle.patient_id`, `bundle.record_id` and `bundle.procedure_identity` instead
+of unpacking the tuple. Procedures and findings are many-to-many:
+`finding.pathology` holds the bundles of every procedure linked to the finding
+(a biopsy and a later resection both appear), `exam.pathology` those of the
+exam's procedures and findings, and `patient.pathology` those of the patient's
+exams, each bundle once. `finding.most_severe_pathology_severity` is the usual
+per-finding summary: the lowest `PathologySeverity` among `finding.pathology`
+(inverse scale), None when no linked bundle has one, never a negative result.
+The
 provisional report date (`pdate_anon`) is an attribute, never part of the key,
 and is not a diagnosis or event date. Descriptor slots belong to the bundle;
 duplicate values and order are preserved. Pathology without a complete
 procedure or record ID is kept as an unresolved record with its payload and the
 attachment the adapter could establish, never keyed by a row position. When rows
 with one key disagree on a descriptor slot or on the supplied severity, that
-value becomes unknown and a `conflicting_value` issue names the bundle; the
-bundle itself still resolves. Within an addressed attachment's
+typed value becomes unknown and a `conflicting_value` issue names the bundle;
+every disagreeing raw value stays readable as
+`bundle.source_values[column].conflict.candidates`, and the bundle itself still
+resolves. Within an addressed attachment's
 refresh, unresolved snapshots replace earlier ones; no replay ledger accumulates.
 A pathology row also addresses its own exam or finding, so a corrected row that
 now resolves clears what an earlier incomplete row left there.
@@ -584,9 +606,11 @@ missing: an unreported procedure side is `Laterality.UNKNOWN` and is never taken
 from the finding side. A row without an accession is kept under
 `("patient", patient_id)` rather than unattached. `patient.unresolved_clinical_records`
 lists the records whose rows name the patient, so a cancer result on a
-procedure without a side, date or type is reachable from the patient, with its
+procedure without a date or type is reachable from the patient, with its
 `incomplete_procedure_identity` or `incomplete_pathology_identity` issue naming
-the patient. `patient.procedures` and `patient.pathology` likewise include
+the patient. A procedure without a side is not unresolved: it is a procedure
+whose `identity.laterality` is UNKNOWN, reached like any other and listed as
+possible on both breast sides (`BreastSide.possible_procedures`). `patient.procedures` and `patient.pathology` likewise include
 resolved procedures and bundles that name the patient but no exam reaches.
 
 `path_severity` loads as `PathologySeverity`, an inverse scale on which 0 is
@@ -645,26 +669,32 @@ side. It is computed on each access.
 ## Imaging and supplied association collections
 
 `image_id` is model identity; `source_sop_instance_uid` is original identity;
-`source_paths` stores location aliases. The source SOP UID is the mapped explicit
-SOP column or, without one, the `source_path` filename with a case-insensitive
-`.dcm` suffix removed, whatever directories hold it; a path with another suffix
-or an empty stem names no UID. Image and ROI rows apply the same rule. The last
-four components of a path are read as EMBED's `patient/study/series/SOP.dcm`
-layout and also supply patient, study and series facts, whatever directories
-precede them (EMBED has no fixed parent directory, and 3D paths add a level);
-a path with fewer components supplies none. The layout never decides whether
-an image loads, and a path patient that disagrees with the bound patient is
-reported as `source_patient_path_mismatch`. Explicit UID wins over disagreement with `source_sop_path_mismatch`,
-and the conflicting path UID is not a SOP alias; the supplied path remains a
-location alias for the explicit UID. A row with no explicit ID, no explicit SOP
-and no `<SOP>.dcm` filename is dropped with `unresolved_image_identity`. Derivatives require explicit model IDs and
+`source_paths` stores location aliases. Every identifier comes from a column:
+the SOP UID from `source_sop_instance_uid` (default `SOPInstanceUID_anon`,
+paired with `SOPInstanceUID` in the original space), study and series UIDs from
+`StudyInstanceUID_anon` and `SeriesInstanceUID_anon` (and their original
+partners), and the patient from `patient_id`. A file path is recorded as a
+location alias and never parsed: its filename and directories are not evidence
+of any identifier, whatever layout they follow. A row with neither an explicit
+image ID nor a SOP UID value is not loaded and is reported as
+`unresolved_image_identity`, naming the SOP column it read. EMBED V1c tables
+carry no anonymized UID columns; add `SOPInstanceUID_anon` (and, for study and
+series, `StudyInstanceUID_anon` and `SeriesInstanceUID_anon`) to load them.
+
+ROI coordinates on an image row belong to that row's own image. A separate
+`rois=` row names its image by explicit image ID, by SOP UID column, or by a
+source path already recorded on a registered image (an exact alias match, not
+a parse); it registers a new image only from an image ID or SOP UID, never
+from a path, and otherwise reports `unresolved_roi_identity`. In a two-space
+load an image pairs with its other space by its SOP UID columns, and its
+secondary path, study and series UIDs come from those columns' partners. Derivatives require explicit model IDs and
 `derived_from`; source reload follows the original even after model rekey.
 An update or rekey that would give two original images the same source SOP raises
 ValueError before changing fields or source indexes. The check uses the proposed
 UID and derivation state together, including a derivative becoming an original.
 
 Image rows also load `manufacturer` (`Manufacturer`), `series_description`
-(`SeriesDescription`), `dicom_image_type` (`ImageType`, serialized as recorded),
+(`SeriesDescription`), `dicom_image_type` (`ImageType` as DICOM backslash text, `ORIGINAL\PRIMARY`, whether it arrives as text, a list, a tuple or an array; `image_type_values` gives the values as a tuple),
 `view_modifier` (the first view-modifier code meaning) and `spot_magnification`
 (`spot_mag`: 1 is True and 0 False; anything else is None with a
 `value_parse` issue; None is not a negative determination). They also load
@@ -680,10 +710,12 @@ sentinels such as -1 and 999999999 are kept as recorded);
 `spacing_between_slices` (mm) as numbers; and `images_in_acquisition`. An
 absent column leaves its attribute None (v1 Hologic DBT has no spacing; GE 2D
 has only `ImagerPixelSpacing`), and a populated value the parser cannot read is
-None with `value_parse`. `frame_count` is DICOM `NumberOfFrames`, None when the
-column is absent: `ImagesInAcquisition` is not a frame count outside Hologic v1
-(it is 1 for GE DBT and counts Siemens slices), so it is only
-`images_in_acquisition`. `core.parsers` exposes the readers as `PIXEL_SPACING`
+None with `value_parse`. `frame_count` is DICOM `NumberOfFrames` when populated,
+otherwise a DBT image's `ImagesInAcquisition`, the V1c frame count. It stays
+None, with an INFO `unknown_frame_count`, on a DBT row whose
+`ImagesInAcquisition` is 1 (GE DBT) or whose manufacturer is Siemens (one file
+per slice, so the value counts the stack). `images_in_acquisition` keeps the
+recorded value for every image. `core.parsers` exposes the readers as `DICOM_MULTI_VALUE` (`dicom_multi_value`), `PIXEL_SPACING`
 (`pixel_spacing`) and `YES_NO`. The supplied
 view text is kept, trimmed and uppercased, as `source_view_position`; a view
 code outside `ViewPosition` (`XCCM`, `AT`, `SPECIMEN` ...) reads as UNKNOWN
@@ -769,8 +801,10 @@ Registry identity maps `patient_id` to `empi_anon` and the required `record_id`
 to `TUMOR_RECORD_NUMBER`; an entry's key is `(patient_id, record_id)`. The
 optional `registry_id` binds `cancer_outcome_registry_id`, the column MagView's
 pointer names, and is a nullable attribute. A row with no tumor record ID
-is an unkeyed patient record. `graph.registry_entry(patient_id, record_id)` is an
-exact lookup; `graph.registry_group(patient_id, registry_id)` lists the entries a
+is an unkeyed patient record. `graph.registry_entry(patient_id, record_id)` finds
+the patient's entry with that record ID and raises `AmbiguousLookupError` when a
+tumor number collides across registry groups (`ambiguous_registry_identity`;
+`graph.registry_record_entries` lists them); `graph.registry_group(patient_id, registry_id)` lists the entries a
 MagView pointer reaches. `Exam.registry_group_references` holds those
 `(patient_id, registry_id)` pointers, each reaching every registered tumor of
 the group, including later additions; `Exam.registry_references` holds exact
