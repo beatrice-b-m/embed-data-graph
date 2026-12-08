@@ -235,7 +235,7 @@ Key: `entity_key`
 | `compression_force` | number | view: `number` parser on field `compression_force` (default column `CompressionForce`) |
 | `slice_thickness` | number | view: `number` parser on field `slice_thickness` (default column `SliceThickness`) |
 | `spacing_between_slices` | number | view: `number` parser on field `spacing_between_slices` (default column `SpacingBetweenSlices`) |
-| `dicom_image_type` | string | view: `text` parser on field `dicom_image_type` (default column `ImageType`) |
+| `dicom_image_type` | string | view: `dicom_multi_value` parser on field `dicom_image_type` (default column `ImageType`) |
 | `dbt_form` | string | derived from view attributes on each projection |
 | `view_modification` | string | derived from view attributes on each projection |
 | `recovered_laterality` | string | derived from view attributes on each projection |

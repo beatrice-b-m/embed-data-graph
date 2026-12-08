@@ -106,8 +106,10 @@ class MammogramImage(MutableEntity):
         Free-text series description written by the modality; not a
         controlled vocabulary. Default: None.
     dicom_image_type : Optional[str], optional
-        Serialized source DICOM ImageType value, kept as recorded. Default:
-        None.
+        Source DICOM ImageType as backslash text (``ORIGINAL\\PRIMARY``);
+        ``load_embed`` joins a list, tuple or array input with ``\\`` so every
+        input format gives the same text. ``image_type_values`` splits it.
+        The raw cell stays in ``source_values``. Default: None.
     view_modifier : Optional[str], optional
         Source view-modifier code meaning, such as a spot or magnification
         modifier; None means none is represented. Default: None.
@@ -220,7 +222,7 @@ class MammogramImage(MutableEntity):
     series_description: Optional[str]
     """Free-text series description written by the modality."""
     dicom_image_type: Optional[str]
-    """Serialized source DICOM ImageType value, as recorded."""
+    """Source DICOM ImageType as backslash text; ``image_type_values`` splits it."""
     view_modifier: Optional[str]
     """Source view-modifier code meaning; None means none is represented."""
     spot_magnification: Optional[bool]
@@ -596,6 +598,25 @@ class MammogramImage(MutableEntity):
         """
 
         return self.pixel_spacing if self.pixel_spacing is not None else self.imager_pixel_spacing
+
+    @property
+    def image_type_values(self) -> Tuple[str, ...]:
+        r"""The values of ``dicom_image_type``, split on the DICOM separator ``\``.
+
+        Empty when ``dicom_image_type`` is None. ``load_embed`` stores
+        ``ImageType`` as backslash text whatever its input format (text, list,
+        tuple or array), so this tuple is the same for each. Values are
+        stripped and keep their case.
+
+        Examples
+        --------
+        >>> MammogramImage("I", dicom_image_type="ORIGINAL\\PRIMARY\\TOMO_PROJ").image_type_values
+        ('ORIGINAL', 'PRIMARY', 'TOMO_PROJ')
+        """
+
+        if self.dicom_image_type is None:
+            return ()
+        return tuple(part.strip() for part in self.dicom_image_type.split("\\"))
 
     @property
     def is_dbt(self) -> bool:

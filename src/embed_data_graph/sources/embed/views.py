@@ -44,6 +44,7 @@ from typing import Any, Mapping, Tuple
 from embed_data_graph.core.parsers import (
     CLINICAL_DAY_TEXT,
     CODE,
+    DICOM_MULTI_VALUE,
     EXAM_AGE,
     FLAG01,
     IDENTIFIER,
@@ -125,7 +126,7 @@ VIEWS: Mapping[str, Tuple[View, ...]] = MappingProxyType({
         View("coordinate_frame_id", "coordinate_frame_id", IDENTIFIER),
         View("manufacturer", "manufacturer", TEXT),
         View("series_description", "series_description", TEXT),
-        View("dicom_image_type", "dicom_image_type", TEXT),
+        View("dicom_image_type", "dicom_image_type", DICOM_MULTI_VALUE),
         View("view_modifier", "view_modifier", TEXT),
         View("spot_magnification", "spot_magnification", FLAG01),
         View("images_in_acquisition", "images_in_acquisition", WHOLE_NUMBER),

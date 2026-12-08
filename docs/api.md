@@ -665,7 +665,7 @@ ValueError before changing fields or source indexes. The check uses the proposed
 UID and derivation state together, including a derivative becoming an original.
 
 Image rows also load `manufacturer` (`Manufacturer`), `series_description`
-(`SeriesDescription`), `dicom_image_type` (`ImageType`, serialized as recorded),
+(`SeriesDescription`), `dicom_image_type` (`ImageType` as DICOM backslash text, `ORIGINAL\PRIMARY`, whether it arrives as text, a list, a tuple or an array; `image_type_values` gives the values as a tuple),
 `view_modifier` (the first view-modifier code meaning) and `spot_magnification`
 (`spot_mag`: 1 is True and 0 False; anything else is None with a
 `value_parse` issue; None is not a negative determination). They also load
@@ -686,7 +686,7 @@ otherwise a DBT image's `ImagesInAcquisition`, the V1c frame count. It stays
 None, with an INFO `unknown_frame_count`, on a DBT row whose
 `ImagesInAcquisition` is 1 (GE DBT) or whose manufacturer is Siemens (one file
 per slice, so the value counts the stack). `images_in_acquisition` keeps the
-recorded value for every image. `core.parsers` exposes the readers as `PIXEL_SPACING`
+recorded value for every image. `core.parsers` exposes the readers as `DICOM_MULTI_VALUE` (`dicom_multi_value`), `PIXEL_SPACING`
 (`pixel_spacing`) and `YES_NO`. The supplied
 view text is kept, trimmed and uppercased, as `source_view_position`; a view
 code outside `ViewPosition` (`XCCM`, `AT`, `SPECIMEN` ...) reads as UNKNOWN

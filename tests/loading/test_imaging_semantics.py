@@ -1,5 +1,6 @@
 """EMBED image-metadata semantics honoured by the loader."""
 
+import numpy as np
 import pytest
 
 from embed_data_graph import DbtForm, ImageModality, load_embed, validate
@@ -186,3 +187,29 @@ def test_quote_styles_of_one_spacing_from_two_releases_agree():
                                 image_row(PixelSpacing=("0.07", "0.07"))])
     assert report.graph.images[0].pixel_spacing == (0.07, 0.07)
     assert not [issue for issue in report.issues if issue.code in {"value_parse", "conflicting_value"}]
+
+
+@pytest.mark.parametrize("raw", [
+    "ORIGINAL\\PRIMARY\\TOMO_PROJ",
+    " ORIGINAL\\PRIMARY\\TOMO_PROJ ",
+    ["ORIGINAL", "PRIMARY", "TOMO_PROJ"],
+    ("ORIGINAL", " PRIMARY", "TOMO_PROJ"),
+    np.array(["ORIGINAL", "PRIMARY", "TOMO_PROJ"]),
+])
+def test_image_type_is_backslash_text_for_every_input_format(raw):
+    # #64: a sequence ImageType used to load as its Python repr.
+    image = loaded(ImageType=raw, FinalImageType="3D")
+    assert image.dicom_image_type == "ORIGINAL\\PRIMARY\\TOMO_PROJ"
+    assert image.image_type_values == ("ORIGINAL", "PRIMARY", "TOMO_PROJ")
+    assert image.dbt_form is DbtForm.PROJECTION
+
+
+def test_image_type_spellings_of_one_value_do_not_conflict():
+    report = load_embed(images=[image_row(ImageType=["ORIGINAL", "PRIMARY"]),
+                                image_row(ImageType="ORIGINAL\\PRIMARY")])
+    assert report.graph.images[0].dicom_image_type == "ORIGINAL\\PRIMARY"
+    assert not [issue for issue in report.issues if issue.code == "conflicting_value"]
+
+
+def test_image_type_values_is_empty_without_an_image_type():
+    assert loaded().image_type_values == ()

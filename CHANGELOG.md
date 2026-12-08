@@ -7,6 +7,7 @@
 | kind | old | new | action | silent | item |
 | --- | --- | --- | --- | --- | --- |
 | behavior | `MammogramImage.frame_count` read only `NumberOfFrames`, which no EMBED table has, so it was None on every EMBED load and frame-range checks (including `validate`'s `roi_frame_bounds`) were skipped (D-d) | it reads `NumberOfFrames` when populated, else a DBT image's `ImagesInAcquisition`, as before 0.4.0; a DBT row with `ImagesInAcquisition` 1 (GE DBT) or a Siemens one-file-per-slice DBT keeps None and reports INFO `unknown_frame_count`; `images_in_acquisition` is unchanged | drop any local `ImagesInAcquisition` fallback and read `frame_count`; expect `roi_frame_bounds` issues for out-of-range ROI frames again | y | #61 |
+| behavior | `MammogramImage.dicom_image_type` kept text as written but stored a list, tuple or array `ImageType` as its Python repr (`"['ORIGINAL', 'PRIMARY']"`) | every input format gives DICOM backslash text (`ORIGINAL\PRIMARY`); a list and text of one value no longer conflict; new `MammogramImage.image_type_values` tuple and `core.parsers.DICOM_MULTI_VALUE` / `dicom_multi_value`; the raw cell stays in `source_values` | match tokens with `image_type_values` instead of substring tests on the repr | y | #64 |
 
 ## 0.4.1 — 2026-12-04
 
