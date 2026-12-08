@@ -833,8 +833,35 @@ class DatasetGraph:
         for entity in additions:
             self._index(entity)
 
-    def _empty(self) -> DatasetGraph:
-        """A new empty graph with this graph's scope, primary space and PHI label."""
+    def empty_like(self) -> DatasetGraph:
+        """Return a new empty graph with this graph's configuration.
+
+        Use it for a derived graph, for example a fallback when ``partition``
+        returns ``{}``, or a fresh graph to ``register`` copied entities in.
+        Listing the constructor keywords by hand would miss configuration
+        added later. The new graph shares no entities, issues or unresolved
+        records with this one.
+
+        Copied: ``source_scope``, ``primary_space``, the PHI label
+        (``contains_phi`` stays True when this graph read original-space
+        columns or keyed by them), the names of the columns loads classified
+        per identity space (so ``without_space`` still drops them), and the
+        load counter that orders source-value provenance, so later loads into
+        the new graph sort after this graph's values.
+
+        Returns
+        -------
+        DatasetGraph
+            An empty graph; this graph is not changed.
+
+        Examples
+        --------
+        >>> from embed_data_graph import DatasetGraph
+        >>> graph = DatasetGraph(source_scope="site-a", primary_space="orig")
+        >>> empty = graph.empty_like()
+        >>> empty.source_scope, empty.primary_space, len(empty.exams)
+        ('site-a', 'orig', 0)
+        """
 
         output = DatasetGraph(source_scope=self.source_scope, primary_space=self._primary_space)
         output._read_phi = self._read_phi
@@ -914,7 +941,7 @@ class DatasetGraph:
 
         self._require_member(entity)
         extracted = self._extract(entity)
-        self._empty()._add(extracted)
+        self.empty_like()._add(extracted)
         return entity
 
     def _extract(self, entity: MutableEntity) -> List[MutableEntity]:
@@ -1649,7 +1676,7 @@ class DatasetGraph:
                 if inbound:
                     copy = copies[marker]
                     copy.update(linked_accessions={*getattr(copy, "linked_accessions"), *inbound})
-        output = self._empty()
+        output = self.empty_like()
         output._add(copies.values())
         output._context = {id(copies[marker]) for marker in context}
         included = [*members.values(), *context.values()]
@@ -1708,8 +1735,8 @@ class DatasetGraph:
 
         check = validator or validate
         parts = self.partition(level=level, key=lambda obj: check(obj).valid)
-        valid = parts.get(True) or self._empty()
-        invalid = parts.get(False) or self._empty()
+        valid = parts.get(True) or self.empty_like()
+        invalid = parts.get(False) or self.empty_like()
         return valid, invalid
 
     def to_dict(self, *, source: bool = False, spaces: Optional[Iterable[Space]] = None) -> Dict[str, Any]:

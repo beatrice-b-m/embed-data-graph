@@ -174,7 +174,7 @@ SOP UID or path alias), `roi_at_source(path, position)`, and the generic
 for a pathology bundle: `get("pathology", bundle.identity)`). The
 collections `patients`, `exams`, `findings`, `procedures`, `pathology`,
 `registry_entries`, `images` and `rois` list every registered entity. The
-graph also has `select`, `partition`, `partition_by_validation`,
+graph also has `select`, `partition`, `partition_by_validation`, `empty_like`,
 `is_context`, `without_space`, the projections below, `to_dict` and the
 diagnostic collections `load_issues`, `unresolved_records` and
 `unresolved_references`.
@@ -206,6 +206,13 @@ the group is added to the copied exam's `linked_accessions` for the same reason.
 The context mark is fixed when the partition is made and ends when the entity is
 removed or moved. Copy failures raise an informative error; consumer
 `__deepcopy__` hooks are supported.
+
+`empty_like()` returns a new empty graph with this graph's configuration:
+`source_scope`, `primary_space`, the PHI label and the per-space column names.
+Use it as the fallback when `partition` returns `{}`, or as the graph to
+`register` copied entities in; listing constructor keywords by hand misses
+configuration added later, and an `anon`-primary graph refuses an image copied
+from an `orig`-primary one.
 
 ### Identity spaces
 
