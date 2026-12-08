@@ -182,9 +182,18 @@ class _Router:
             lookups["pathology"] = pathology_entity
         if "registry" in spec.keys:
             record = column("record_id")
-            lookups["registry"] = lambda row: (
-                None if (pid := patient_id(row)) is None or (rid := record(row)) is None
-                else g.get("registry", (pid, rid)))
+            group = column("registry_id")
+
+            def registry_entity(row: Mapping[str, Any]) -> Any:
+                if (pid := patient_id(row)) is None or (rid := record(row)) is None:
+                    return None
+                found = g.registry_record_entries(pid, rid)
+                if len(found) <= 1:
+                    return found[0] if found else None
+                # One tumor number in several groups (#60): the row's group decides.
+                return g.get("registry", (pid, rid) if (gid := group(row)) is None else (pid, rid, gid))
+
+            lookups["registry"] = registry_entity
         if "image" in spec.keys:
             image_columns = own if own.get("source_path") else bound["images"]
             path = column("source_path", image_columns)
