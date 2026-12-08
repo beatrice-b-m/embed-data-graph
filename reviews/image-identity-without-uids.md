@@ -21,6 +21,12 @@ The maintainer's principle is that a missing UID must never exclude an image
 or a table. The gap must be reported clearly, and the image must upgrade
 cleanly once a UID arrives.
 
+V1c itself will be used going forward in a version that carries the UIDs. V1c
+is the example, not the target. The target is the fragility: a real-world
+extract can lack an identifier column, or have nulls in it, and still
+describe useful images. The library should load them and say what is
+missing, not reject them.
+
 ## Where the code assumes a SOP UID
 
 | Place | Assumption | Effect without a SOP column |
@@ -43,6 +49,40 @@ cleanly once a UID arrives.
 The entity model is ready: `image_id` is the key and `source_sop_instance_uid`
 is an optional alias. The gap is in the loader, which uses "SOP present" both
 as the identity rule and as the pairing handle.
+
+### Why image lookups don't share one pathway
+
+There is no structural reason. Each lookup was written separately:
+
+- the router's lookup came with level routing (C6, `82d8b1d`);
+- the series-conflict check came with K17 (`d1cbdff`);
+- the imaging and ROI helpers were rewritten in #63.
+
+Each copied the order it needed at the time, and they now disagree:
+
+| Lookup | Order |
+|---|---|
+| `_load_imaging` grouping, `_row_image` | SOP first, then explicit ID; never path |
+| `_roi_image`, router | explicit ID → SOP → recorded path |
+| `_report_patient_conflicts` | explicit ID → SOP; no path |
+
+This is a live bug, not just a style problem. If the graph holds image `X`
+(no SOP) and image `S1` (SOP `S1`), a merged row with `image_id=X` and
+`SOPInstanceUID_anon=S1` is split across both. The imaging adapter finds
+`S1` by SOP, so `S1` gets the accession and patient. The router finds `X` by
+ID, so `X` gets the laterality and view. No issue is reported. This was
+reproduced on `7eb2a43`:
+
+```
+X   sop=None  accession=None  laterality=LEFT     view=CC
+S1  sop=S1    accession=A1    laterality=UNKNOWN  view=UNKNOWN
+```
+
+The fix is the single resolver in §1. Each image row is resolved once to one
+image, and every consumer reads that result. When a row's evidence points to
+two different images (its ID names `X`, its SOP names `S1`), the explicit ID
+wins, the SOP is not attached, and `conflicting_image_identity` (WARNING)
+reports both candidates. The fact is never split silently.
 
 ## Options
 
@@ -70,12 +110,15 @@ This reads the path as one opaque value, so it is not parsing.
 ### B. Row-derived or synthetic ID only
 
 - *Ordinal (`table`, row number):* unstable under any reorder, filter or
-  chunking, and merges create duplicates. **Rejected.**
+  chunking, and merges create duplicates. **Rejected as a durable key.** It
+  is used only as provenance for the `row` rung, where its images are
+  replaced as a set (§1).
 - *Fingerprint of the row's content:* stable under reorder and an identical
   reload. It changes when any cell changes (a re-derived `FinalImageType`, an
   updated `ROI_coords`), so a later release duplicates the image. Identical
   rows collapse into one image, which is correct because they are
-  indistinguishable. Useful as a **last resort** only.
+  indistinguishable. It is also sensitive to how values are represented
+  (`3328.0` versus `3328`). **Rejected**: see §1, the `row` rung.
 - *Caller source key* (`source_keys={"images": ...}`, which already exists for
   row provenance): as stable as the caller makes it. This is the best last
   resort when the caller has one.
@@ -103,28 +146,69 @@ locator-keyed images.
 |---|---|---|---|
 | `explicit` | caller `image_id` column (required for derivatives) | the value | whatever the caller guarantees; never rekeyed |
 | `sop` | SOP column value in the primary space | the SOP UID (unchanged, so existing keys are kept) | reloads and merges; durable within one dataset version (maintainer-confirmed), unconfirmed across versions |
-| `locator` | whole recorded path value, never parsed | `"loc-" + sha256(path)[:32]` (opaque) | reloads and merges of the same path string |
-| `row` | none of the above | `"row-" + sha256(caller source key)` if `source_keys["images"]` is set, else `"row-" + sha256(canonical row)` | reloads of an identical row only |
+| `locator` | whole recorded path value, never parsed | `"loc-" + sha256(path)[:32]` (opaque) | any table, release or load that records the same path string |
+| `row` | none of the above | `"row-" + sha256(table, caller source key)` if `source_keys["images"]` is set, else `"row-" + sha256(table, release, ordinal)` | only the source row it came from (see below) |
 
-- The path is **hashed**, not used raw. This keeps the key opaque (nobody can
-  split a SOP out of it). It keeps keys fixed-length. And it still gives the
-  same ID for the same path in every load, table and release label. The raw
-  path stays where it is today: in `source_paths`, as a location alias.
-- The canonical row is every column as read, before the space rewrite. Names
-  are sorted, values are normalized with `identifier`, and missing values are
-  one token. The table name and release label are left out, so the same row
-  gives the same ID across release labels.
-- Locator space rule: use the primary-space path. Fall back to the
-  `anon` path when the graph is `orig`-primary. Never key an anon-primary
-  graph by an `orig` path, because a hash of a PHI value is still
-  linkable; that case falls to `row`.
+**What the locator key is derived from.** One input: the row's source-path
+value in the graph's primary space (default `anon_dicom_path`), after the
+same `identifier()` normalization every identifier gets (converted to text and
+stripped). Nothing else goes into it: not the table, release, row or any
+other column. So the same path string gives the same key in the images
+table, the ROI table, a later release, or a merge.
+
+- The path is **hashed**, not used raw. This keeps the key opaque, so nobody
+  can split a SOP out of it, and keeps it fixed-length. The raw path stays
+  where it is today, in `source_paths`, as a location alias.
+- The path is **not normalized** beyond that. A different mount root,
+  relative versus absolute form, separators or case give a different key.
+  Normalizing would mean interpreting the path, which is the thing we refuse
+  to do. The cost is false distinctness: one file recorded under two
+  spellings becomes two `locator` images. §3 covers how they converge once a
+  SOP arrives.
+- Space rule: use the primary-space path. Fall back to the `anon` path when
+  the graph is `orig`-primary; that hash input also carries a space tag. Never
+  key an anon-primary graph by an `orig` path, because a hash of a PHI value
+  is still linkable; that case falls to `row`.
 - Collision risk: a 128-bit truncated SHA-256 is negligible. Two images can
   still claim one *path* (a later table with two SOPs at the same path). See
-  §4.
+  §3.
+
+**Why the `row` rung is scoped to provenance, not to content.** An earlier
+draft hashed all of the row's columns. That fails in the way the maintainer
+pointed out, and in more ways besides:
+
+- *Representation differences:* `Rows` read as `3328.0` from a pandas float
+  column and as `3328` from parquet, a date formatted differently, a
+  trailing space, a column added to a later extract, or a re-derived column
+  (`FinalImageType`, `ROI_coords`). Each changes the hash, so one image
+  becomes two.
+- *No cross-table use:* an ROI table and an image table never hash the same
+  columns, so an ROI row can never find a fingerprinted image.
+- *Narrowing it doesn't fix it:* restricting the hash to typed acquisition
+  fields removes the formatting noise. But it trades false distinctness for
+  false identity: the EMBED reference records that accession + SeriesNumber
+  + InstanceNumber do not distinguish images. Merging two real images is
+  worse than splitting one.
+
+The underlying point is that a row with no ID, SOP or path carries **no
+evidence** that it describes the same image as any other row. Any content
+match is a guess. So the `row` rung claims only what is known: this image is
+the one described by row *n* of table *t*, release *r*.
+
+- A caller who has a stable per-row key (`source_keys={"images": ...}`)
+  makes it stable across reorders and releases; the release is then left out
+  of the hash.
+- Without a key, the ordinal-scoped images of one `(table, release)` are
+  **replaced as a set** when that `(table, release)` is reloaded, in refresh
+  and merge alike, instead of being updated in place. A reordered file
+  therefore never attaches one image's facts to another image's ID.
+- These IDs are documented as not persistable.
+- A `row` image cannot be upgraded by a later SOP. There is nothing to
+  match it to, and the design says so instead of guessing.
 
 Implementation: a single pass, `_image_identity.resolve(rows, columns, plan,
 graph) -> dict[ordinal, ImageHandle]`, run after `resolve_spaces`. An
-`ImageHandle` holds `basis`, `image_id`, `sop`, `paths` and a fingerprint.
+`ImageHandle` holds `basis`, `image_id`, `sop`, `paths`, and the row's table, release and ordinal or source key.
 `imaging._observation`, `_row_image`, `_roi_image` registration, the router's
 image lookup, `_report_patient_conflicts` and `_apply_image_pairs` all
 consume the same handles. This removes the four slightly different
@@ -168,11 +252,19 @@ than the row carries:
 - A path held by an image with a **different** SOP: do not merge. Register a
   separate SOP image and report `ambiguous_image_locator` (WARNING). Lookups
   by that path then decline (§2).
-- A `row` image upgrades automatically only when the later load carries the
-  same `source_keys["images"]` value. A content fingerprint cannot match a
-  row whose content changed. Its stale twin is then visible as an image with
-  `identity_basis == "row"`, so it can be found and reviewed. These are the
-  maintainer-documented anonymization failures, so this case should be rare.
+- Two `locator` images that turn out to be one file (two spellings of one
+  path) both rekey to the same SOP. The second rekey **merges** into the
+  first instead of raising a key collision:
+  - path aliases are unioned;
+  - ROI collections follow the existing rules (identical ones are kept, and
+    different ones give `conflicting_roi_collections`);
+  - scalar fields that disagree give `conflicting_value`.
+
+  The graph has no entity-merge primitive today, so this is the main new
+  piece of core work.
+- A `row` image upgrades only through an explicit ID or the same
+  `source_keys["images"]` value. Otherwise it stays a `row` image, visible as
+  `identity_basis == "row"`.
 
 The rekey makes the result independent of load order. V1c then a SOP table
 ends with SOP keys. A SOP table then V1c finds the SOP images by their
@@ -187,7 +279,7 @@ accession. `_apply_image_pairs` then groups the ordinals by their resolved
 image handle. Images of any basis receive their secondary-space facts from
 their own rows. `ambiguous_phi_pair` and `conflicting_value` keep working per
 role. `_IDENTITY_KINDS` keeps only the SOP as a *translatable* image
-identifier. Paths and fingerprints are never translated between spaces; they
+identifier. Paths and row provenance are never translated between spaces; they
 only find an image's own rows. V1c has no original-space partners, so this
 matters for later tables, not for V1c.
 
@@ -202,6 +294,7 @@ table, which a test checks.
 | `incomplete_image_identity` | WARNING | once per table and field when the column exists but some rows are null | `table`, `field`, `column`, `rows` (count), `ordinals` (first 10) |
 | `image_identity_upgraded` | INFO | once per load when any image was rekeyed | `rekeyed: {old: new}`, `basis` before and after |
 | `ambiguous_image_locator` | WARNING | once per path that names several images | `path`, `image_ids` |
+| `conflicting_image_identity` | WARNING | once per row whose ID, SOP or path names different images | `table`, `ordinal`, `candidates` by basis |
 
 The SOP-field issues also carry `keyed_by: {"locator": n, "row": m}`, so one
 issue says how many images loaded with a provisional key. Per image, the fact
@@ -243,30 +336,44 @@ image to its SOP, and `image_identity_upgraded` lists the mapping.
   workaround should drop it. The locator rung gives the same coverage and
   upgrades cleanly.
 
-## Open decisions for the maintainer
+## Decisions
 
-1. Hashed locator ID (recommended) or raw path as `image_id`.
-2. Row fingerprint over all columns (recommended: simple and honest) or over
-   a chosen set of acquisition fields (survives re-derived columns, but adds
-   collision handling).
-3. Whether derivatives without an explicit ID should also stop being dropped
-   (`derivative_requires_image_id`) and get a `row` key. This is out of scope
-   here, but it falls under the same principle.
-4. Severity of `missing_image_identity_columns` for V1c, which will fire on
-   every V1c load: WARNING (recommended, because values are unknown) or INFO.
+1. Locator key: a hash of the primary-space path string alone (above).
+   *Open: confirm hashed over raw.*
+2. `row` rung: the content fingerprint is withdrawn in favour of provenance
+   scoping (above), after the maintainer's point about representation
+   differences.
+3. Derivatives. In this model, a derivative is an image row whose
+   `derived_from` column is bound and populated. That is a caller's
+   statement that this image was produced from another one: a processed
+   export, a crop, a re-orientation, a model output. It is **not** a source
+   image whose DICOM says it is derived. Synthetic 2D or C-View images, and
+   `FinalImageType` or `ImageType` values marked `DERIVED`, are originals here:
+   each has its own SOP and is described by `derived_image_type` and
+   `dicom_image_type`. The EMBED defaults leave `derived_from` unbound, and no
+   EMBED table has such a column. So `derivative_requires_image_id` only drops
+   rows from a caller-built derivative table that binds `derived_from` but no
+   `image_id`. No default EMBED load is affected. For consistency, such a row
+   should get a `locator` or `row` key rather than be dropped, but it can come
+   last. *Open.*
+4. `missing_image_identity_columns` is a WARNING. *Decided.*
 
 ## Suggested implementation order (one commit each)
 
-1. `fix(graph)`: the primary path index tracks every holder;
+1. `fix(imaging)`: one image resolver consumed by the imaging adapter, the
+   ROI lookup, the router and the series-conflict check;
+   `conflicting_image_identity`. This fixes the split above on its own and
+   does not wait for the rest.
+2. `fix(graph)`: the primary path index tracks every holder;
    `image_at_path` declines when a path is ambiguous.
-2. `feat(images)`: `identity_basis` field and type, with docstrings and
+3. `feat(images)`: `identity_basis` field and type, with docstrings and
    tabular column.
-3. `feat(imaging)`: the `_image_identity` resolver pass and the ladder in
+4. `feat(imaging)`: the identity ladder in the resolver,
    `_observation`, `_roi_image` and the router. Issue codes and the api table
    rows.
-4. `feat(imaging)`: rekey on upgrade and `image_identity_upgraded`.
-5. `refactor(identity)`: per-ordinal image facts, `_apply_image_pairs` by
+5. `feat(imaging)`: rekey on upgrade and `image_identity_upgraded`.
+6. `refactor(identity)`: per-ordinal image facts, `_apply_image_pairs` by
    handle.
-6. `fix(loader)`: series-conflict check by handle, plus table-level study and
+7. `fix(loader)`: series-conflict check by handle, plus table-level study and
    series reporting.
-7. `docs`: contract, api, user guide, and the V1c note in `docs/api.md`.
+8. `docs`: contract, api, user guide, and the V1c note in `docs/api.md`.
