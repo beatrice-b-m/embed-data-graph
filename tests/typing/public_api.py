@@ -20,6 +20,7 @@ from embed_data_graph.clinical.incomplete import InvalidAccessionRecord, Unkeyed
 from embed_data_graph.clinical.attributes import AttributeResolution
 from embed_data_graph.clinical.histories import CancerHistoryObservation, PatientHistoryObservation
 from embed_data_graph.clinical.procedures import Procedure, ProcedureIdentity
+from embed_data_graph.clinical.pathology import PathologySeverity
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.primitives import PatientOrientation
 from embed_data_graph import AlignmentUnknownError, RealignedImage
@@ -158,6 +159,7 @@ assert_type(RegionOfInterest((0, 0, 1, 1), "I", "0").image, Optional[MammogramIm
 assert_type(Pathology(patient_id="P", record_id="r").exams, Tuple[Exam, ...])
 assert_type(Pathology(patient_id="P", record_id="r").procedure_identity, Optional[ProcedureIdentity])
 side_view = Exam("A").breast_sides[Laterality.LEFT]
+assert_type(Finding("A", "1", laterality="L").most_severe_pathology_severity, Optional[PathologySeverity])
 assert_type(side_view.procedures, Tuple[Procedure, ...])
 assert_type(side_view.possible_pathology, Tuple[Pathology, ...])
 assert_type(side_view.possible_images, Tuple[MammogramImage, ...])

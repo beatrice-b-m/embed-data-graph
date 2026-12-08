@@ -83,6 +83,13 @@ def test_a_finding_with_a_biopsy_and_a_resection_sees_both_results():
 
     severities = sorted(p.severity.value for p in graph.finding("A1", "1").pathology)
     assert severities == [0, 1] and len(graph.pathology) == 2
+    assert graph.finding("A1", "1").most_severe_pathology_severity.value == 0
+
+
+def test_most_severe_pathology_severity_skips_unknown_and_is_none_without_results():
+    graph = load_embed(magview=[procedure_row(path_severity=None), procedure_row(numfind=2, path_severity=None,
+                                                                                 type="E")]).graph
+    assert graph.finding("A1", "1").most_severe_pathology_severity is None
 
 
 def test_pathology_without_a_finding_uses_the_procedure_key():

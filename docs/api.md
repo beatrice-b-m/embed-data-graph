@@ -578,7 +578,10 @@ of unpacking the tuple. Procedures and findings are many-to-many:
 `finding.pathology` holds the bundles of every procedure linked to the finding
 (a biopsy and a later resection both appear), `exam.pathology` those of the
 exam's procedures and findings, and `patient.pathology` those of the patient's
-exams, each bundle once. The
+exams, each bundle once. `finding.most_severe_pathology_severity` is the usual
+per-finding summary: the lowest `PathologySeverity` among `finding.pathology`
+(inverse scale), None when no linked bundle has one, never a negative result.
+The
 provisional report date (`pdate_anon`) is an attribute, never part of the key,
 and is not a diagnosis or event date. Descriptor slots belong to the bundle;
 duplicate values and order are preserved. Pathology without a complete

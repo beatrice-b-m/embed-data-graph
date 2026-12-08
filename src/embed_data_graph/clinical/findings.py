@@ -22,7 +22,7 @@ from embed_data_graph.core.source import SourceRef, optional_source
 if TYPE_CHECKING:
     from embed_data_graph.clinical.exams import Exam
     from embed_data_graph.clinical.patients import Patient
-    from embed_data_graph.clinical.pathology import Pathology
+    from embed_data_graph.clinical.pathology import Pathology, PathologySeverity
     from embed_data_graph.clinical.procedures import Procedure
 
 
@@ -225,6 +225,36 @@ class Finding(MutableEntity):
             if all(item is not existing for existing in found):
                 found.append(item)
         return tuple(found)
+
+    @property
+    def most_severe_pathology_severity(self) -> Optional["PathologySeverity"]:
+        """The most severe ``severity`` among ``pathology``: the lowest group.
+
+        MagView's ``path_severity`` summarizes one procedure. A finding linked
+        to several procedures (a biopsy, then a resection) can carry several,
+        and this is the usual per-finding summary of them. ``PathologySeverity``
+        is an inverse scale, so the most severe is the minimum. Bundles
+        without a severity (none attached, or rows in conflict) are skipped.
+
+        Returns
+        -------
+        PathologySeverity or None
+            None when no linked bundle has a severity. That means no result is
+            known, never a benign or negative one.
+
+        Examples
+        --------
+        >>> from embed_data_graph import load_embed
+        >>> row = {"empi_anon": "P", "acc_anon": "A", "numfind": 1, "side": "L", "bside": "L",
+        ...        "type": "B", "procdate_anon": "2020-01-02", "path_severity": 4}
+        >>> graph = load_embed(magview=[row, {**row, "type": "E", "procdate_anon": "2020-02-01",
+        ...                                    "path_severity": 0}]).graph
+        >>> graph.finding("A", "1").most_severe_pathology_severity
+        <PathologySeverity.INVASIVE_BREAST_CANCER: 0>
+        """
+
+        found = [item.severity for item in self.pathology if item.severity is not None]
+        return min(found) if found else None
 
     def add_procedure(self, procedure: "Procedure") -> "Procedure":
         """Attach a procedure to this finding and return it."""
