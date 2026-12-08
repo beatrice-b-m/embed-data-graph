@@ -295,6 +295,7 @@ table, which a test checks.
 | `image_identity_upgraded` | INFO | once per load when any image was rekeyed | `rekeyed: {old: new}`, `basis` before and after |
 | `ambiguous_image_locator` | WARNING | once per path that names several images | `path`, `image_ids` |
 | `conflicting_image_identity` | WARNING | once per row whose ID, SOP or path names different images | `table`, `ordinal`, `candidates` by basis |
+| `derivative_without_image_id` | WARNING | once per table with derivative rows that have no `image_id` | `table`, `rows`, `keyed_by` |
 
 The SOP-field issues also carry `keyed_by: {"locator": n, "row": m}`, so one
 issue says how many images loaded with a provisional key. Per image, the fact
@@ -343,19 +344,29 @@ image to its SOP, and `image_identity_upgraded` lists the mapping.
 2. `row` rung: the content fingerprint is withdrawn in favour of provenance
    scoping (above), after the maintainer's point about representation
    differences.
-3. Derivatives. In this model, a derivative is an image row whose
-   `derived_from` column is bound and populated. That is a caller's
-   statement that this image was produced from another one: a processed
-   export, a crop, a re-orientation, a model output. It is **not** a source
-   image whose DICOM says it is derived. Synthetic 2D or C-View images, and
-   `FinalImageType` or `ImageType` values marked `DERIVED`, are originals here:
-   each has its own SOP and is described by `derived_image_type` and
-   `dicom_image_type`. The EMBED defaults leave `derived_from` unbound, and no
-   EMBED table has such a column. So `derivative_requires_image_id` only drops
-   rows from a caller-built derivative table that binds `derived_from` but no
-   `image_id`. No default EMBED load is affected. For consistency, such a row
-   should get a `locator` or `row` key rather than be dropped, but it can come
-   last. *Open.*
+3. Derivatives are never dropped either. *Decided.* In EMBED, the images
+   people and radiologists use are themselves derived: processed or
+   reconstructed DBT and synthetic 2D, made from raw projections that are
+   rarely used. Being derived is not a reason to exclude an image. In this
+   model those EMBED images are originals, keyed by their own SOP UID, so
+   they already load. `derived_from` is a caller-declared link (unbound by
+   default). The rule still applies to it: a row with `derived_from` and no
+   `image_id` goes through the ladder instead of
+   `derivative_requires_image_id` (ERROR, row dropped). That code is retired
+   like `unresolved_image_identity`.
+
+   The one real hazard is why the code demands an ID today. On a derivative
+   row, the SOP and path columns may describe the *parent*, not the
+   derivative, and keying by them would collide with the original image. So a
+   derivative's key is always namespaced by its parent:
+   - `locator`: `"der-" + sha256(derived_from, path)`, when the row has a path;
+   - `row`: `"der-" + sha256(derived_from, table, release, ordinal or source
+     key)`, when it has no path.
+
+   A derivative is never keyed by, or indexed under, a SOP. That is
+   unchanged, so it can never take over the original's lookups. A SOP value
+   on the row is kept as a source value. The row loads with
+   `derivative_without_image_id` (WARNING, once per table, with a count).
 4. `missing_image_identity_columns` is a WARNING. *Decided.*
 
 ## Suggested implementation order (one commit each)
@@ -368,7 +379,8 @@ image to its SOP, and `image_identity_upgraded` lists the mapping.
    `image_at_path` declines when a path is ambiguous.
 3. `feat(images)`: `identity_basis` field and type, with docstrings and
    tabular column.
-4. `feat(imaging)`: the identity ladder in the resolver,
+4. `feat(imaging)`: the identity ladder in the resolver, including
+   parent-namespaced derivative keys,
    `_observation`, `_roi_image` and the router. Issue codes and the api table
    rows.
 5. `feat(imaging)`: rekey on upgrade and `image_identity_upgraded`.
