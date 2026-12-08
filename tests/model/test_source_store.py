@@ -63,3 +63,24 @@ def test_layouts_are_shared_and_survive_copies():
         found = [copied.exam(f"A{i}") for i in range(3)]
         assert [e.source_values.raw("PatientAge") for e in found] == [50, 51, 52]
         assert found[0]._source_segments[0].layout is found[1]._source_segments[0].layout
+
+
+def test_single_column_reads_merge_only_that_column_and_agree_with_the_full_merge():
+    # #53: alignment reads a few raw columns per image; merging every column of
+    # a wide row for each made images projection grow with the table's width.
+    pool = LayoutPool()
+    wide = [(f"Meta{i:03d}", None) for i in range(300)]
+    first = Segment(prov("images"), pool.layout([("side", None), ("note", None), *wide]),
+                    ("L", None, *range(300)))
+    second = Segment(prov("magview", 2), pool.layout([("side", None), ("note", None), ("absent", None)]),
+                     ("R", "kept", ABSENT))
+    values = SourceValues((first, second))
+    looked_up = (values["side"], values["note"], values.raw("Meta150"), "absent" in values, "Meta299" in values,
+                 values.get("missing"))
+    assert values._merged is None  # No read above merged the whole row.
+    merged = SourceValues((first, second))
+    assert looked_up == (merged._values()["side"], merged._values()["note"], 150, False, True, None)
+    with pytest.raises(KeyError):
+        values["absent"]
+    with pytest.raises(SourceConflictError):
+        values.raw("side")
