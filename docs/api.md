@@ -333,7 +333,7 @@ level its rows reach, and the role (`patient_id`, `accession`, `date`, `age`,
 loader keys entities through `DEFAULT_COLUMNS`; after identity is resolved,
 the level router stores every column raw on the entity of its spec level, read
 through `entity.source_values` (see "Source values" below). A spec never
-changes identity. The MagView pathology key is procedure × finding and the
+changes identity. The MagView pathology key is the procedure and the
 registry key `(empi_anon, TUMOR_RECORD_NUMBER)`.
 
 `resolve_columns(columns=None, *, levels=None)` is the supported resolver. It
@@ -568,22 +568,25 @@ negative result.
 
 A pathology bundle is keyed by a supplied patient-scoped record ID,
 `(patient_id, record_id)`, or, for MagView procedure rows without one, by the
-procedure and the finding it was reported for,
-`("procedure", ProcedureIdentity, (accession, finding_number))`; a row with no
-finding falls back to `("procedure", ProcedureIdentity)`. The finding number is
-the source number, so a number split by side keys one bundle. Read the parts
-with `bundle.patient_id`, `bundle.record_id`, `bundle.procedure_identity` and
-`bundle.finding_key` instead of unpacking the tuple. `finding.pathology`
-includes a procedure's bundles keyed to no finding or to that finding, not those
-reported for a sibling finding of a shared procedure. The
+procedure alone, `("procedure", ProcedureIdentity)`. MagView reports pathology
+per procedure (`path1`–`path10` and `path_severity` repeat on every finding row
+the procedure covers), so one procedure has one bundle. Read the parts with
+`bundle.patient_id`, `bundle.record_id` and `bundle.procedure_identity` instead
+of unpacking the tuple. Procedures and findings are many-to-many:
+`finding.pathology` holds the bundles of every procedure linked to the finding
+(a biopsy and a later resection both appear), `exam.pathology` those of the
+exam's procedures and findings, and `patient.pathology` those of the patient's
+exams, each bundle once. The
 provisional report date (`pdate_anon`) is an attribute, never part of the key,
 and is not a diagnosis or event date. Descriptor slots belong to the bundle;
 duplicate values and order are preserved. Pathology without a complete
 procedure or record ID is kept as an unresolved record with its payload and the
 attachment the adapter could establish, never keyed by a row position. When rows
 with one key disagree on a descriptor slot or on the supplied severity, that
-value becomes unknown and a `conflicting_value` issue names the bundle; the
-bundle itself still resolves. Within an addressed attachment's
+typed value becomes unknown and a `conflicting_value` issue names the bundle;
+every disagreeing raw value stays readable as
+`bundle.source_values[column].conflict.candidates`, and the bundle itself still
+resolves. Within an addressed attachment's
 refresh, unresolved snapshots replace earlier ones; no replay ledger accumulates.
 A pathology row also addresses its own exam or finding, so a corrected row that
 now resolves clears what an earlier incomplete row left there.

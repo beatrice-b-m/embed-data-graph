@@ -209,19 +209,17 @@ class Finding(MutableEntity):
 
     @property
     def pathology(self) -> Tuple["Pathology", ...]:
-        """Pathology attached to this finding or reported for it on its procedures.
+        """Pathology attached to this finding or to any of its procedures, once each.
 
-        A procedure's bundle is included when its key names no finding or
-        names this finding's source number (``Pathology.finding_key``), so a
-        finding does not see the result a shared procedure reported for a
-        sibling finding. Each bundle appears once, direct attachments first.
+        A finding linked to several procedures (a biopsy, then a resection)
+        sees each procedure's result; a procedure linked to several findings
+        gives each of them the same result, since MagView reports pathology
+        per procedure. Direct attachments come first, then procedures in
+        order. An empty tuple means no pathology is attached, not a negative
+        result.
         """
 
-        number = self.source_finding_number or self.finding_number
-        own = (self.accession_number, number)
-        via_procedures = (
-            p for proc in self.procedures for p in proc.pathology if p.finding_key in (None, own)
-        )
+        via_procedures = (item for procedure in self.procedures for item in procedure.pathology)
         found: List["Pathology"] = []
         for item in (*self._children("pathology"), *via_procedures):
             if all(item is not existing for existing in found):

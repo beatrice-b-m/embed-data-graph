@@ -55,21 +55,16 @@ into one row per registered tumor of the group; a group with no known entries
 keeps its unresolved pair. Clinical links to a split finding number keep the
 ambiguous original target.
 
-**Pathology links.** `pathology_findings` lists each bundle's explicit
-`finding_references` and, for MagView pathology keyed by procedure and
-finding, the finding its row reported (`Pathology.finding_key`). Such a
-bundle also has its `pathology_procedures` row, but `procedure_findings`
-lists every finding of the procedure, so a pathology → procedure → finding
-join attaches each finding's result to its sibling findings too. To get a
-finding's pathology (`finding.pathology`) from tables, take the
-`pathology_findings` rows whose `target_key` is the finding's `entity_key`,
-plus the bundles of its procedures (`procedure_findings`, then
-`pathology_procedures`) that have no `pathology_findings` row: those were
-reported for the whole procedure. This reproduces `finding.pathology` for
-MagView pathology. A hand-built or custom-bound bundle with both finding
-references and a procedure is reached only through its referenced findings
-by this rule, while `finding.pathology` also reaches it from the procedure's
-other findings.
+**Pathology links.** MagView pathology is one bundle per procedure, linked
+to its procedure in `pathology_procedures`; `procedure_findings` and
+`procedure_exams` link the procedure to every finding and exam it covers. To
+get a finding's pathology (`finding.pathology`) from tables, take the
+`pathology_findings` rows whose `target_key` is the finding's `entity_key`
+(explicit `finding_references`, such as record-keyed bundles), plus the
+bundles of its procedures (`procedure_findings`, then `pathology_procedures`).
+A finding with a biopsy and a later resection gets both results; a procedure
+over two findings gives both the same one. Deduplicate bundles by
+`entity_key`.
 
 **`exam_pathology`** has one row per exam and pathology result that
 `exam.pathology` returns: attached to the exam, to one of its procedures or

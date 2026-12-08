@@ -404,7 +404,7 @@ def _entity_row(entity: Any, table: str, exam_at: Callable[[str], Any], key: str
     row.update(entity_key=key, incomplete=False)
     if table in {"procedures", "pathology"}:
         identity = entity.identity
-        if table == "pathology" and isinstance(identity, tuple) and len(identity) in (2, 3) and identity[0] == "procedure":
+        if table == "pathology" and isinstance(identity, tuple) and len(identity) == 2 and identity[0] == "procedure":
             identity = identity[1]
         if hasattr(identity, "patient_id"):
             for name in ("patient_id", "performed_date", "procedure_type", "laterality"):
@@ -636,11 +636,6 @@ def project(
             if not included(entity):
                 continue
             targets = set(getattr(entity, field))
-            if table == "pathology_findings" and entity.finding_key is not None:
-                # A procedure x finding bundle (D-b) names its finding in its
-                # key, as the MagView row supplied it: link it like an
-                # explicit reference so the table matches finding.pathology.
-                targets.add(entity.finding_key)
             if table == "exam_registry":
                 # A group pointer lists its member entries, else stays as the pointer.
                 for group in entity.registry_group_references:

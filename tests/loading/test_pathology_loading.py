@@ -42,24 +42,53 @@ def test_report_date_is_an_attribute_not_part_of_pathology_identity():
     assert pathology.report_documented_date == "2020-01-06"
 
 
-def test_one_procedure_on_several_findings_has_one_pathology_bundle_per_finding():
+def test_one_procedure_on_several_findings_has_one_pathology_bundle():
+    # #59: MagView repeats one procedure's result on each finding row it covers.
     graph = load_embed(magview=[procedure_row(), procedure_row(numfind=2)]).graph
 
     (procedure,) = graph.procedures
-    assert len(graph.pathology) == 2
-    for pathology in graph.pathology:
-        (finding,) = [f for f in graph.findings if pathology in f.pathology]
-        assert pathology.finding_key == (finding.accession_number, finding.finding_number)
-        assert pathology.procedure_identity == procedure.identity
+    (pathology,) = graph.pathology
+    assert pathology.identity == ("procedure", procedure.identity)
+    assert [f.pathology for f in graph.findings] == [(pathology,), (pathology,)]
+    assert graph.exam("A1").pathology == (pathology,)
+    assert graph.patient("P1").pathology == (pathology,)
 
 
-def test_pathology_without_a_finding_falls_back_to_the_procedure_key():
+def test_one_procedure_on_two_exams_is_one_result_reached_once_from_each():
+    # #59: the same biopsy recorded on two exams' MagView rows.
+    graph = load_embed(magview=[procedure_row(), procedure_row(acc_anon="A2")]).graph
+
+    (pathology,) = graph.pathology
+    assert graph.exam("A1").pathology == graph.exam("A2").pathology == (pathology,)
+    assert graph.patient("P1").pathology == (pathology,)
+    assert pathology.severity.name == "INVASIVE_BREAST_CANCER"
+
+
+def test_rows_of_one_procedure_that_disagree_keep_every_value_and_are_reported():
+    report = load_embed(magview=[procedure_row(), procedure_row(acc_anon="A2", path_severity=4)])
+
+    (pathology,) = report.graph.pathology
+    assert pathology.severity is None
+    assert pathology.source_values["path_severity"].conflict.candidates == (0, 4)
+    assert report.graph.exam("A1").pathology == report.graph.exam("A2").pathology == (pathology,)
+    (conflict,) = [i for i in report.issues if i.code == "conflicting_value" and i.context["field"] == "severity"]
+    assert conflict.context["identity"] == pathology.identity
+
+
+def test_a_finding_with_a_biopsy_and_a_resection_sees_both_results():
+    graph = load_embed(magview=[procedure_row(), procedure_row(type="E", procdate_anon="2020-02-01",
+                                                               path_severity=1)]).graph
+
+    severities = sorted(p.severity.value for p in graph.finding("A1", "1").pathology)
+    assert severities == [0, 1] and len(graph.pathology) == 2
+
+
+def test_pathology_without_a_finding_uses_the_procedure_key():
     row = {key: value for key, value in procedure_row().items() if key != "numfind"}
     graph = load_embed(magview=[row]).graph
 
     (procedure,) = graph.procedures
     (pathology,) = graph.pathology
-    assert pathology.finding_key is None
     assert pathology.identity == ("procedure", procedure.identity)
 
 

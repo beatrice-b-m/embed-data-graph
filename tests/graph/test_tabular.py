@@ -358,62 +358,49 @@ def test_unresolved_exam_context_does_not_expand_exam_subsets():
 
 
 def _two_finding_biopsy(**extra):
-    # One biopsy procedure on findings 1 and 2, each with its own MagView result.
+    # One biopsy procedure on findings 1 and 2; MagView repeats its result on both rows.
     base = {"empi_anon": "P", "acc_anon": "A", "asses": "S", "studydate_anon": "2020-01-02", "side": "L",
-            "type": "B", "procdate_anon": "2020-01-03", "bside": "L", **extra}
-    return [{**base, "numfind": 1, "path_severity": 0}, {**base, "numfind": 2, "path_severity": 4}]
+            "type": "B", "procdate_anon": "2020-01-03", "bside": "L", "path_severity": 0, **extra}
+    return [{**base, "numfind": 1}, {**base, "numfind": 2}]
 
 
 def _finding_pathology_from_tables(view):
-    """Join findings to pathology through pathology_findings only."""
+    """Join findings to pathology through pathology_procedures and procedure_findings."""
 
     severity = {r["entity_key"]: r["severity"] for r in view.records("pathology")}
     finding = {r["entity_key"]: r["finding_number"] for r in view.records("findings")}
-    return sorted((finding[r["target_key"]], severity[r["source_key"]])
-                  for r in view.records("pathology_findings") if r["target_key"] in finding)
+    procedure_findings = [(r["source_key"], r["target_key"]) for r in view.records("procedure_findings")]
+    return sorted((finding[target], severity[r["source_key"]]) for r in view.records("pathology_procedures")
+                  for procedure, target in procedure_findings if procedure == r["target_key"] and target in finding)
 
 
-def test_per_finding_pathology_links_to_its_own_finding_only():
+def test_one_procedure_result_links_to_each_of_its_findings_once():
+    # #59: one bundle per procedure; the tables reach it through the procedure.
     graph = load_embed(magview=_two_finding_biopsy()).graph
     by_object = sorted((f.finding_number, p.severity.value) for f in graph.findings for p in f.pathology)
-    assert by_object == [("1", 0), ("2", 4)]
-    # The supplied finding link reproduces finding.pathology: 2 records.
+    assert by_object == [("1", 0), ("2", 0)]
     assert _finding_pathology_from_tables(graph) == by_object
-    # Joining through the shared procedure attaches every result to every finding.
-    finding_of = {}
-    for row in graph.records("procedure_findings"):
-        finding_of.setdefault(row["source_key"], []).append(row["target_key"])
-    through_procedure = [(row["source_key"], target) for row in graph.records("pathology_procedures")
-                         for target in finding_of[row["target_key"]]]
-    assert len(through_procedure) == 4
-    # Each bundle keeps its procedure link and appears once per exam.
-    assert len(graph.records("pathology_procedures")) == 2
-    assert len(graph.records("exam_pathology")) == 2 and graph.records("pathology_exams") == []
-    assert {r["target_key"] for r in graph.records("pathology_findings")} == {
-        r["entity_key"] for r in graph.records("findings")}
+    assert len(graph.records("pathology")) == len(graph.records("pathology_procedures")) == 1
+    assert graph.records("pathology_findings") == graph.records("pathology_exams") == []
+    assert len(graph.records("exam_pathology")) == 1
 
 
-def test_per_finding_pathology_links_survive_subsets_and_without_space():
+def test_procedure_pathology_links_survive_subsets_and_without_space():
     graph = load_embed(magview=_two_finding_biopsy(empi="M", accession="X"), spaces=("anon", "orig")).graph
-    expected = graph.records("pathology_findings")
-    assert len(expected) == 2
     subsets = [graph.select(level="patient", predicate=lambda p: True),
                graph.partition(level="exam", key=lambda e: e.accession_number)["A"],
                graph.without_space("orig")]
     for subset in subsets:
-        assert subset.records("pathology_findings") == expected
+        assert subset.records("pathology_procedures") == graph.records("pathology_procedures")
         assert subset.records("exam_pathology") == graph.records("exam_pathology")
-        assert _finding_pathology_from_tables(subset) == [("1", 0), ("2", 4)]
-    one = graph.select(level="pathology", predicate=lambda p: p.finding_key == ("A", "2"))
-    assert [r["target_key"] for r in one.records("pathology_findings")] == [
-        r["entity_key"] for r in graph.records("findings") if r["finding_number"] == "2"]
+        assert _finding_pathology_from_tables(subset) == [("1", 0), ("2", 0)]
 
 
 def test_record_keyed_and_procedure_level_pathology_keep_their_links():
     row = {"empi_anon": "P", "acc_anon": "A", "numfind": 1, "report_id": "R1", "path_severity": 4}
     keyed = load_embed(pathology=[row], columns={"pathology": {"record_id": "report_id"}}).graph
     bundle, = keyed.pathology
-    assert bundle.finding_key is None and bundle.finding_references == {("A", "1")}
+    assert bundle.procedure_identity is None and bundle.finding_references == {("A", "1")}
     assert keyed.records("pathology_findings") == [
         {"source_key": keyed.records("pathology")[0]["entity_key"], "target_key": '["tuple",[["str","A"],["str","1"]]]'}]
     assert keyed.records("pathology_procedures") == keyed.records("pathology_exams") == []
@@ -423,6 +410,5 @@ def test_record_keyed_and_procedure_level_pathology_keep_their_links():
         pathology=[{"empi_anon": "P", "acc_anon": "A", "type": "B", "procdate_anon": "2020-01-03",
                     "bside": "L", "path_severity": 0}]).graph
     bundle, = procedure_level.pathology
-    assert bundle.finding_key is None
     assert procedure_level.records("pathology_findings") == []
     assert len(procedure_level.records("pathology_procedures")) == 1

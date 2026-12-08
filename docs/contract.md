@@ -84,11 +84,14 @@ to the intended split finding after reviewing the source.
 
 Procedure identity requires patient, performed date, procedure type, and laterality.
 Pathology uses an explicit patient-scoped record ID or, for MagView rows, the
-identity of the procedure it belongs to plus the finding it was reported for
-(`(empi_anon, procdate_anon, type, bside, acc_anon, numfind)`); a row without a
-finding keys by the procedure alone. The provisional pathology report date is
-an attribute, never identity. Rows with one key that disagree on a descriptor
-slot or a supplied severity make that value unknown with `conflicting_value`.
+identity of the procedure it belongs to (`(empi_anon, procdate_anon, type,
+bside)`). MagView reports pathology per procedure and repeats it on every
+finding row the procedure covers, so one procedure has one result: each finding
+and exam linked to the procedure reaches that one bundle, once. The
+provisional pathology report date is an attribute, never identity. Rows with
+one key that disagree on a descriptor slot or a supplied severity make that
+typed value unknown with `conflicting_value`; every disagreeing raw value stays
+on the bundle as `source_values[column].conflict.candidates`.
 Pathology without a complete procedure or record ID remains an unresolved record. Unresolved records stay reachable from the patient their row
 names, keep what the row reported, and never take a missing procedure side from
 the finding side.

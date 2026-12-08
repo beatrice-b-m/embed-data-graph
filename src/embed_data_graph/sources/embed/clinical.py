@@ -273,7 +273,6 @@ def _collect_pathology(
     state.addressed[("clinical", "pathology", _record_attachment(attachment, row, columns))] = None
     procedure, found = normalize_procedure(row, columns)
     _report_parse_issues(state, found)
-    target = attachment[1] if attachment is not None and attachment[0] == "finding" else None
     if procedure is not None:
         # Pathology rows also establish the procedure they were reported for.
         procedure_rows[procedure.identity].append(_ProcedureRow(procedure, attachment, row, {}))
@@ -284,10 +283,12 @@ def _collect_pathology(
     if record_id is not None and patient_id is not None:
         key: Hashable = (patient_id, record_id)
     elif record_id is None and procedure is not None:
-        # One result per procedure x finding (D-b): the reported finding is
-        # part of the key, as the source number. Without a finding the
-        # procedure alone keys it. The report date is an attribute only.
-        key = ("procedure", procedure.identity) if target is None else ("procedure", procedure.identity, target)
+        # One result per procedure (#59): MagView pathology (path1-10,
+        # path_severity) is reported per procedure and repeated on each finding
+        # row the procedure covers, so every row of the procedure describes the
+        # same result. Findings and exams reach it through the procedure, which
+        # the rows link to their findings. The report date is an attribute only.
+        key = ("procedure", procedure.identity)
     else:
         # Neither a (patient_id, record_id) key nor a complete procedure.
         missing = (*(("record_id",) if record_id is None else ("patient_id",)), *_missing_fields(found))
@@ -317,9 +318,10 @@ def _apply_procedure(state: _Snapshot, key: Hashable, group: List[_ProcedureRow]
 def _apply_pathology(state: _Snapshot, key: Hashable, group: List[_PathologyRow]) -> None:
     graph = state.graph
     slots = _descriptor_slots(group)
-    # Several results can share one procedure x finding target (K1). A slot or
-    # severity they disagree on becomes unknown with conflicting_value; every
-    # row's raw value stays in the entity's source values.
+    # The rows of one procedure repeat its result. A slot or severity they
+    # disagree on is a data defect: the typed value becomes unknown with
+    # conflicting_value, and every row's raw value stays in the entity's
+    # source values as the column's conflict candidates.
     for slot, candidates in slots.items():
         if len(candidates) > 1:
             state.issues.append(

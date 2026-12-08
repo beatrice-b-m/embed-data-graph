@@ -566,10 +566,11 @@ assert pathology.severity is not None and pathology.severity.name == "INVASIVE_B
 assert pathology.laterality.value == "UNKNOWN"  # never the finding side
 ```
 Pathology prefers a supplied patient-scoped record ID. Without one, MagView
-pathology is keyed by the procedure and the finding it was reported for
-(`bundle.finding_key`), or by the procedure alone when the row names no finding;
-rows with one key that disagree on a value make it unknown with
-`conflicting_value`, and an insufficient key remains unresolved. Descriptor slots retain
+pathology is keyed by its procedure: MagView repeats one procedure's result on
+each finding row it covers, so every finding and exam of the procedure reaches
+the same bundle, once. Rows of one procedure that disagree on a value make the
+typed value unknown with `conflicting_value` and keep every raw value in
+`source_values`; an insufficient key remains unresolved. Descriptor slots retain
 order and duplicate values. A report date is not substituted for the procedure
 date or a diagnosis event date.
 

@@ -45,8 +45,8 @@ def test_rows_missing_a_level_fall_back_to_the_entity_they_name():
     assert graph.findings == ()
     exam = graph.exam("A")
     assert {"side", "asses"} <= columns(exam)  # Finding columns on the exam (MagView fallback).
-    (pathology,) = graph.pathology  # Without a finding, the procedure key alone.
-    assert pathology.finding_key is None and pathology.source_values.raw("path1") == "IDC"
+    (pathology,) = graph.pathology  # Keyed by its procedure.
+    assert pathology.procedure_identity is not None and pathology.source_values.raw("path1") == "IDC"
 
     screening = {key: value for key, value in magview().items()
                  if key not in {"procdate_anon", "type", "bside"}}

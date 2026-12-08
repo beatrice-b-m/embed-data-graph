@@ -154,11 +154,10 @@ class Pathology(MutableEntity):
 
     Notes
     -----
-    ``patient_id``, ``procedure_identity``, ``finding_key`` and ``record_id``
-    are read-only views of the key. A procedure-keyed bundle sets
-    ``procedure_identity`` (and ``finding_key`` when the key names a finding);
-    a record-keyed one sets ``record_id``; any other explicit identity leaves
-    them all None.
+    ``patient_id``, ``procedure_identity`` and ``record_id`` are read-only
+    views of the key. A procedure-keyed bundle (MagView pathology, one per
+    procedure) sets ``procedure_identity``; a record-keyed one sets
+    ``record_id``; any other explicit identity leaves them all None.
 
     Examples
     --------
@@ -303,24 +302,8 @@ class Pathology(MutableEntity):
         """
 
         identity = self.identity
-        if isinstance(identity, tuple) and len(identity) in (2, 3) and identity[0] == "procedure":
+        if isinstance(identity, tuple) and len(identity) == 2 and identity[0] == "procedure":
             return identity[1]
-        return None
-
-    @property
-    def finding_key(self) -> Optional[Tuple[str, str]]:
-        """``(accession, finding_number)`` of a procedure x finding key, else None.
-
-        The finding number is the source number, so it stays the same when a
-        repeated number is split into findings by side; the finding itself
-        may be missing from the graph or split. The tabular projection lists
-        this pair as the bundle's ``pathology_findings`` target, next to any
-        ``finding_references``, so a table join reaches only this finding.
-        """
-
-        identity = self.identity
-        if isinstance(identity, tuple) and len(identity) == 3 and identity[0] == "procedure":
-            return identity[2]
         return None
 
     @property
@@ -366,9 +349,9 @@ class Pathology(MutableEntity):
         return graph.patient(patient_id) if graph is not None and patient_id else None
 
     def _scope_patient_id(self) -> Optional[str]:
-        # Identity is (patient_id, record_id) or ("procedure", ProcedureIdentity[, finding]).
+        # Identity is (patient_id, record_id) or ("procedure", ProcedureIdentity).
         identity = self.identity
-        if isinstance(identity, tuple) and len(identity) in (2, 3) and identity[0] == "procedure":
+        if isinstance(identity, tuple) and len(identity) == 2 and identity[0] == "procedure":
             return getattr(identity[1], "patient_id", None)
         if isinstance(identity, tuple) and len(identity) == 2 and isinstance(identity[0], str):
             return identity[0]
