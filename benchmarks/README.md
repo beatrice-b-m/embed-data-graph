@@ -78,6 +78,31 @@ size in this fixture; sorting is O(n log n), with linear traversal and storage.
 This is synthetic evidence only, not a full private-data benchmark or a timing
 threshold. No million-row performance claim follows from these measurements.
 
+### Images table on wide rows (#53)
+
+`--wide-images ROWS` also times `graph.table("images")` on `ROWS` image rows
+padded to each of `--wide-columns` physical widths (default 10, 150 and 300).
+The default fixture carries only a few image columns, which hid a per-row cost
+that grew with the width: `alignment` read nine raw columns per image, and each
+read merged every column of the row. Time per row should stay flat across
+widths.
+
+```bash
+uv run --frozen python -m benchmarks.tabular_projection --sizes 100 --wide-images 20000
+```
+
+Measured 2026-12-08, Python 3.13, macOS arm64, 20,000 rows:
+
+| Physical columns | Before (µs/row) | After (µs/row) |
+|---:|---:|---:|
+| 10 | 32 | 30 |
+| 150 | 148 | 28 |
+| 300 | 273 | 28 |
+
+The `values` table and the projection peak memory from #53 are not covered by
+this case: their per-row cost did not depend on width in this fixture, so they
+need a profile on the full private load.
+
 ## Wide image rows (memory budget)
 
 `--wide-images ROWS` adds one case. It loads `ROWS` image rows padded to
