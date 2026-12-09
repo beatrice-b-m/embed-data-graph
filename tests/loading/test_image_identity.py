@@ -161,3 +161,27 @@ def test_a_path_only_image_row_loads_onto_the_image_that_records_its_path():
     (image,) = graph.images
     assert (image.accession_number, image.height) == ("A1", 64)
     assert codes(report) == []
+
+
+def test_a_path_several_images_record_names_none_of_them():
+    from embed_data_graph import AmbiguousLookupError
+
+    graph = load_embed(images=[{"SOPInstanceUID_anon": "1", "anon_dicom_path": ANON_PATH},
+                               {"SOPInstanceUID_anon": "2", "anon_dicom_path": ANON_PATH}]).graph
+    with pytest.raises(AmbiguousLookupError) as error:
+        graph.image_at_path(ANON_PATH)
+    assert sorted(image.image_id for image in error.value.candidates) == ["1", "2"]
+
+    graph.remove(graph.image("2"))
+    assert graph.image_at_path(ANON_PATH) is graph.image("1")
+
+
+def test_a_row_naming_an_ambiguous_path_is_reported_once_and_placed_on_neither_image():
+    graph = load_embed(images=[{"SOPInstanceUID_anon": "1", "anon_dicom_path": ANON_PATH},
+                               {"SOPInstanceUID_anon": "2", "anon_dicom_path": ANON_PATH}]).graph
+
+    report = load_embed(images=[{"anon_dicom_path": ANON_PATH, "acc_anon": "A1"}] * 2, into=graph, mode="merge")
+
+    (ambiguous,) = [issue for issue in report.issues if issue.code == "ambiguous_image_locator"]
+    assert ambiguous.context["image_ids"] == ("1", "2")
+    assert {image.accession_number for image in graph.images} == {None}

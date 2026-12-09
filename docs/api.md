@@ -175,7 +175,10 @@ registry_id)` (a tuple), `image(image_id)`, `roi(image_id, roi_key)`,
 `source_image(sop_uid)` and `image_at_path(path)` (original images by source
 SOP UID or path alias), `roi_at_source(path, position)`, and the generic
 `get(kind, key)`, which takes the exact key without normalizing it (use it
-for a pathology bundle: `get("pathology", bundle.identity)`). The
+for a pathology bundle: `get("pathology", bundle.identity)`). A path is a
+location alias, not an identity, so several images may record one:
+`image_at_path` and `roi_at_source` raise `AmbiguousLookupError` for such a
+path in every space, the primary one included. The
 collections `patients`, `exams`, `findings`, `procedures`, `pathology`,
 `registry_entries`, `images` and `rois` list every registered entity. The
 graph also has `select`, `partition`, `partition_by_validation`, `empty_like`,
@@ -546,6 +549,7 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `image_registration_failed` | error | images and ROIs |
 | `unresolved_image_identity` | error | images and ROIs |
 | `conflicting_image_identity` | warning | images and ROIs |
+| `ambiguous_image_locator` | warning | images and ROIs |
 | `invalid_roi_collection` | error | images and ROIs |
 | `conflicting_roi_collections` | error | images and ROIs |
 | `unresolved_roi_identity` | error | images and ROIs |

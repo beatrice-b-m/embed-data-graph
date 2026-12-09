@@ -40,6 +40,7 @@ def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mappin
         # Resolved before this load registers anything, in the one order every
         # consumer uses (_image_identity), so the router finds the same image.
         resolution = _resolve(observation, graph)
+        _report_ambiguous_path(issues, resolution)
         if resolution.image is None and observation["image_id"] is None:
             path = next(iter(observation["source_paths"]), None)
             _issue(issues, "unresolved_image_identity",
@@ -165,6 +166,18 @@ def _resolve(observation: Mapping[str, Any], graph: Any) -> ImageResolution:
                          path=next(iter(paths)) if paths else None)
 
 
+def _report_ambiguous_path(issues: list[Issue], resolution: ImageResolution) -> None:
+    """Report, once per path in this load, a path that several images record."""
+
+    if resolution.ambiguous_path is None:
+        return
+    path, image_ids = resolution.ambiguous_path
+    if any(item.code == "ambiguous_image_locator" and item.context.get("path") == path for item in issues):
+        return
+    _issue(issues, "ambiguous_image_locator", "Several images record this path, so it names none of them; "
+           "rows naming their image only by this path are not placed by it", path=path, image_ids=image_ids)
+
+
 def _report_conflicts(issues: list[Issue], observation: Mapping[str, Any], resolution: ImageResolution) -> None:
     """Report evidence on one row that names a different image than the one chosen."""
 
@@ -192,6 +205,7 @@ def _roi_image(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], gra
     explicit_id = identifier(_mapped(row, columns, "image_id"))
     uid = identifier(_mapped(row, columns, "source_sop_instance_uid"))
     resolution = resolve_image(graph, image_id=explicit_id, sop=uid, path=path)
+    _report_ambiguous_path(issues, resolution)
     if resolution.conflicts:
         chosen = resolution.image.image_id if resolution.image is not None else explicit_id or uid
         _issue(issues, "conflicting_image_identity",
