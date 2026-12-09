@@ -10,8 +10,18 @@ ANON_PATH = "/anon/1.2.3.dcm"
 COHORT_PATH = "/data/cohort2/P1/S1/SE1/1.2.3.dcm"
 
 
+TABLE_REPORTS = {"missing_image_identity_columns", "incomplete_image_identity"}
+
+
 def codes(report):
-    return [issue.code for issue in report.issues]
+    """Issue codes, leaving out the once-per-table identity column reports."""
+
+    return [issue.code for issue in report.issues if issue.code not in TABLE_REPORTS]
+
+
+def table_report(report, code):
+    (found,) = [issue for issue in report.issues if issue.code == code]
+    return found
 
 
 def test_the_sop_column_keys_the_image_and_the_path_is_an_alias():
@@ -35,13 +45,72 @@ def test_an_explicit_sop_binding_is_read_as_is():
     assert codes(report) == []
 
 
-@pytest.mark.parametrize("path", [ANON_PATH, COHORT_PATH, "/mnt/data/anon/1.2.3", None])
-def test_a_row_without_a_sop_or_image_id_is_unresolved_whatever_its_path(path):
+@pytest.mark.parametrize("path", [ANON_PATH, COHORT_PATH, "/mnt/data/anon/1.2.3"])
+def test_a_row_without_a_sop_or_image_id_loads_keyed_by_an_opaque_hash_of_its_path(path):
     report = load_embed(images=[{"anon_dicom_path": path, "empi_anon": "P1", "acc_anon": "A1"}])
 
-    assert report.graph.images == ()
-    (unresolved,) = [issue for issue in report.issues if issue.code == "unresolved_image_identity"]
-    assert unresolved.context["column"] == "SOPInstanceUID_anon"
+    (image,) = report.graph.images
+    assert image.identity_basis == "locator" and image.image_id.startswith("loc-")
+    assert "1.2.3" not in image.image_id  # opaque: nothing to parse back out
+    assert image.source_sop_instance_uid is None and image.source_paths == frozenset({path})
+    assert (image.patient_id, image.accession_number) == ("P1", "A1")
+    assert report.graph.image_at_path(path) is image
+    missing = table_report(report, "missing_image_identity_columns")
+    assert missing.severity.value == "warning"
+    assert missing.context["fields"]["source_sop_instance_uid"] == "SOPInstanceUID_anon"
+    assert missing.context["reasons"]["source_sop_instance_uid"] == "absent"
+    assert missing.context["keyed_by"] == {"locator": 1}
+    assert codes(report) == []
+
+
+def test_the_same_path_gives_the_same_image_in_every_load():
+    first = load_embed(images=[{"anon_dicom_path": ANON_PATH}]).graph.images[0].image_id
+    graph = load_embed(images=[{"anon_dicom_path": ANON_PATH, "Rows": 64}]).graph
+    load_embed(rois=[{"anon_dicom_path": ANON_PATH, "ROI_coords": "[(1, 2, 3, 4)]"}], into=graph, mode="merge")
+
+    (image,) = graph.images
+    assert image.image_id == first and len(image.rois) == 1
+
+
+def test_a_row_with_no_identifier_or_path_loads_keyed_by_its_source_row():
+    report = load_embed(images=[{"empi_anon": "P1", "acc_anon": "A1"}, {"empi_anon": "P1", "acc_anon": "A1"}],
+                        release="v1")
+
+    images = report.graph.images
+    assert len(images) == 2 and {image.identity_basis for image in images} == {"row"}
+    assert all(image.image_id.startswith("row-") for image in images)
+    assert table_report(report, "missing_image_identity_columns").context["keyed_by"] == {"row": 2}
+    # Reloading the same table and release finds the same images instead of duplicating them.
+    load_embed(images=[{"empi_anon": "P1", "acc_anon": "A1"}] * 2, release="v1", into=report.graph, mode="merge")
+    assert len(report.graph.images) == 2
+
+
+def test_a_caller_source_key_keys_a_row_image_across_releases():
+    rows = [{"key": "k1", "acc_anon": "A1"}]
+    graph = load_embed(images=rows, source_keys={"images": "key"}, release="v1").graph
+    load_embed(images=rows, source_keys={"images": "key"}, release="v2", into=graph, mode="merge")
+
+    assert len(graph.images) == 1
+
+
+def test_null_identifier_values_are_reported_once_per_column():
+    report = load_embed(images=[
+        {"SOPInstanceUID_anon": "1", "StudyInstanceUID_anon": "9.1", "SeriesInstanceUID_anon": "9.2"},
+        {"SOPInstanceUID_anon": None, "anon_dicom_path": ANON_PATH, "StudyInstanceUID_anon": None,
+         "SeriesInstanceUID_anon": "9.2"},
+        {"SOPInstanceUID_anon": None, "anon_dicom_path": COHORT_PATH, "StudyInstanceUID_anon": "9.1",
+         "SeriesInstanceUID_anon": "9.2"},
+    ])
+
+    assert len(report.graph.images) == 3
+    incomplete = {issue.context["field"]: issue for issue in report.issues
+                  if issue.code == "incomplete_image_identity"}
+    assert set(incomplete) == {"source_sop_instance_uid", "study_instance_uid"}
+    assert incomplete["source_sop_instance_uid"].context["rows"] == 2
+    assert incomplete["source_sop_instance_uid"].context["ordinals"] == (1, 2)
+    assert incomplete["source_sop_instance_uid"].context["keyed_by"] == {"locator": 2}
+    assert incomplete["study_instance_uid"].context["rows"] == 1
+    assert not any(issue.code == "missing_image_identity_columns" for issue in report.issues)
 
 
 def test_a_cohort_path_supplies_no_patient_study_or_series():
@@ -89,15 +158,19 @@ def test_an_roi_row_names_its_image_by_sop_or_a_recorded_path(names):
     assert codes(report) == []
 
 
-def test_an_roi_row_at_another_path_with_the_same_filename_names_no_image():
+def test_an_roi_row_at_another_path_with_the_same_filename_is_another_image():
     graph = load_embed(images=[{"SOPInstanceUID_anon": "1.2.3", "anon_dicom_path": ANON_PATH}]).graph
 
     report = load_embed(rois=[{"anon_dicom_path": "/archive/rois/1.2.3.dcm", "ROI_coords": "[(1, 2, 3, 4)]"}],
                         into=graph)
 
-    (image,) = graph.images
-    assert image.rois == () and len(graph.images) == 1
-    assert codes(report) == ["unresolved_roi_identity"]
+    original = graph.source_image("1.2.3")
+    other = graph.image_at_path("/archive/rois/1.2.3.dcm")
+    assert original.rois == () and len(other.rois) == 1
+    # The shared filename is not evidence: the ROI's image has no SOP UID.
+    assert other is not original and other.source_sop_instance_uid is None
+    assert other.identity_basis == "locator"
+    assert codes(report) == []
 
 
 def test_image_row_attaches_to_the_image_an_roi_row_registered_by_sop():
@@ -180,8 +253,12 @@ def test_a_row_naming_an_ambiguous_path_is_reported_once_and_placed_on_neither_i
     graph = load_embed(images=[{"SOPInstanceUID_anon": "1", "anon_dicom_path": ANON_PATH},
                                {"SOPInstanceUID_anon": "2", "anon_dicom_path": ANON_PATH}]).graph
 
-    report = load_embed(images=[{"anon_dicom_path": ANON_PATH, "acc_anon": "A1"}] * 2, into=graph, mode="merge")
+    report = load_embed(images=[{"anon_dicom_path": ANON_PATH, "acc_anon": "A1"},
+                                {"anon_dicom_path": ANON_PATH, "acc_anon": "A1"}], into=graph, mode="merge")
 
     (ambiguous,) = [issue for issue in report.issues if issue.code == "ambiguous_image_locator"]
     assert ambiguous.context["image_ids"] == ("1", "2")
-    assert {image.accession_number for image in graph.images} == {None}
+    assert graph.image("1").accession_number is None and graph.image("2").accession_number is None
+    # The rows still load: the path cannot key them, so their source rows do.
+    rows = [image for image in graph.images if image.identity_basis == "row"]
+    assert len(rows) == 2 and {image.accession_number for image in rows} == {"A1"}

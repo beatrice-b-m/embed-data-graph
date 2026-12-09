@@ -547,7 +547,8 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `conflicting_si` | warning | MagView location |
 | `conflicting_depth` | warning | MagView location |
 | `image_registration_failed` | error | images and ROIs |
-| `unresolved_image_identity` | error | images and ROIs |
+| `missing_image_identity_columns` | warning | images and ROIs |
+| `incomplete_image_identity` | warning | images and ROIs |
 | `conflicting_image_identity` | warning | images and ROIs |
 | `ambiguous_image_locator` | warning | images and ROIs |
 | `invalid_roi_collection` | error | images and ROIs |
@@ -684,20 +685,32 @@ paired with `SOPInstanceUID` in the original space), study and series UIDs from
 `StudyInstanceUID_anon` and `SeriesInstanceUID_anon` (and their original
 partners), and the patient from `patient_id`. A file path is recorded as a
 location alias and never parsed: its filename and directories are not evidence
-of any identifier, whatever layout they follow. A row with neither an explicit
-image ID nor a SOP UID value loads onto the image that already records its
-path, and is otherwise not loaded and reported as `unresolved_image_identity`,
-naming the SOP column it read.
+of any identifier, whatever layout they follow.
+
+Every image row loads. A row that names no registered image is keyed by its
+strongest evidence: an explicit image ID; else (for an original) its SOP UID;
+else `"loc-"` plus an opaque hash of its whole path, so the same path string
+gives the same image in any table, release or load; else `"row-"` plus an
+opaque hash of its source row (table and caller `source_keys` value, or table,
+release and row position). A `"row"` ID names that source row only: a
+reordered file moves it, so do not persist it or attach consumer data to it.
+Missing identifier columns are reported once per table, never per row:
+`missing_image_identity_columns` names each SOP, study or series field whose
+column is unbound (`reasons` `"unbound"`) or that no row carries (`"absent"`),
+and `incomplete_image_identity` gives, per field, the number of rows with a
+null value and the first ten row positions. The SOP field's report carries
+`keyed_by`, the number of images this load keyed provisionally by basis.
 
 Every reader of an image row (the image adapter, `rois=` rows, the level
 router and the series check) names its image in one order: the explicit image
 ID, then the SOP UID column, then (only for a row with neither) a recorded
-path. When the row's identifiers find different images, the row's facts all
-go to the image the strongest one names, the weaker identifier is not attached
-to it, and a `conflicting_image_identity` warning lists the other images by
-identifier role. A row's facts are never split across images. EMBED V1c tables
-carry no anonymized UID columns; add `SOPInstanceUID_anon` (and, for study and
-series, `StudyInstanceUID_anon` and `SeriesInstanceUID_anon`) to load them.
+path. When the row's
+identifiers find different images, the row's facts all go to the image the
+strongest one names, the weaker identifier is not attached to it, and a
+`conflicting_image_identity` warning lists the other images by identifier
+role. A row's facts are never split across images. A path several images
+record names none of them (`ambiguous_image_locator`, once per path); a row
+naming only that path is keyed by its source row.
 
 ROI coordinates on an image row belong to that row's own image. A separate
 `rois=` row names its image in the same order: explicit image ID, SOP UID

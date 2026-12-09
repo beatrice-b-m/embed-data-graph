@@ -200,12 +200,14 @@ def load_embed(
     images, rois : iterable of mappings or DataFrame-like, optional
         Image metadata and complete image-local ROI collections. Default None
         skips explicit input. Image rows can also project ROI collections.
-        An image's source SOP UID is the mapped explicit SOP column, else the
-        source-path filename minus a case-insensitive ``.dcm`` suffix in any
-        directory layout; the last four components of a path, read as EMBED's
-        ``patient/study/series/SOP.dcm`` layout, also supply patient, study
-        and series facts, whatever directories precede them. Rows with neither, and no
-        explicit ``image_id``, are dropped with ``unresolved_image_identity``.
+        Identifiers come from columns only; a path is a location alias and is
+        never parsed. Every image row loads, keyed by its explicit
+        ``image_id``, else its SOP UID column (default
+        ``SOPInstanceUID_anon``), else an opaque hash of its whole path,
+        else an opaque hash of its source row; ``image.identity_basis`` says
+        which. A SOP, study or series column that is missing or partly null
+        is reported once per table (``missing_image_identity_columns``,
+        ``incomplete_image_identity``).
         Missing/null ROI coordinates preserve the collection; an explicit empty
         list clears it. Explicit rois take precedence for addressed images.
     hormone_history, procedure_history : iterable of mappings or DataFrame-like, optional
@@ -432,7 +434,17 @@ def load_embed(
     >>> [image.image_id for image in graph.exam("A1").images], graph.exam("A2")
     (['I1'], None)
     >>> [(issue.code, issue.context["rows"]) for issue in report.issues]
-    [('rows_outside_graph', 1)]
+    [('rows_outside_graph', 1), ('missing_image_identity_columns', 1)]
+
+    An image table without UID columns still loads every image, and says so
+    once:
+
+    >>> report = load_embed(images=[{"anon_dicom_path": "/anon/1.2.3.dcm", "acc_anon": "A1"}])
+    >>> (image,) = report.graph.images
+    >>> image.identity_basis, image.image_id.startswith("loc-"), image.source_sop_instance_uid
+    ('locator', True, None)
+    >>> [(issue.code, issue.context["keyed_by"]) for issue in report.issues]
+    [('missing_image_identity_columns', {'locator': 1})]
 
     Load both identity spaces of a ``phi_anon`` table and look an exam up by
     its original accession:
@@ -553,14 +565,15 @@ def load_embed(
         issues=issues,
         claims=claims,
     )
-    _load_imaging(
-        images=[item.mapping for item in materialized["images"]],
-        rois=None if rois is None else [item.mapping for item in materialized["rois"]],
+    placed = _load_imaging(
+        images=materialized["images"],
+        rois=None if rois is None else materialized["rois"],
         graph=graph,
         columns=column_maps,
         mode=mode,
         issues=issues,
         claims=claims,
+        release=release,
         create_images=parents == "create",
     )
     apply_space_pairs(graph, space_plan, mode, issues)
@@ -568,10 +581,10 @@ def load_embed(
     graph._loads += 1
     touched = route_values(graph, column_maps, materialized, space_plan.raw_rows, space_plan.table_spaces,
                            release=release, source_scope=resolved_scope, load=graph._loads, merge=mode == "merge",
-                           issues=issues)
+                           issues=issues, placed_images=placed)
     materialize_views(graph, touched, column_maps, space_plan.read_columns, merge=mode == "merge", issues=issues)
     # Exam dates and series UIDs are typed by the views, so checks reading them run after.
-    _report_patient_conflicts(graph, claims, materialized["images"], column_maps["images"], issues)
+    _report_patient_conflicts(graph, claims, placed["images"].values(), issues)
     _report_history_anchors(graph, history_patients, issues)
 
     if issues:
@@ -1503,10 +1516,12 @@ def _apply_patient_claims(
 
 
 def _report_patient_conflicts(
-    graph: DatasetGraph, claims: Claims, image_rows: Sequence[_InputRow],
-    image_columns: Mapping[str, Optional[str]], issues: list[Issue],
+    graph: DatasetGraph, claims: Claims, placed_images: Iterable[Any], issues: list[Issue],
 ) -> None:
     """Report exams and image series this load touched that meet two patients.
+
+    ``placed_images`` are the images this load's image rows were placed on,
+    as the image adapter chose them.
 
     Neither is re-parented: an exam with several claimed patients has no
     owner until one is assigned, and images keep their own patient.
@@ -1521,19 +1536,8 @@ def _report_patient_conflicts(
                 subject=("exam", accession),
                 context={"accession_number": accession, "patient_ids": patients,
                          "owner": exam.patient_id, "owner_explicit": exam.owner_explicit}))
-    from embed_data_graph.sources.embed._image_identity import resolve_image
-
-    def read(row: _InputRow, field: str) -> Optional[str]:
-        column = image_columns.get(field)
-        return identifier(row.mapping.get(column)) if column is not None else None
-
-    touched: set[str] = set()
-    for row in image_rows:
-        # The adapter's own resolution, so the check reads the image the row's facts went to.
-        image = resolve_image(graph, image_id=read(row, "image_id"), sop=read(row, "source_sop_instance_uid"),
-                              path=read(row, "source_path")).image
-        if image is not None and image.series_instance_uid is not None:
-            touched.add(image.series_instance_uid)
+    touched: set[str] = {image.series_instance_uid for image in placed_images
+                         if image.series_instance_uid is not None}
     if not touched:
         return
     series: dict[str, dict[str, list[str]]] = {}
