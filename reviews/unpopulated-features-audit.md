@@ -49,6 +49,10 @@ For each candidate:
 
 ## Summary
 
+**Status (2026-12-09):** the maintainer approved removing rows 1–5. They
+are removed in the commits that follow this review on the same branch,
+with `CHANGELOG.md` migration rows. Rows 6–16 are unchanged.
+
 - **Invented, recommend removal (5):**
   - `MammogramImage.derived_from`, with its rules and issue code;
   - `RegionOfInterest.confidence`, with its validation rule;
