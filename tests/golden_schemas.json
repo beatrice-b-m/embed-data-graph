@@ -628,6 +628,10 @@
     "string"
    ],
    [
+    "identity_basis",
+    "string"
+   ],
+   [
     "laterality",
     "string"
    ],

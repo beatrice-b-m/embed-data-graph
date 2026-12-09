@@ -673,7 +673,12 @@ side. It is computed on each access.
 ## Imaging and supplied association collections
 
 `image_id` is model identity; `source_sop_instance_uid` is original identity;
-`source_paths` stores location aliases. Every identifier comes from a column:
+`source_paths` stores location aliases. `image.identity_basis`
+(`embed_data_graph.imaging.images.ImageIdentityBasis`) says which evidence
+formed `image_id`: `"explicit"` (a caller ID), `"sop"` (the SOP UID),
+`"locator"` (an opaque hash of one whole recorded path) or `"row"` (an opaque
+hash of the source row's provenance). The last two are provisional; the images
+table carries it as the `identity_basis` column. Every identifier comes from a column:
 the SOP UID from `source_sop_instance_uid` (default `SOPInstanceUID_anon`,
 paired with `SOPInstanceUID` in the original space), study and series UIDs from
 `StudyInstanceUID_anon` and `SeriesInstanceUID_anon` (and their original

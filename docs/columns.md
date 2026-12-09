@@ -204,6 +204,7 @@ Key: `entity_key`
 | `accession_number` | string | structural: identity, ownership or completeness |
 | `patient_id` | string | structural: identity, ownership or completeness |
 | `source_sop_instance_uid` | string | structural: identity, ownership or completeness |
+| `identity_basis` | string | structural: identity, ownership or completeness |
 | `laterality` | string | view: `lenient_enum:Laterality` parser on field `laterality` (default column `ImageLateralityFinal`) |
 | `view_position` | string | view: `lenient_enum:ViewPosition` parser on field `view_position` (default column `ViewPosition`) |
 | `modality` | string | derived from view attributes on each projection |

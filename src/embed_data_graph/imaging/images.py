@@ -29,6 +29,27 @@ if TYPE_CHECKING:
 _PixelsT = TypeVar("_PixelsT")
 
 
+ImageIdentityBasis = Literal["explicit", "sop", "locator", "row"]
+"""The evidence an image's ``image_id`` was formed from, strongest first.
+
+``"explicit"``
+    A caller-supplied image ID. Never rekeyed by a load.
+``"sop"``
+    The image's SOP Instance UID column value; ``image_id`` is that UID.
+``"locator"``
+    No ID or SOP was available. ``image_id`` is an opaque hash of one whole
+    recorded source path, never a parse of it. Stable for that exact path
+    string; rekeyed to the SOP UID when a later load supplies one.
+``"row"``
+    No ID, SOP or path was available. ``image_id`` is an opaque hash of the
+    source row's provenance (table, release and row position, or the
+    caller's source key). It names that row only: do not persist it.
+"""
+
+IMAGE_IDENTITY_BASES: Tuple[ImageIdentityBasis, ...] = ("explicit", "sop", "locator", "row")
+"""Every ``ImageIdentityBasis``, strongest evidence first."""
+
+
 class MammogramImage(MutableEntity):
     """Mutable metadata for one mammography image.
 
@@ -58,6 +79,12 @@ class MammogramImage(MutableEntity):
     source_sop_instance_uid : Optional[str], optional
         Original DICOM SOP identity; independent of model image_id. None means
         unknown. Default: None.
+    identity_basis : Optional[ImageIdentityBasis], optional
+        The evidence ``image_id`` was formed from: ``"explicit"``, ``"sop"``,
+        ``"locator"`` or ``"row"`` (see ``ImageIdentityBasis``). Default
+        None infers it: ``"sop"`` when ``image_id`` equals
+        ``source_sop_instance_uid``, else ``"explicit"``. ``load_embed``
+        always sets it. ``"locator"`` and ``"row"`` IDs are provisional.
     source_modality : Optional[str], optional
         Unnormalized source modality label; None means absent. Default: None.
     derived_image_type : Optional[str], optional
@@ -158,7 +185,8 @@ class MammogramImage(MutableEntity):
     Raises
     ------
     ValueError
-        Blank image_id, incompatible ROI identity or invalid orientation arity."""
+        Blank image_id, incompatible ROI identity, invalid orientation arity
+        or an unknown identity_basis."""
 
     image_id: str
     """Explicit non-empty model image identifier, independent of source SOP identity."""
@@ -182,6 +210,9 @@ class MammogramImage(MutableEntity):
     """Original DICOM SOP identity; independent of model image_id. None means
     unknown. Default: None.
     """
+    identity_basis: ImageIdentityBasis
+    """The evidence ``image_id`` was formed from; ``"locator"`` and ``"row"``
+    IDs are provisional and may be rekeyed by a later load."""
     source_modality: Optional[str]
     """Unnormalized source modality label; None means absent. Default: None."""
     derived_image_type: Optional[str]
@@ -265,6 +296,7 @@ class MammogramImage(MutableEntity):
         *,
         modality: ImageModality = ImageModality.UNKNOWN,
         source_sop_instance_uid: Optional[str] = None,
+        identity_basis: Optional[ImageIdentityBasis] = None,
         source_modality: Optional[str] = None,
         derived_image_type: Optional[str] = None,
         height: Optional[int] = None,
@@ -301,6 +333,9 @@ class MammogramImage(MutableEntity):
         self.view_position = view_position
         self.modality = modality
         self.source_sop_instance_uid = source_sop_instance_uid
+        self.identity_basis = identity_basis if identity_basis is not None else (
+            "sop" if source_sop_instance_uid is not None and self.image_id == source_sop_instance_uid
+            else "explicit")
         self.source_paths = _source_path_set(source_paths)
         self.source_modality = source_modality
         self.derived_image_type = derived_image_type
@@ -344,6 +379,10 @@ class MammogramImage(MutableEntity):
             return ImageModality.coerce(value)
         elif name == "patient_orientation" and value is not None:
             return PatientOrientation.coerce(value)
+        elif name == "identity_basis":
+            if value not in IMAGE_IDENTITY_BASES:
+                raise ValueError(f"identity_basis must be one of {', '.join(IMAGE_IDENTITY_BASES)}")
+            return value
         elif name == "source_paths":
             return _source_path_set(value)
         elif name == "metadata":

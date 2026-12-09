@@ -23,6 +23,7 @@ from embed_data_graph.clinical.procedures import Procedure, ProcedureIdentity
 from embed_data_graph.clinical.pathology import PathologySeverity
 from embed_data_graph.core.codes import Code
 from embed_data_graph.core.primitives import PatientOrientation
+from embed_data_graph.imaging.images import IMAGE_IDENTITY_BASES, ImageIdentityBasis
 from embed_data_graph import AlignmentUnknownError, AmbiguousLookupError, RealignedImage
 from embed_data_graph.core.identity import Space, SpaceIds
 from embed_data_graph.sources.embed.spaces import PHI_EXCEPTIONS, TableSpaces, TableVersion, classify_columns
@@ -82,6 +83,9 @@ assert_type(Patient("P").history_as_of(date(2020, 1, 1), kind="procedure"), Tupl
 assert_type(Patient("P").cancer_history, Tuple[CancerHistoryObservation, ...])
 assert_type(load_embed(cancer_history=[{"empi_anon": "P", "patient": 0}]), LoadReport)
 assert_type(MammogramImage("I").dbt_form, Optional[DbtForm])
+assert_type(MammogramImage("I").identity_basis, ImageIdentityBasis)
+assert_type(MammogramImage("I", identity_basis="locator").image_id, str)
+assert_type(IMAGE_IDENTITY_BASES, Tuple[ImageIdentityBasis, ...])
 assert_type(MammogramImage("I").view_modification, ViewModification)
 assert_type(MammogramImage("I").recovered_view_position, ViewPosition)
 assert_type(MammogramImage("I", spot_magnification=True).spot_magnification, Optional[bool])

@@ -81,3 +81,16 @@ def test_metadata_and_descriptors_are_editable_dicts():
 
     assert finding.descriptors == {"shape": "oval", "margin": "circumscribed"}
     assert finding.metadata == {"reader": "x", "reviewed": True}
+
+
+def test_image_identity_basis_is_inferred_or_given_and_validated():
+    import pytest
+
+    from embed_data_graph import MammogramImage
+
+    assert MammogramImage("X").identity_basis == "explicit"
+    assert MammogramImage("S", source_sop_instance_uid="S").identity_basis == "sop"
+    assert MammogramImage("T", source_sop_instance_uid="S").identity_basis == "explicit"
+    assert MammogramImage("loc-1", identity_basis="locator").identity_basis == "locator"
+    with pytest.raises(ValueError, match="identity_basis"):
+        MammogramImage("X", identity_basis="path")  # type: ignore[arg-type]
