@@ -628,10 +628,6 @@
     "string"
    ],
    [
-    "derived_from",
-    "string"
-   ],
-   [
     "laterality",
     "string"
    ],

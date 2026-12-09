@@ -158,7 +158,7 @@ _DECLARED: Mapping[str, Tuple[_Column, ...]] = MappingProxyType({
                  _a("primary_site"), _a("t_stage"), _a("n_stage"), _a("m_stage"), _a("stage_group"),
                  _a("vital_status"), *_codes(*_REGISTRY_CODES), _s("identity_group")),
     "images": (_s("image_id"), _s("accession_number"), _s("patient_id"), _s("source_sop_instance_uid"),
-               _s("derived_from"), _v("laterality"), _v("view_position"), _d("modality"), _v("source_modality"),
+               _v("laterality"), _v("view_position"), _d("modality"), _v("source_modality"),
                _v("derived_image_type"), _v("height"), _v("width"), _v("frame_count"), _v("study_instance_uid"),
                _v("series_instance_uid"), _v("coordinate_frame_id"), _v("manufacturer"),
                _v("series_description"), _v("view_modifier"), _v("spot_magnification"),

@@ -101,7 +101,6 @@ DEFAULT_COLUMNS: Mapping[str, ColumnMap] = MappingProxyType(
                 "image_id": None,
                 "source_path": "anon_dicom_path",
                 "source_sop_instance_uid": "SOPInstanceUID_anon",
-                "derived_from": None,
                 "patient_id": "empi_anon",
                 "accession": "acc_anon",
                 "laterality": "ImageLateralityFinal",

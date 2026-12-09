@@ -32,9 +32,9 @@ _PixelsT = TypeVar("_PixelsT")
 class MammogramImage(MutableEntity):
     """Mutable metadata for one mammography image.
 
-    ``image_id`` is the toolkit identity.  Original source identity and
-    source locations are optional aliases, and derivative identity is explicit
-    through ``derived_from``.  No source path parsing occurs in this class.
+    ``image_id`` is the toolkit identity.  Source SOP identity and source
+    locations are optional aliases.  No source path parsing occurs in this
+    class.
 
     Parameters
     ----------
@@ -58,9 +58,6 @@ class MammogramImage(MutableEntity):
     source_sop_instance_uid : Optional[str], optional
         Original DICOM SOP identity; independent of model image_id. None means
         unknown. Default: None.
-    derived_from : Optional[Any], optional
-        Explicit original-image reference for a derivative; None denotes an
-        original. Default: None.
     source_modality : Optional[str], optional
         Unnormalized source modality label; None means absent. Default: None.
     derived_image_type : Optional[str], optional
@@ -155,8 +152,8 @@ class MammogramImage(MutableEntity):
     Notes
     -----
     ``rois`` are resolved by the owning graph from the ROIs' ``image_id``; an
-    image without a graph has none. Only original images (``derived_from`` is
-    None) are indexed by source SOP UID and path. No pixels are loaded.
+    image without a graph has none. Images are indexed by source SOP UID
+    (unique within a graph) and by path. No pixels are loaded.
 
     Raises
     ------
@@ -184,10 +181,6 @@ class MammogramImage(MutableEntity):
     source_sop_instance_uid: Optional[str]
     """Original DICOM SOP identity; independent of model image_id. None means
     unknown. Default: None.
-    """
-    derived_from: Optional[Any]
-    """Explicit original-image reference for a derivative; None denotes an
-    original. Default: None.
     """
     source_modality: Optional[str]
     """Unnormalized source modality label; None means absent. Default: None."""
@@ -261,7 +254,7 @@ class MammogramImage(MutableEntity):
         return SpaceIds(space, patient_id=self.patient_id, accession=self.accession_number,
                         sop_instance_uid=self.source_sop_instance_uid, paths=frozenset(self.source_paths),
                         study_instance_uid=self.study_instance_uid, series_instance_uid=self.series_instance_uid)
-    _alias_fields = frozenset({"source_sop_instance_uid", "source_paths", "derived_from"})
+    _alias_fields = frozenset({"source_sop_instance_uid", "source_paths"})
 
     def __init__(
         self,
@@ -272,7 +265,6 @@ class MammogramImage(MutableEntity):
         *,
         modality: ImageModality = ImageModality.UNKNOWN,
         source_sop_instance_uid: Optional[str] = None,
-        derived_from: Optional[Any] = None,
         source_modality: Optional[str] = None,
         derived_image_type: Optional[str] = None,
         height: Optional[int] = None,
@@ -310,7 +302,6 @@ class MammogramImage(MutableEntity):
         self.modality = modality
         self.source_sop_instance_uid = source_sop_instance_uid
         self.source_paths = _source_path_set(source_paths)
-        self.derived_from = derived_from
         self.source_modality = source_modality
         self.derived_image_type = derived_image_type
         self.height = height
@@ -367,13 +358,11 @@ class MammogramImage(MutableEntity):
         return value
 
     def _source_aliases(self, overrides: Mapping[str, Any]) -> Iterable[Tuple[str, Any, bool]]:
-        """Yield ``(index, alias, unique)`` lookups for an original image."""
+        """Yield ``(index, alias, unique)`` lookups for this image."""
 
         def value(name: str) -> Any:
             return overrides.get(name, getattr(self, name))
 
-        if value("derived_from") is not None:
-            return
         if self._space_ids or "_space_ids" in overrides:
             yield from self._space_aliases(overrides)
         uid = value("source_sop_instance_uid")
@@ -719,7 +708,6 @@ class MammogramImage(MutableEntity):
             "patient_id": self.patient_id,
             "source_sop_instance_uid": self.source_sop_instance_uid,
             "source_paths": self.source_paths,
-            "derived_from": self.derived_from,
             "laterality": self.laterality,
             "view_position": self.view_position,
             "modality": self.modality,

@@ -70,8 +70,8 @@ def test_an_original_space_graph_reads_the_original_partner_column():
 
 
 def test_image_views_without_a_path_reach_the_image_by_its_id():
-    report = load_embed(images=[{"image_id": "D1", "derived_from": "U1", "Rows": "10"}],
-                        columns={"images": {"image_id": "image_id", "derived_from": "derived_from"}})
+    report = load_embed(images=[{"image_id": "D1", "Rows": "10"}],
+                        columns={"images": {"image_id": "image_id", "source_sop_instance_uid": None}})
     assert report.graph.image("D1").height == 10
 
 

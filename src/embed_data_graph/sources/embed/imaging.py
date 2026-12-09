@@ -39,9 +39,8 @@ def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mappin
     for key, observations in groups.items():
         # Typed fields come from the raw values after routing (views.VIEWS["image"]).
         first = observations[0]
-        derivative = first["derived_from"] is not None
-        image = graph.image(first["image_id"]) if derivative else (
-            graph.source_image(first["source_sop_instance_uid"]) if first["source_sop_instance_uid"] else graph.image(first["image_id"]))
+        uid = first["source_sop_instance_uid"]
+        image = graph.source_image(uid) if uid else graph.image(first["image_id"])
         # Parent identity is an association; absent/null rows do not erase it.
         accession_values = _distinct(item["accession"] for item in observations)
         patient_values = _distinct(item["patient"] for item in observations)
@@ -51,7 +50,7 @@ def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mappin
         if image is None:
             try:
                 image = graph.register(MammogramImage(first["image_id"], source_sop_instance_uid=first["source_sop_instance_uid"],
-                    source_paths=aliases, derived_from=first["derived_from"], accession_number=accession, patient_id=patient))
+                    source_paths=aliases, accession_number=accession, patient_id=patient))
             except (ValueError, TypeError) as exc:
                 _issue(issues, "image_registration_failed", str(exc), subject=("image", first["image_id"]),
                        image_id=first["image_id"])
@@ -128,12 +127,6 @@ def _observation(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], i
     path = identifier(_mapped(row, columns, "source_path"))
     uid = identifier(_mapped(row, columns, "source_sop_instance_uid"))
     explicit_id = identifier(_mapped(row, columns, "image_id"))
-    derived = _mapped(row, columns, "derived_from")
-    if is_missing(derived):
-        derived = None
-    if derived is not None and explicit_id is None:
-        _issue(issues, "derivative_requires_image_id", "A derivative requires an explicit toolkit ID")
-        return None
     image_id = explicit_id or uid
     if not image_id:
         _issue(issues, "unresolved_image_identity",
@@ -141,16 +134,16 @@ def _observation(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], i
                f"({columns.get('source_sop_instance_uid') or 'unbound'}); its path is never parsed",
                path=path, column=columns.get("source_sop_instance_uid"))
         return None
-    return {"group": image_id if derived is not None else uid or image_id, "image_id": image_id,
-            "source_sop_instance_uid": uid, "source_paths": {path} if path else set(), "derived_from": derived,
+    return {"group": uid or image_id, "image_id": image_id,
+            "source_sop_instance_uid": uid, "source_paths": {path} if path else set(),
             "patient": identifier(_mapped(row, columns, "patient_id")),
             "accession": identifier(_mapped(row, columns, "accession"))}
 
 
 def _row_image(observation: Mapping[str, Any], graph: Any) -> Any:
-    """The image registered for an observed image row: by ID for a derivative, else by SOP."""
+    """The image registered for an observed image row: by SOP when it has one, else by ID."""
 
-    if observation["derived_from"] is None and observation["source_sop_instance_uid"]:
+    if observation["source_sop_instance_uid"]:
         return graph.source_image(observation["source_sop_instance_uid"])
     return graph.image(observation["image_id"])
 

@@ -113,7 +113,7 @@ since a filename or directory layout is not evidence of an identifier. A row
 without an image ID or SOP UID value is reported (`unresolved_image_identity`)
 rather than keyed by its path. ROIs on an image row belong to that row's image;
 a separate ROI row names its image by ID, SOP UID or a recorded path alias, and
-never registers an image from a path. Derivatives have explicit IDs and `derived_from`.
+never registers an image from a path.
 
 Image metadata describes the stored DICOM frame: `height`/`width` are the
 stored `Rows`/`Columns`, ROI coordinates are in that frame, and

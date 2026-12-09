@@ -306,7 +306,6 @@
     "breast_implant_present": null,
     "compression_force": null,
     "coordinate_frame_id": null,
-    "derived_from": null,
     "derived_image_type": "2D",
     "dicom_image_type": null,
     "frame_count": null,
@@ -346,7 +345,6 @@
     "breast_implant_present": null,
     "compression_force": null,
     "coordinate_frame_id": null,
-    "derived_from": null,
     "derived_image_type": "3D",
     "dicom_image_type": null,
     "frame_count": 60,
@@ -1288,7 +1286,6 @@
     "compression_force": null,
     "coordinate_frame_id": null,
     "dbt_form": null,
-    "derived_from": null,
     "derived_image_type": "2D",
     "dicom_image_type": null,
     "entity_key": "[\"str\",\"1.2.3\"]",
@@ -1333,7 +1330,6 @@
     "compression_force": null,
     "coordinate_frame_id": null,
     "dbt_form": "UNKNOWN",
-    "derived_from": null,
     "derived_image_type": "3D",
     "dicom_image_type": null,
     "entity_key": "[\"str\",\"1.2.4\"]",
@@ -3222,12 +3218,6 @@
    },
    {
     "entity_key": "[\"str\",\"1.2.3\"]",
-    "field": "/derived_from",
-    "kind": "image",
-    "value": null
-   },
-   {
-    "entity_key": "[\"str\",\"1.2.3\"]",
     "field": "/derived_image_type",
     "kind": "image",
     "value": "2D"
@@ -3427,12 +3417,6 @@
    {
     "entity_key": "[\"str\",\"1.2.4\"]",
     "field": "/coordinate_frame_id",
-    "kind": "image",
-    "value": null
-   },
-   {
-    "entity_key": "[\"str\",\"1.2.4\"]",
-    "field": "/derived_from",
     "kind": "image",
     "value": null
    },

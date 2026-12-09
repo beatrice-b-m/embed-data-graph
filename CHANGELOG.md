@@ -23,6 +23,7 @@
 | behavior | two-space images paired by path and took their secondary SOP from the paired path's filename | images pair by their SOP UID columns; the secondary path, study and series come from those columns' partners, and each role whose rows disagree is reported (`ambiguous_phi_pair`) and left unknown | none | n | #63 |
 | behavior | ROI rows were matched to images by path, then by filename SOP, and an unmatched row registered a shell image from its filename | ROIs on an image row belong to that row's image; a `rois=` row names its image by image ID, SOP column or an already recorded path alias, registers an image only from an ID or SOP, and otherwise reports `unresolved_roi_identity` | give `rois=` rows an image ID or `SOPInstanceUID_anon` | y | #63 |
 | removed | issue codes `source_sop_path_mismatch` and `source_patient_path_mismatch` | gone: nothing is read from a path to disagree with | stop filtering on them | n | #63 |
+| removed | `MammogramImage.derived_from`, the `images.derived_from` column binding, the `derived_from` column of the `images` table and issue code `derivative_requires_image_id`; a derivative was exempt from the SOP and path indexes and keyed by its explicit ID | gone: no EMBED table names a source image (synthetic 2D images have their own SOP UID and `FinalImageType`), so every image is indexed by its SOP UID and path, and two images can never share a SOP UID | drop `derived_from=` from constructors, `columns=` and `update()`; keep any derivation link in `metadata` | n | unpopulated-features audit |
 
 ## 0.4.1 — 2026-12-04
 
