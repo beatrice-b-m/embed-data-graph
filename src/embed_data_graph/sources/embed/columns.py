@@ -136,7 +136,6 @@ DEFAULT_COLUMNS: Mapping[str, ColumnMap] = MappingProxyType(
                 "image_id": None,
                 "source_sop_instance_uid": "SOPInstanceUID_anon",
                 "source_path": "anon_dicom_path",
-                "roi_key": None,
                 "coordinates": "ROI_coords",
                 "frame_indices": "ROI_frames",
                 "depth_derived": "ROI_depth_derived",
