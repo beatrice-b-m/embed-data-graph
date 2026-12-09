@@ -676,7 +676,6 @@
    {
     "annotation_source": null,
     "collection_position": 0,
-    "confidence": null,
     "coordinate_frame_id": null,
     "coordinates": [
      10.0,
@@ -702,7 +701,6 @@
    {
     "annotation_source": null,
     "collection_position": 1,
-    "confidence": null,
     "coordinate_frame_id": null,
     "coordinates": [
      100.0,
@@ -728,7 +726,6 @@
    {
     "annotation_source": null,
     "collection_position": 0,
-    "confidence": null,
     "coordinate_frame_id": null,
     "coordinates": [
      5.0,
@@ -1648,7 +1645,6 @@
     "accession_number": "A1",
     "annotation_source": null,
     "collection_position": 0,
-    "confidence": null,
     "coordinate_frame_id": null,
     "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
     "frame_derivation_method": null,
@@ -1672,7 +1668,6 @@
     "accession_number": "A1",
     "annotation_source": null,
     "collection_position": 1,
-    "confidence": null,
     "coordinate_frame_id": null,
     "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
     "frame_derivation_method": null,
@@ -1696,7 +1691,6 @@
     "accession_number": "A1",
     "annotation_source": null,
     "collection_position": 0,
-    "confidence": null,
     "coordinate_frame_id": null,
     "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
     "frame_derivation_method": null,
@@ -4064,12 +4058,6 @@
    },
    {
     "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
-    "field": "/confidence",
-    "kind": "roi",
-    "value": null
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"0\"]]]",
     "field": "/coordinate_frame_id",
     "kind": "roi",
     "value": null
@@ -4172,12 +4160,6 @@
    },
    {
     "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
-    "field": "/confidence",
-    "kind": "roi",
-    "value": null
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"1.2.3\"],[\"str\",\"1\"]]]",
     "field": "/coordinate_frame_id",
     "kind": "roi",
     "value": null
@@ -4277,12 +4259,6 @@
     "field": "/collection_position",
     "kind": "roi",
     "value": 0
-   },
-   {
-    "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",
-    "field": "/confidence",
-    "kind": "roi",
-    "value": null
    },
    {
     "entity_key": "[\"tuple\",[[\"str\",\"1.2.4\"],[\"str\",\"0\"]]]",

@@ -58,12 +58,12 @@ def test_image_source_identity_is_separate_from_its_model_identity():
 
 
 def test_roi_keeps_raw_geometry_for_validation_to_judge():
-    roi = RegionOfInterest(Box(10, 20, 5, 4), "I", "0", confidence=1.5, source_frame_indices=[-1])
+    roi = RegionOfInterest(Box(10, 20, 5, 4), "I", "0", source_frame_indices=[-1])
 
-    roi.update(coordinates=(11, 21, 6, 5), confidence=-0.25)
+    roi.update(coordinates=(11, 21, 6, 5))
 
     assert roi.coordinates == (11.0, 21.0, 6.0, 5.0)
-    assert (roi.height, roi.width, roi.confidence) == (-5.0, -16.0, -0.25)
+    assert (roi.height, roi.width) == (-5.0, -16.0)
     assert roi.frame_indices == (-1,)
 
 

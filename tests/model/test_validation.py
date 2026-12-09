@@ -11,15 +11,15 @@ def test_invalid_raw_pathology_severity_remains_available_to_validation():
     assert "pathology_raw_severity" in {issue.code for issue in validate(record).issues}
 
 
-def test_geometry_and_confidence_are_representable_before_inspection():
+def test_geometry_is_representable_before_inspection():
     image = MammogramImage("I", height=10, width=10)
-    roi = image.add_roi(RegionOfInterest((3, -1, 2, 20), "I", "0", confidence=2))
+    roi = image.add_roi(RegionOfInterest((3, -1, 2, 20), "I", "0"))
     graph = DatasetGraph()
     graph.register(image)
     before = roi.to_dict()
     result = validate(image)
     assert not result.valid
-    assert {issue.code for issue in result.issues} >= {"roi_order", "roi_bounds", "confidence_range"}
+    assert {issue.code for issue in result.issues} >= {"roi_order", "roi_bounds"}
     assert roi.to_dict() == before
 
 

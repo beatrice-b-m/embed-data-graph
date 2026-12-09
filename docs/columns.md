@@ -256,7 +256,6 @@ Key: `entity_key`
 | `source_path` | string | typed by its adapter |
 | `collection_position` | integer | typed by its adapter |
 | `annotation_source` | string | typed by its adapter |
-| `confidence` | number | typed by its adapter |
 | `coordinate_frame_id` | string | typed by its adapter |
 | `source_coordinate_convention` | string | typed by its adapter |
 | `frame_provenance` | string | typed by its adapter |

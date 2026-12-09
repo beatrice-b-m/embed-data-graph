@@ -171,7 +171,7 @@ _DECLARED: Mapping[str, Tuple[_Column, ...]] = MappingProxyType({
                _d("dbt_form"), _d("view_modification"), _d("recovered_laterality"),
                _d("recovered_view_position")),
     "rois": (_s("image_id"), _s("roi_key"), _s("accession_number"), _s("patient_id"), _a("source_path"),
-             _a("collection_position", "integer"), _a("annotation_source"), _a("confidence", "number"),
+             _a("collection_position", "integer"), _a("annotation_source"),
              _a("coordinate_frame_id"), _a("source_coordinate_convention"), _a("frame_provenance"),
              _a("frame_derivation_method"), *(_a(name, "number") for name in _ROI_BOX)),
 })

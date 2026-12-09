@@ -849,7 +849,7 @@ warning. A row without a patient remains `incomplete_registry_identity`.
 ## Validation
 
 Numeric parsing, coordinate arity, and key/relationship representation checks are
-part of construction. Bounds, ordered geometry, confidence, clinical age/date,
+part of construction. Bounds, ordered geometry, clinical age/date,
 severity, and modality/frame plausibility are checked by explicit validation.
 Warnings do not invalidate by default; error issues do. Missing optional tables
 alone are valid. Validation is read-only and never called implicitly by loading.

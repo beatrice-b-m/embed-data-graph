@@ -660,7 +660,7 @@ assert roi.identity == (image.image_id, "0")
 assert roi.coordinates == (10.0, 20.0, 31.0, 51.0)
 
 image.rekey(image_id="processed-SOP-001")
-roi.update(confidence=0.75)
+roi.update(annotation_source="manual")
 assert graph.roi("processed-SOP-001", "0") is roi
 assert graph.roi_at_source(path, 0) is roi
 ```
@@ -801,7 +801,7 @@ assert invalid.images == ()
 ```
 
 `validate` is read-only. It reports represented quality facts such as
-contradictory patient claims, confidence and dimension ranges, ROI ordering and
+contradictory patient claims, dimension ranges, ROI ordering and
 bounds, frame consistency, date plausibility, and pathology severity. Errors
 make `ValidationResult.valid` false; warnings remain valid unless
 `warnings_invalid=True`. Missing optional tables are not errors. Custom

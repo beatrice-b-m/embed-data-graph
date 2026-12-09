@@ -197,11 +197,6 @@ def _collection(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], im
     flags = depth_derived if isinstance(depth_derived, (list, tuple)) else [depth_derived] * len(value)
     if len(flags) != len(value):
         raise ValueError("Depth flags must align with ROI collection slots")
-    confidence = _mapped(row, columns, "confidence")
-    if not is_missing(confidence):
-        confidence = float(confidence)
-    else:
-        confidence = None
     source_path = identifier(_mapped(row, columns, "source_path"))
     result = []
     for position, box in enumerate(value):
@@ -232,13 +227,13 @@ def _collection(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], im
             source_coordinate_convention="inclusive_maxima", source_frame_indices=indices,
             frame_provenance="source_derived" if derived else "source_supplied" if indices else None,
             frame_derivation_method="ROI_depth_derived" if derived else None,
-            annotation_source=identifier(_mapped(row, columns, "annotation_source")), confidence=confidence,
+            annotation_source=identifier(_mapped(row, columns, "annotation_source")),
             coordinate_frame_id=identifier(_mapped(row, columns, "coordinate_frame_id"))))
     return tuple(result)
 
 
 def _signature(collection: tuple[RegionOfInterest, ...]) -> Any:
-    return tuple((roi.coordinates, roi.source_frame_indices, roi.frame_provenance, roi.frame_derivation_method, roi.confidence, roi.annotation_source, roi.coordinate_frame_id) for roi in collection)
+    return tuple((roi.coordinates, roi.source_frame_indices, roi.frame_provenance, roi.frame_derivation_method, roi.annotation_source, roi.coordinate_frame_id) for roi in collection)
 
 
 def _mapped(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], semantic: str) -> Any:

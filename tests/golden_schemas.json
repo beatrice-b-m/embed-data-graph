@@ -815,10 +815,6 @@
     "string"
    ],
    [
-    "confidence",
-    "number"
-   ],
-   [
     "coordinate_frame_id",
     "string"
    ],
