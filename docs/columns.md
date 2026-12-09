@@ -214,7 +214,7 @@ Key: `entity_key`
 | `frame_count` | integer | view: `whole_number` parser on field `frame_count` (default column `NumberOfFrames`) |
 | `study_instance_uid` | string | view: `identifier` parser on field `study_instance_uid` (default column `StudyInstanceUID_anon`) |
 | `series_instance_uid` | string | view: `identifier` parser on field `series_instance_uid` (default column `SeriesInstanceUID_anon`) |
-| `coordinate_frame_id` | string | view: `identifier` parser on field `coordinate_frame_id` |
+| `coordinate_frame_id` | string | typed by its adapter |
 | `manufacturer` | string | view: `text` parser on field `manufacturer` (default column `Manufacturer`) |
 | `series_description` | string | view: `text` parser on field `series_description` (default column `SeriesDescription`) |
 | `view_modifier` | string | view: `text` parser on field `view_modifier` (default column `0_ViewCodeSequence_0_ViewModifierCodeSequence_CodeMeaning`) |

@@ -140,3 +140,17 @@ def test_depth_flags_align_with_each_roi_and_malformed_flags_preserve_snapshot()
     result = load_embed(images=[row(ROI_coords="[(1,2,3,4),(5,6,7,8)]", ROI_depth_derived="[True]")], into=graph)
     assert graph.rois == (first, second)
     assert any(issue.code == "invalid_roi_collection" for issue in result.issues)
+
+
+def test_coordinate_frame_id_is_not_a_column_and_a_set_label_survives_reload():
+    # No EMBED table has a coordinate-frame column; the label is set on objects.
+    with pytest.raises(ValueError):
+        load_embed(images=[row()], columns={"images": {"coordinate_frame_id": "frame"}})
+    with pytest.raises(ValueError):
+        load_embed(images=[row()], columns={"rois": {"coordinate_frame_id": "frame"}})
+    graph = load_embed(images=[row(ROI_coords="[(1,2,10,20)]")]).graph
+    image = graph.source_image("SOP")
+    assert image.coordinate_frame_id is None and image.rois[0].coordinate_frame_id is None
+    image.update(coordinate_frame_id="caller-frame")
+    load_embed(images=[row(Rows=200)], into=graph)
+    assert image.coordinate_frame_id == "caller-frame" and image.height == 200

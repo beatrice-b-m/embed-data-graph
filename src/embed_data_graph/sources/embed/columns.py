@@ -112,7 +112,6 @@ DEFAULT_COLUMNS: Mapping[str, ColumnMap] = MappingProxyType(
                 "frame_count": "NumberOfFrames",
                 "study_instance_uid": "StudyInstanceUID_anon",
                 "series_instance_uid": "SeriesInstanceUID_anon",
-                "coordinate_frame_id": None,
                 "manufacturer": "Manufacturer",
                 "series_description": "SeriesDescription",
                 "dicom_image_type": "ImageType",
@@ -140,7 +139,6 @@ DEFAULT_COLUMNS: Mapping[str, ColumnMap] = MappingProxyType(
                 "frame_indices": "ROI_frames",
                 "depth_derived": "ROI_depth_derived",
                 "annotation_source": None,
-                "coordinate_frame_id": None,
             }
         ),
         "hormone_history": MappingProxyType(
