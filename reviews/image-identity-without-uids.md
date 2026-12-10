@@ -144,7 +144,7 @@ locator-keyed images.
 
 | Basis | Evidence | `image_id` | Stable across |
 |---|---|---|---|
-| `explicit` | caller `image_id` column (required for derivatives) | the value | whatever the caller guarantees; never rekeyed |
+| `explicit` | caller `image_id` column | the value | whatever the caller guarantees; never rekeyed |
 | `sop` | SOP column value in the primary space | the SOP UID (unchanged, so existing keys are kept) | reloads and merges; durable within one dataset version (maintainer-confirmed), unconfirmed across versions |
 | `locator` | whole recorded path value, never parsed | `"loc-" + sha256(path)[:32]` (opaque) | any table, release or load that records the same path string |
 | `row` | none of the above | `"row-" + sha256(table, caller source key)` if `source_keys["images"]` is set, else `"row-" + sha256(table, release, ordinal)` | only the source row it came from (see below) |
@@ -364,19 +364,16 @@ image to its SOP, and `image_identity_upgraded` lists the mapping.
    rules already cover it: `conflicting_image_identity` and
    `ambiguous_image_locator` report it, and nothing is dropped.
 
-   Separately, the graph model also exempts derivatives from the SOP and path
-   indexes (`MammogramImage._source_aliases`), and has rules about a
-   derivative "becoming an original". That exemption has the same scaffold
-   origin and no observed need. Removing it touches a public field's
-   semantics, so it is listed under *open questions* rather than decided
-   here.
+   The graph model's own exemption of derivatives from the SOP and path
+   indexes had the same scaffold origin and no observed need. The
+   unpopulated-features audit (PR #68) removed `derived_from` and that
+   exemption, so every image is now indexed alike.
 4. `missing_image_identity_columns` is a WARNING. *Decided.*
 
 ## Open questions
 
-- Whether to drop the derivative exemption from the graph's SOP and path
-  indexes, or the `derived_from` field itself. Nothing observed uses either.
-  Both are public, and the `embed-roi-curation` freeze needs a check first.
+- None left from this review. The derivative index exemption was settled by
+  PR #68, which removed `derived_from`.
 
 ## Suggested implementation order (one commit each)
 
@@ -388,8 +385,7 @@ image to its SOP, and `image_identity_upgraded` lists the mapping.
    `image_at_path` declines when a path is ambiguous.
 3. `feat(images)`: `identity_basis` field and type, with docstrings and
    tabular column.
-4. `feat(imaging)`: the identity ladder in the resolver (derivatives
-   included, with no special case),
+4. `feat(imaging)`: the identity ladder in the resolver,
    `_observation`, `_roi_image` and the router. Issue codes and the api table
    rows.
 5. `feat(imaging)`: rekey on upgrade and `image_identity_upgraded`.
