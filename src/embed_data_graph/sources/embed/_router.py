@@ -44,6 +44,7 @@ from embed_data_graph.core.source_store import (
     put_segment,
     raw_values_agree,
 )
+from embed_data_graph.sources.embed._image_identity import resolve_image
 from embed_data_graph.sources.embed.issue_codes import issue
 from embed_data_graph.sources.embed.specs import ColumnLevel, TableSpec
 
@@ -201,13 +202,9 @@ class _Router:
             sop_uid = column("source_sop_instance_uid", image_columns)
 
             def image(row: Mapping[str, Any]) -> Any:
-                # The image adapter's own order: an explicit ID, then the SOP column,
-                # then a source path already recorded on an image (never parsed).
-                if (explicit := image_id(row)) is not None and (found := g.image(explicit)) is not None:
-                    return found
-                if (uid := sop_uid(row)) is not None and (found := g.source_image(uid)) is not None:
-                    return found
-                return (p := path(row)) is not None and g.image_at_path(p) or None
+                # The image adapter's own resolution (_image_identity), so a row's
+                # routed values land on the image its other facts went to.
+                return resolve_image(g, image_id=image_id(row), sop=sop_uid(row), path=path(row)).image
 
             lookups["image"] = image
         return lookups
@@ -216,8 +213,12 @@ class _Router:
 
     def route_table(self, table: str, rows: Sequence[Tuple[Mapping[str, Any], Mapping[str, Any]]],
                     spaces: Mapping[str, Optional[str]], partners: Mapping[str, str],
-                    issues: List[Issue]) -> None:
-        """Store every routed column of ``rows`` (pairs of key row, raw row)."""
+                    issues: List[Issue], placed: Optional[Sequence[Any]] = None) -> None:
+        """Store every routed column of ``rows`` (pairs of key row, raw row).
+
+        ``placed``, aligned with ``rows``, is the image each row was placed on
+        by the image adapter; it replaces the image lookup for those rows.
+        """
 
         if not rows:
             return
@@ -257,8 +258,8 @@ class _Router:
 
         stores: Dict[int, Tuple[Any, Dict[str, Any], Dict[str, Any]]] = {}
         plans: Dict[Tuple[str, ...], Tuple[Tuple[ColumnLevel, Tuple[str, ...]], ...]] = {}
-        for key_row, raw_row in rows:
-            direct: Dict[ColumnLevel, Any] = {}
+        for position, (key_row, raw_row) in enumerate(rows):
+            direct: Dict[ColumnLevel, Any] = {} if placed is None else {"image": placed[position]}
             entities: Dict[ColumnLevel, Any] = {}
 
             def lookup(level: ColumnLevel) -> Any:
@@ -362,7 +363,7 @@ def route_values(graph: Any, columns: Mapping[str, Any], tables: Mapping[str, Se
                  raw_rows: Mapping[str, Mapping[int, Mapping[str, Any]]],
                  spaces: Mapping[str, Tuple[Mapping[str, Optional[str]], Mapping[str, str]]],
                  *, release: Optional[str], source_scope: str, load: int, merge: bool,
-                 issues: List[Issue]) -> Touched:
+                 issues: List[Issue], placed_images: Optional[Mapping[str, Mapping[int, Any]]] = None) -> Touched:
     """Store every routed column of every loaded table on its level's entity.
 
     Parameters
@@ -381,6 +382,10 @@ def route_values(graph: Any, columns: Mapping[str, Any], tables: Mapping[str, Se
         Provenance and mode of this load.
     issues : list of Issue
         Receives ``default_level_columns``.
+    placed_images : mapping of str to {ordinal: image}, optional
+        The image the image adapter placed each row of a table on. Those rows
+        route their image-level values to that image instead of looking it up
+        again; a row the adapter did not place routes nothing to an image.
 
     Returns
     -------
@@ -397,5 +402,7 @@ def route_values(graph: Any, columns: Mapping[str, Any], tables: Mapping[str, Se
         raw = raw_rows.get(table, {})
         column_spaces, partners = spaces.get(table, ({}, {}))
         pairs = [(row.mapping, raw.get(row.ordinal, row.mapping)) for row in rows]
-        router.route_table(table, pairs, column_spaces, partners, issues)
+        placements = (placed_images or {}).get(table)
+        placed = None if placements is None else [placements.get(row.ordinal) for row in rows]
+        router.route_table(table, pairs, column_spaces, partners, issues, placed=placed)
     return router.touched

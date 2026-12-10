@@ -49,7 +49,8 @@ def test_whole_image_table_attaches_to_a_subset_without_growing_it():
     assert [image.image_id for image in exam.images] == ["I1"]
     assert len(subset.image("I1").rois) == 1
     assert outside(report) == {"images": 3}
-    assert {issue.severity.value for issue in report.issues} == {"info"}
+    assert {issue.severity.value for issue in report.issues
+            if issue.code != "missing_image_identity_columns"} == {"info"}
     assert source.images == ()
 
 

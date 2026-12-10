@@ -349,12 +349,12 @@ class DatasetGraph:
         return f"{index}@{space}"
 
     def _space_holders_of(self, index: str, value: Hashable) -> Tuple[MutableEntity, ...]:
-        """Every entity holding ``value`` in a secondary-space index, in index order."""
+        """Every entity holding ``value`` in a secondary-space or non-unique index, in index order."""
 
         return tuple(self._space_holders.get(index, {}).get(value, {}).values())
 
     def _space_lookup(self, index: str, value: Hashable) -> Any:
-        """The one entity holding ``value`` in a secondary index, or None for none.
+        """The one entity holding ``value`` in a secondary or non-unique index, or None for none.
 
         Raises AmbiguousLookupError, naming every holder, when several hold it.
         """
@@ -672,19 +672,25 @@ class DatasetGraph:
         """Return the original image with this source path alias, or None.
 
         ``space`` selects the identity space of ``path``; default None is the
-        primary space. A secondary path held by several images raises
-        ``AmbiguousLookupError`` naming them; None means no image holds it.
+        primary space. A path is a location alias, not an identity, so several
+        images may record it: in any space that raises
+        ``AmbiguousLookupError`` naming every holder instead of choosing one.
+        None means no image holds it.
         """
         index = self._space_index("path", space)
-        if index is not None:
-            return self._space_lookup(index, path)  # type: ignore[no-any-return]
-        return self._aliases["path"].get(path)  # type: ignore[return-value]
+        return self._space_lookup(index if index is not None else "path", path)  # type: ignore[no-any-return]
 
     def roi_at_source(self, path: str, position: int) -> Optional[RegionOfInterest]:
         """Return the ROI at a zero-based position of a source path's collection.
 
         The original image with that path is searched first; otherwise an ROI
         whose own ``source_path`` matches is returned. None when nothing matches.
+
+        Raises
+        ------
+        AmbiguousLookupError
+            Several images record ``path``, or several ROIs record this source
+            address; every holder is named.
         """
 
         image = self.image_at_path(path)
@@ -692,7 +698,7 @@ class DatasetGraph:
             for candidate in image.rois:
                 if candidate.collection_position == position:
                     return candidate
-        return self._aliases["roi_source"].get((path, position))  # type: ignore[return-value]
+        return self._space_lookup("roi_source", (path, position))  # type: ignore[no-any-return]
 
     # -- structure -----------------------------------------------------------
 
@@ -815,8 +821,10 @@ class DatasetGraph:
         for ref in entity._references:
             for target in self._targets(entity, ref):
                 self._referrers[(ref.kind, target)][(id(entity), ref.field)] = entity
-        for index, alias, _ in _aliases(entity, {}):
-            if "@" in index:
+        for index, alias, unique in _aliases(entity, {}):
+            # A non-unique alias keeps every holder, so a lookup can decline to
+            # choose instead of answering with whichever was indexed last.
+            if "@" in index or not unique:
                 self._space_holders[index].setdefault(alias, {})[id(entity)] = entity
             else:
                 self._aliases[index][alias] = entity
@@ -854,8 +862,8 @@ class DatasetGraph:
                     referrers.pop((id(entity), ref.field), None)
                     if not referrers:
                         del self._referrers[(ref.kind, target)]
-        for index, alias, _ in _aliases(entity, {}):
-            if "@" in index:
+        for index, alias, unique in _aliases(entity, {}):
+            if "@" in index or not unique:
                 holders = self._space_holders[index].get(alias)
                 if holders is not None:
                     holders.pop(id(entity), None)

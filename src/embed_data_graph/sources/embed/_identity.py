@@ -17,7 +17,9 @@ Runs before the grain adapters, on the materialized rows:
    gets ``missing_primary_identity``.
 
 After the adapters ran, ``apply_space_pairs`` stores the learned pairs on the
-entities as their secondary-space ``SpaceIds``.
+entities as their secondary-space ``SpaceIds``. An image's secondary
+identifiers come from the rows the image adapter placed on it, whatever its
+``identity_basis``.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ _INDEX = {"patient": "patient", "exam": "exam", "image": "sop"}
 # column's partner in the other space.
 _IMAGE_FACTS = {"source_path": "paths", "study_instance_uid": "study_instance_uid",
                 "series_instance_uid": "series_instance_uid"}
+_IMAGE_TABLES = frozenset({"images", "rois"})
 _MAGVIEW_GRAINS = ("patients", "exams", "findings", "procedures", "pathology", "magview")
 
 
@@ -64,11 +67,10 @@ class SpacePlan:
     secondary: Space
     learn: bool
     pairs: dict[str, dict[str, set[str]]] = field(default_factory=lambda: {kind: {} for kind in _ROLE})
-    # Primary SOP UID -> the secondary patients and accessions its own rows name.
-    image_patients: dict[str, set[str]] = field(default_factory=dict)
-    image_accessions: dict[str, set[str]] = field(default_factory=dict)
-    # Primary SOP UID -> fact role -> secondary values its rows name.
-    image_facts: dict[str, dict[str, set[str]]] = field(default_factory=dict)
+    # (table, ordinal) of an image or ROI row -> role -> the secondary value
+    # that row names. Grouped after loading by the image each row was placed
+    # on, so an image of any identity basis gets its own rows' facts.
+    image_rows: dict[tuple[str, int], dict[str, str]] = field(default_factory=dict)
     # For the level router: each row as read (after the unrequested-space
     # drop, before the rewrite) by ordinal, and each table's column spaces
     # with its original-to-anonymized partner names.
@@ -198,7 +200,8 @@ def _columns(rows: list[Any]) -> list[str]:
     return list(found)
 
 
-def apply_space_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issue]) -> None:
+def apply_space_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issue],
+                      placed_images: Optional[Mapping[str, Mapping[int, Any]]] = None) -> None:
     """Store the call's learned pairs on entities as secondary-space ``SpaceIds``.
 
     An entity whose rows pair it with several secondary values keeps none
@@ -232,30 +235,37 @@ def apply_space_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issue
                                      else SpaceIds(space, accession=new))
             elif current is not None:
                 graph._set_space_ids(entity, space)
-    _apply_image_pairs(graph, plan, mode, issues)
+    _apply_image_pairs(graph, plan, mode, issues, placed_images or {})
 
 
-def _apply_image_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issue]) -> None:
+def _apply_image_pairs(graph: Any, plan: SpacePlan, mode: str, issues: list[Issue],
+                       placed_images: Mapping[str, Mapping[int, Any]]) -> None:
     """Store each image's secondary identifiers, all read from the secondary columns.
 
-    An image is found by its primary SOP UID. Its secondary SOP, path, study
-    and series UIDs, patient and accession come only from the partner columns
-    of its own rows; nothing is parsed from a path. A role whose rows name
-    several values is left unknown and reported, the others are kept.
+    An image's rows are the ones the image adapter placed on it
+    (``placed_images``), so a path- or row-keyed image is paired like a SOP
+    image. Its secondary SOP, path, study and series UIDs, patient and
+    accession come only from the partner columns of its own rows; nothing is
+    parsed from a path. A role whose rows name several values is left
+    unknown and reported, the others are kept.
     """
 
     space = plan.secondary
     images: dict[int, tuple[Any, set[str], dict[str, set[str]], set[str], set[str]]] = {}
-    for primary_sop in sorted(set(plan.pairs["image"]) | set(plan.image_facts)):
-        image = graph.source_image(primary_sop)
-        if image is None:
+    for (table, ordinal), values in sorted(plan.image_rows.items()):
+        image = placed_images.get(table, {}).get(ordinal)
+        if image is None or image.graph is not graph:
             continue
         _, uids, facts, patients, accessions = images.setdefault(id(image), (image, set(), {}, set(), set()))
-        uids.update(plan.pairs["image"].get(primary_sop, ()))
-        for role, values in plan.image_facts.get(primary_sop, {}).items():
-            facts.setdefault(role, set()).update(values)
-        patients.update(plan.image_patients.get(primary_sop, ()))
-        accessions.update(plan.image_accessions.get(primary_sop, ()))
+        for role, value in values.items():
+            if role == "sop_instance_uid":
+                uids.add(value)
+            elif role == "patient_id":
+                patients.add(value)
+            elif role == "accession":
+                accessions.add(value)
+            else:
+                facts.setdefault(role, set()).add(value)
     for image, uids, facts, patients, accessions in images.values():
         current = image._space_ids.get(space)
         paths = set(facts.get("paths", ()))
@@ -408,30 +418,28 @@ def _learn(rows: list[Any], slots: list[_Slot], plan: SpacePlan) -> None:
                 and slot.secondary is not None]
     patient_slot = next((slot for slot in learning if slot.kind == "patient"), None)
     exam_slot = next((slot for slot in learning if slot.kind == "exam"), None)
-    image_slot = next((slot for slot in slots if slot.kind == "image" and slot.read is not None), None)
+    image_slot = next((slot for slot in slots if slot.kind == "image" and slot.secondary is not None), None)
     facts = [slot for slot in slots if slot.fact is not None and slot.other is not None]
+    # Each image or ROI row's secondary identifiers, whether or not it has a
+    # primary SOP: the adapter decides which image the row belongs to.
+    row_roles: list[tuple[Optional[str], str]] = []
+    if image_slot is not None or facts:
+        row_roles += [(slot.secondary, "sop_instance_uid") for slot in (image_slot,) if slot is not None]
+        row_roles += [(slot.other, slot.fact) for slot in facts if slot.fact is not None]
+        row_roles += [(slot.secondary, role) for slot, role in ((patient_slot, "patient_id"),
+                                                                (exam_slot, "accession")) if slot is not None]
     for row in rows:
-        if image_slot is not None and facts:
-            sop = identifier(cell(row.mapping, image_slot.read))
-            if sop is not None:
-                for slot in facts:
-                    value = identifier(cell(row.mapping, slot.other))
-                    if value is not None:
-                        plan.image_facts.setdefault(sop, {}).setdefault(slot.fact, set()).add(value)  # type: ignore[arg-type]
+        if row.table in _IMAGE_TABLES and row_roles:
+            values = {role: value for column, role in row_roles
+                      if (value := identifier(cell(row.mapping, column))) is not None}
+            if values:
+                plan.image_rows[(row.table, row.ordinal)] = values
         for slot in learning:
             primary_value = identifier(cell(row.mapping, slot.read))
             secondary_value = identifier(cell(row.mapping, slot.secondary))
             if primary_value is None or secondary_value is None:
                 continue
             plan.pairs[slot.kind].setdefault(primary_value, set()).add(secondary_value)  # type: ignore[index]
-            if slot.kind == "image" and patient_slot is not None:
-                patient = identifier(cell(row.mapping, patient_slot.secondary))
-                if patient is not None:
-                    plan.image_patients.setdefault(primary_value, set()).add(patient)
-            if slot.kind == "image" and exam_slot is not None:
-                accession = identifier(cell(row.mapping, exam_slot.secondary))
-                if accession is not None:
-                    plan.image_accessions.setdefault(primary_value, set()).add(accession)
 
 
 def _call_reverse(plan: SpacePlan, kind: str) -> dict[str, set[str]]:

@@ -175,7 +175,10 @@ registry_id)` (a tuple), `image(image_id)`, `roi(image_id, roi_key)`,
 `source_image(sop_uid)` and `image_at_path(path)` (original images by source
 SOP UID or path alias), `roi_at_source(path, position)`, and the generic
 `get(kind, key)`, which takes the exact key without normalizing it (use it
-for a pathology bundle: `get("pathology", bundle.identity)`). The
+for a pathology bundle: `get("pathology", bundle.identity)`). A path is a
+location alias, not an identity, so several images may record one:
+`image_at_path` and `roi_at_source` raise `AmbiguousLookupError` for such a
+path in every space, the primary one included. The
 collections `patients`, `exams`, `findings`, `procedures`, `pathology`,
 `registry_entries`, `images` and `rois` list every registered entity. The
 graph also has `select`, `partition`, `partition_by_validation`, `empty_like`,
@@ -544,7 +547,11 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `conflicting_si` | warning | MagView location |
 | `conflicting_depth` | warning | MagView location |
 | `image_registration_failed` | error | images and ROIs |
-| `unresolved_image_identity` | error | images and ROIs |
+| `missing_image_identity_columns` | warning | images and ROIs |
+| `incomplete_image_identity` | warning | images and ROIs |
+| `image_identity_upgraded` | info | images and ROIs |
+| `conflicting_image_identity` | warning | images and ROIs |
+| `ambiguous_image_locator` | warning | images and ROIs |
 | `invalid_roi_collection` | error | images and ROIs |
 | `conflicting_roi_collections` | error | images and ROIs |
 | `unresolved_roi_identity` | error | images and ROIs |
@@ -668,28 +675,61 @@ side. It is computed on each access.
 ## Imaging and supplied association collections
 
 `image_id` is model identity; `source_sop_instance_uid` is original identity;
-`source_paths` stores location aliases. Every identifier comes from a column:
+`source_paths` stores location aliases. `image.identity_basis`
+(`embed_data_graph.imaging.images.ImageIdentityBasis`) says which evidence
+formed `image_id`: `"explicit"` (a caller ID), `"sop"` (the SOP UID),
+`"locator"` (an opaque hash of one whole recorded path) or `"row"` (an opaque
+hash of the source row's provenance). The last two are provisional; the images
+table carries it as the `identity_basis` column. Every identifier comes from a column:
 the SOP UID from `source_sop_instance_uid` (default `SOPInstanceUID_anon`,
 paired with `SOPInstanceUID` in the original space), study and series UIDs from
 `StudyInstanceUID_anon` and `SeriesInstanceUID_anon` (and their original
 partners), and the patient from `patient_id`. A file path is recorded as a
 location alias and never parsed: its filename and directories are not evidence
-of any identifier, whatever layout they follow. A row with neither an explicit
-image ID nor a SOP UID value is not loaded and is reported as
-`unresolved_image_identity`, naming the SOP column it read. EMBED V1c tables
-carry no anonymized UID columns; add `SOPInstanceUID_anon` (and, for study and
-series, `StudyInstanceUID_anon` and `SeriesInstanceUID_anon`) to load them.
+of any identifier, whatever layout they follow.
+
+Every image row loads. A row that names no registered image is keyed by its
+strongest evidence: an explicit image ID; else (for an original) its SOP UID;
+else `"loc-"` plus an opaque hash of its whole path, so the same path string
+gives the same image in any table, release or load; else `"row-"` plus an
+opaque hash of its source row (table and caller `source_keys` value, or table,
+release and row position). A `"row"` ID names that source row only: a
+reordered file moves it, so do not persist it or attach consumer data to it.
+A later row that carries an image ID or SOP UID and names a `"locator"` image
+by its path rekeys that image (`DatasetGraph.update` moves its ROIs and other
+referrers) instead of adding a second one, so the final key does not depend on
+load order; `image_identity_upgraded` (info, once per load) maps each old ID to
+its new one. An `"explicit"` or `"sop"` image is never rekeyed or downgraded,
+and an image keyed by another SOP at the same path stays a separate image.
+Missing identifier columns are reported once per table, never per row:
+`missing_image_identity_columns` names each SOP, study or series field whose
+column is unbound (`reasons` `"unbound"`) or that no row carries (`"absent"`),
+and `incomplete_image_identity` gives, per field, the number of rows with a
+null value and the first ten row positions. The SOP field's report carries
+`keyed_by`, the number of images this load keyed provisionally by basis.
+
+Every reader of an image row (the image adapter, `rois=` rows, the level
+router and the series check) names its image in one order: the explicit image
+ID, then the SOP UID column, then (only for a row with neither) a recorded
+path. When the row's
+identifiers find different images, the row's facts all go to the image the
+strongest one names, the weaker identifier is not attached to it, and a
+`conflicting_image_identity` warning lists the other images by identifier
+role. A row's facts are never split across images. A path several images
+record names none of them (`ambiguous_image_locator`, once per path); a row
+naming only that path is keyed by its source row.
 
 ROI coordinates on an image row belong to that row's own image. A separate
-`rois=` row names its image by explicit image ID, by SOP UID column, or by a
-source path already recorded on a registered image (an exact alias match, not
-a parse); it registers a new image only from an image ID or SOP UID, never
+`rois=` row names its image in the same order: explicit image ID, SOP UID
+column, or a source path already recorded on a registered image (an exact alias
+match, not a parse); it registers a new image only from an image ID or SOP UID, never
 from a path, and otherwise reports `unresolved_roi_identity`. In a two-space
-load an image pairs with its other space by its SOP UID columns, and its
-secondary path, study and series UIDs come from those columns' partners.
-Source reload follows the image by its SOP UID even after model rekey. An
-update or rekey that would give two images the same source SOP raises
-ValueError before changing fields or source indexes.
+load an image takes its other-space SOP, path, study and series UIDs,
+patient and accession from the partner columns of the rows placed on it, so
+an image keyed by path or source row pairs like one keyed by SOP. Source
+reload follows the image by its SOP UID even after model rekey. An update or
+rekey that would give two images the same source SOP raises ValueError before
+changing fields or source indexes.
 
 Image rows also load `manufacturer` (`Manufacturer`), `series_description`
 (`SeriesDescription`), `dicom_image_type` (`ImageType` as DICOM backslash text, `ORIGINAL\PRIMARY`, whether it arrives as text, a list, a tuple or an array; `image_type_values` gives the values as a tuple),

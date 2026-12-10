@@ -619,10 +619,14 @@ assert len(patient.history_as_of(date(2020, 6, 1), kind="procedure")) == 1
 `source_sop_instance_uid` and `source_paths` are separate source facts.
 The SOP UID comes from the `SOPInstanceUID_anon` column (its original partner
 `SOPInstanceUID` in the original space), and study and series UIDs from
-`StudyInstanceUID_anon` and `SeriesInstanceUID_anon`. Paths are never parsed:
-a row without a SOP UID or explicit image ID is reported as
-`unresolved_image_identity` instead of being keyed by its filename. EMBED V1c
-image tables need these columns added before their images load. Relocating a
+`StudyInstanceUID_anon` and `SeriesInstanceUID_anon`. Paths are never parsed.
+A table without these columns still loads every image: a row without a SOP UID
+or explicit image ID is keyed by an opaque hash of its whole path
+(`identity_basis == "locator"`), or of its source row when it has no path
+(`"row"`), and `missing_image_identity_columns` or
+`incomplete_image_identity` says which columns were missing, once per table.
+Check `image.identity_basis` before treating `image_id` as a SOP UID or
+storing it. Relocating a
 file adds a path alias; rekeying the model image does not break source lookup.
 
 Image metadata automatically projects its `ROI_coords` collection. A row in
@@ -838,7 +842,7 @@ report = load_embed(
 assert [item.accession_number for item in screening.exams] == ["A1"]
 assert screening.exam("A1") is exam
 assert [image.image_id for image in exam.images] == ["I1"]
-(skipped,) = report.issues
+(skipped,) = [issue for issue in report.issues if issue.code == "rows_outside_graph"]
 assert (skipped.code, skipped.context["table"], skipped.context["rows"]) == ("rows_outside_graph", "images", 1)
 ```
 
