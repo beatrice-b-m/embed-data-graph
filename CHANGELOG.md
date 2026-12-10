@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+### Migration (draft)
+
 ## 0.5.0 — 2026-12-10
 
 Source release `v0.5.0`. It contains breaking changes, so the minor version
