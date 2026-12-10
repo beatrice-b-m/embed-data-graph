@@ -262,3 +262,54 @@ def test_a_row_naming_an_ambiguous_path_is_reported_once_and_placed_on_neither_i
     # The rows still load: the path cannot key them, so their source rows do.
     rows = [image for image in graph.images if image.identity_basis == "row"]
     assert len(rows) == 2 and {image.accession_number for image in rows} == {"A1"}
+
+
+def test_a_locator_image_is_rekeyed_to_its_sop_when_a_later_load_supplies_one():
+    graph = load_embed(images=[{"anon_dicom_path": ANON_PATH, "acc_anon": "A1", "ROI_coords": "[(1, 2, 3, 4)]"}]).graph
+    (image,) = graph.images
+    provisional = image.image_id
+
+    report = load_embed(images=[{"SOPInstanceUID_anon": "1.2.3", "anon_dicom_path": ANON_PATH, "Rows": 64}],
+                        into=graph, mode="merge")
+
+    assert graph.images == (image,)
+    assert (image.image_id, image.identity_basis, image.source_sop_instance_uid) == ("1.2.3", "sop", "1.2.3")
+    assert graph.image(provisional) is None and graph.source_image("1.2.3") is image
+    assert image.accession_number == "A1" and image.height == 64
+    assert [roi.image_id for roi in image.rois] == ["1.2.3"]
+    (upgraded,) = [issue for issue in report.issues if issue.code == "image_identity_upgraded"]
+    assert upgraded.severity.value == "info"
+    assert upgraded.context["rekeyed"] == {provisional: "1.2.3"}
+
+
+def test_load_order_does_not_change_the_final_key():
+    path_only = [{"anon_dicom_path": ANON_PATH, "acc_anon": "A1"}]
+    with_sop = [{"SOPInstanceUID_anon": "1.2.3", "anon_dicom_path": ANON_PATH}]
+
+    first = load_embed(images=path_only).graph
+    load_embed(images=with_sop, into=first, mode="merge")
+    second = load_embed(images=with_sop).graph
+    load_embed(images=path_only, into=second, mode="merge")
+
+    assert [image.image_id for image in first.images] == [image.image_id for image in second.images] == ["1.2.3"]
+
+
+def test_an_roi_row_with_a_sop_upgrades_the_locator_image_at_its_path():
+    graph = load_embed(images=[{"anon_dicom_path": ANON_PATH}]).graph
+
+    load_embed(rois=[{"SOPInstanceUID_anon": "1.2.3", "anon_dicom_path": ANON_PATH, "ROI_coords": "[(1, 2, 3, 4)]"}],
+               into=graph, mode="merge")
+
+    (image,) = graph.images
+    assert image.image_id == "1.2.3" and len(image.rois) == 1
+
+
+def test_a_sop_image_at_the_path_is_never_downgraded_or_merged_with_another_sop():
+    graph = load_embed(images=[{"SOPInstanceUID_anon": "1", "anon_dicom_path": ANON_PATH}]).graph
+
+    load_embed(images=[{"anon_dicom_path": ANON_PATH, "acc_anon": "A1"}], into=graph, mode="merge")
+    assert [(i.image_id, i.identity_basis, i.accession_number) for i in graph.images] == [("1", "sop", "A1")]
+
+    report = load_embed(images=[{"SOPInstanceUID_anon": "2", "anon_dicom_path": ANON_PATH}], into=graph, mode="merge")
+    assert sorted(image.image_id for image in graph.images) == ["1", "2"]
+    assert "conflicting_image_identity" in codes(report)

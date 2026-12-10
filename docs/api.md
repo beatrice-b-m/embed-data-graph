@@ -549,6 +549,7 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `image_registration_failed` | error | images and ROIs |
 | `missing_image_identity_columns` | warning | images and ROIs |
 | `incomplete_image_identity` | warning | images and ROIs |
+| `image_identity_upgraded` | info | images and ROIs |
 | `conflicting_image_identity` | warning | images and ROIs |
 | `ambiguous_image_locator` | warning | images and ROIs |
 | `invalid_roi_collection` | error | images and ROIs |
@@ -694,6 +695,12 @@ gives the same image in any table, release or load; else `"row-"` plus an
 opaque hash of its source row (table and caller `source_keys` value, or table,
 release and row position). A `"row"` ID names that source row only: a
 reordered file moves it, so do not persist it or attach consumer data to it.
+A later row that carries an image ID or SOP UID and names a `"locator"` image
+by its path rekeys that image (`DatasetGraph.update` moves its ROIs and other
+referrers) instead of adding a second one, so the final key does not depend on
+load order; `image_identity_upgraded` (info, once per load) maps each old ID to
+its new one. An `"explicit"` or `"sop"` image is never rekeyed or downgraded,
+and an image keyed by another SOP at the same path stays a separate image.
 Missing identifier columns are reported once per table, never per row:
 `missing_image_identity_columns` names each SOP, study or series field whose
 column is unbound (`reasons` `"unbound"`) or that no row carries (`"absent"`),

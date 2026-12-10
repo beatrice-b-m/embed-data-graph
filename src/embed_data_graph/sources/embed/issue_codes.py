@@ -64,7 +64,7 @@ IssueCode = Literal[
     # images and ROIs
     "image_registration_failed",
     "conflicting_image_identity", "ambiguous_image_locator", "missing_image_identity_columns",
-    "incomplete_image_identity",
+    "incomplete_image_identity", "image_identity_upgraded",
     "invalid_roi_collection", "conflicting_roi_collections", "unresolved_roi_identity", "roi_image_collision",
 ]
 """Literal type of every registered code."""
@@ -103,7 +103,7 @@ ISSUE_SEVERITY: Mapping[str, IssueSeverity] = MappingProxyType({
     "conflicting_ml": _W, "conflicting_si": _W, "conflicting_depth": _W,
     "image_registration_failed": _E,
     "conflicting_image_identity": _W, "ambiguous_image_locator": _W, "missing_image_identity_columns": _W,
-    "incomplete_image_identity": _W,
+    "incomplete_image_identity": _W, "image_identity_upgraded": _I,
     "invalid_roi_collection": _E, "conflicting_roi_collections": _E,
     "unresolved_roi_identity": _E, "roi_image_collision": _E,
 })

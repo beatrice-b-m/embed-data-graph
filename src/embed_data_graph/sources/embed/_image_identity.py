@@ -9,9 +9,11 @@ Evidence is read strongest first:
 1. an explicit image ID;
 2. the SOP Instance UID column value;
 3. a source path already recorded on an image, matched as one whole value
-   and never parsed. A path names an image only for a row that carries no ID
-   or SOP: a row that does is about its own image, even if that image is not
-   registered yet.
+   and never parsed. A path names an image for a row that carries no ID or
+   SOP. For a row that does, it names only a provisionally keyed image
+   (``identity_basis`` ``"locator"`` or ``"row"``), which the row then
+   upgrades (``ImageResolution.upgrade``); an image keyed by its own SOP or
+   ID at that path is a different image.
 
 When weaker evidence finds a different image than the chosen one, the choice
 stands and the disagreement is returned for the caller to report as
@@ -35,12 +37,15 @@ class ImageResolution:
     register one from the row's ID or SOP. ``conflicts`` maps each column
     role whose lookup found a different image to ``(value, image_id)``.
     ``ambiguous_path`` is ``(path, image_ids)`` when the row's path is
-    recorded on several images, so it named none of them.
+    recorded on several images, so it named none of them. ``upgrade`` is True
+    when ``image`` is a provisionally keyed image found by path for a row
+    that carries a stronger identifier, which the caller should rekey to.
     """
 
     image: Any
     conflicts: dict[str, tuple[str, str]] = field(default_factory=dict)
     ambiguous_path: Optional[tuple[str, tuple[str, ...]]] = None
+    upgrade: bool = False
 
 
 def resolve_image(graph: Any, *, image_id: Optional[str], sop: Optional[str],
@@ -58,13 +63,21 @@ def resolve_image(graph: Any, *, image_id: Optional[str], sop: Optional[str],
             found.append(("source_path", path, graph.image_at_path(path)))
         except AmbiguousLookupError as exc:
             ambiguous = (path, tuple(sorted(image.image_id for image in exc.candidates)))
+    upgrade = False
     if image_id is not None or sop is not None:
         chosen = next((image for role, _, image in found if role != "source_path" and image is not None), None)
+        by_path = next((image for role, _, image in found if role == "source_path" and image is not None), None)
+        if chosen is None and by_path is not None and by_path.identity_basis in PROVISIONAL_BASES:
+            chosen, upgrade = by_path, True
     else:
         chosen = next((image for _, _, image in found if image is not None), None)
     conflicts = {role: (value, image.image_id) for role, value, image in found
                  if image is not None and image is not chosen}
-    return ImageResolution(chosen, conflicts, ambiguous)
+    return ImageResolution(chosen, conflicts, ambiguous, upgrade)
 
 
-__all__ = ["ImageResolution", "resolve_image"]
+PROVISIONAL_BASES = frozenset({"locator", "row"})
+"""Identity bases whose ``image_id`` a later, stronger identifier replaces."""
+
+
+__all__ = ["PROVISIONAL_BASES", "ImageResolution", "resolve_image"]

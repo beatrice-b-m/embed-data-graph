@@ -12,7 +12,7 @@ from embed_data_graph.clinical.patients import Patient
 from embed_data_graph.core.source import Issue
 from embed_data_graph.imaging.images import ImageIdentityBasis, MammogramImage
 from embed_data_graph.imaging.rois import RegionOfInterest
-from embed_data_graph.sources.embed._image_identity import ImageResolution, resolve_image
+from embed_data_graph.sources.embed._image_identity import PROVISIONAL_BASES, ImageResolution, resolve_image
 from embed_data_graph.sources.embed._values import (
     Claims, cell, identifier, is_missing, outside_graph_issue, record_claims)
 from embed_data_graph.sources.embed.issue_codes import IssueCode, issue
@@ -48,6 +48,7 @@ def _load_imaging(*, images: Sequence[Any], rois: Optional[Sequence[Any]],
     groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     observed: list[tuple[Any, dict[str, Any]]] = []
     known: dict[tuple[str, str], Any] = {}
+    upgraded: dict[str, tuple[str, str]] = {}
     for row in images:
         observation = _observation(row.mapping, image_columns)
         # Resolved before this load registers anything, in the one order every
@@ -56,6 +57,8 @@ def _load_imaging(*, images: Sequence[Any], rois: Optional[Sequence[Any]],
         _report_ambiguous_path(issues, resolution)
         _report_conflicts(issues, observation, resolution)
         image = resolution.image
+        if image is not None:
+            image = _upgrade(graph, image, observation, row, issues, upgraded)
         if image is None:
             observation["image_id"], observation["basis"] = _image_key(
                 observation, row, release, path_usable=resolution.ambiguous_path is None)
@@ -127,10 +130,15 @@ def _load_imaging(*, images: Sequence[Any], rois: Optional[Sequence[Any]],
             automatic[image.image_id].append((row.mapping, image, metadata_roi_columns))
     outside: dict[str, list[Mapping[str, Any]]] = {"rois": []}
     for row in rois or []:
-        image = _roi_image(row.mapping, roi_columns, graph, issues, None if create_images else outside["rois"])
+        image = _roi_image(row.mapping, roi_columns, graph, issues, None if create_images else outside["rois"],
+                           upgraded)
         if image is not None:
             placed["rois"][row.ordinal] = image
             explicit[image.image_id].append((row.mapping, image, roi_columns))
+    if upgraded:
+        _issue(issues, "image_identity_upgraded", f"{len(upgraded)} provisionally keyed images were rekeyed "
+               "to a stronger identifier this load", rekeyed={old: new for old, (new, _) in upgraded.items()},
+               basis={old: basis for old, (_, basis) in upgraded.items()})
     if outside["rois"]:
         # Image rows were scoped by the loader; only explicit ROI rows are new here.
         issues.append(outside_graph_issue("rois", len(outside["rois"])))
@@ -250,6 +258,35 @@ def _report_identity_columns(issues: list[Issue], rows: Sequence[Any], columns: 
                f"{', '.join(missing)}; its images load and these identifiers are unknown", **context)
 
 
+def _upgrade(graph: Any, image: Any, observation: Mapping[str, Any], row: Any, issues: list[Issue],
+             upgraded: dict[str, tuple[str, str]]) -> Any:
+    """Rekey a provisionally keyed image to the row's stronger identifier.
+
+    A ``locator`` or ``row`` image becomes an ``explicit`` or ``sop`` image,
+    keeping its ROIs, references and aliases (``DatasetGraph.update`` moves
+    every referrer). Never downgrades, and never rekeys an explicit or SOP
+    image. A target key another image already holds is reported as
+    ``conflicting_image_identity`` and the image keeps its provisional key.
+    """
+
+    if image.identity_basis not in PROVISIONAL_BASES:
+        return image
+    target: Optional[str] = observation["explicit_id"] or observation["source_sop_instance_uid"]
+    if target is None or target == image.image_id:
+        return image
+    basis: ImageIdentityBasis = "explicit" if observation["explicit_id"] else "sop"
+    old = image.image_id
+    try:
+        graph.update(image, image_id=target, identity_basis=basis,
+                     source_sop_instance_uid=observation["source_sop_instance_uid"] or image.source_sop_instance_uid)
+    except ValueError as exc:
+        _issue(issues, "conflicting_image_identity", f"Provisional image cannot take its row's identifier: {exc}",
+               subject=("image", old), chosen=old, candidates={basis: (target, target)})
+        return image
+    upgraded[old] = (target, basis)
+    return image
+
+
 def _resolve(observation: Mapping[str, Any], graph: Any) -> ImageResolution:
     paths = observation["source_paths"]
     return resolve_image(graph, image_id=observation["explicit_id"], sop=observation["source_sop_instance_uid"],
@@ -283,7 +320,8 @@ def _report_conflicts(issues: list[Issue], observation: Mapping[str, Any], resol
 
 
 def _roi_image(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], graph: Any,
-               issues: list[Issue], outside: Optional[list[Mapping[str, Any]]] = None) -> Any:
+               issues: list[Issue], outside: Optional[list[Mapping[str, Any]]] = None,
+               upgraded: Optional[dict[str, tuple[str, str]]] = None) -> Any:
     """Return the image an explicit ROI row names, registering it when absent.
 
     The row names its image in the shared order of ``_image_identity``: an
@@ -305,7 +343,11 @@ def _roi_image(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], gra
                "ROI row's identifiers name different images; the row is placed on the image its strongest "
                "identifier names", subject=("image", chosen), chosen=chosen, candidates=dict(resolution.conflicts))
     if resolution.image is not None:
-        return resolution.image
+        if not resolution.upgrade:
+            return resolution.image
+        return _upgrade(graph, resolution.image, {"explicit_id": explicit_id, "source_sop_instance_uid": uid}, None,
+                        issues,
+                        upgraded if upgraded is not None else {})
     basis: ImageIdentityBasis
     if explicit_id or uid:
         image_id, basis = explicit_id or uid, "explicit" if explicit_id else "sop"  # type: ignore[assignment]
