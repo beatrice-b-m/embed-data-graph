@@ -95,9 +95,6 @@ class RegionOfInterest(MutableEntity):
     annotation_source : Optional[str], optional
         Origin of the annotation, such as manual or a model label; None means
         unknown. Default: None.
-    confidence : Optional[float], optional
-        Optional numeric confidence; converted to float. validate checks the
-        finite 0–1 range. Default: None.
     coordinate_frame_id : Optional[str], optional
         Caller-defined coordinate frame label; None means unspecified. Default:
         None.
@@ -123,16 +120,16 @@ class RegionOfInterest(MutableEntity):
 
     Notes
     -----
-    Geometry is stored as supplied; ordering, bounds and confidence range are
-    checked by ``validate``. Changing ``image_id`` or ``roi_key`` of a
+    Geometry is stored as supplied; ordering and bounds are checked by
+    ``validate``. Changing ``image_id`` or ``roi_key`` of a
     registered ROI goes through its graph.
 
     Raises
     ------
     ValueError
-        Wrong coordinate arity, blank image_id/roi_key or unparseable confidence.
+        Wrong coordinate arity or blank image_id/roi_key.
     TypeError
-        Coordinates are not iterable/numeric or confidence cannot become float."""
+        Coordinates are not iterable/numeric."""
 
     coordinates: CoordinateBox
     """Four numeric pixel coordinates (y_min, x_min, y_stop, x_stop), with
@@ -153,10 +150,6 @@ class RegionOfInterest(MutableEntity):
     annotation_source: Optional[str]
     """Origin of the annotation, such as manual or a model label; None means
     unknown. Default: None.
-    """
-    confidence: Optional[float]
-    """Optional numeric confidence; converted to float. validate checks the finite
-    0–1 range. Default: None.
     """
     coordinate_frame_id: Optional[str]
     """Caller-defined coordinate frame label; None means unspecified. Default: None."""
@@ -197,7 +190,6 @@ class RegionOfInterest(MutableEntity):
         source_path: Optional[str] = None,
         collection_position: Optional[int] = None,
         annotation_source: Optional[str] = None,
-        confidence: Optional[float] = None,
         coordinate_frame_id: Optional[str] = None,
         source_coordinates: Optional[CoordinateBox] = None,
         source_coordinate_convention: Optional[str] = None,
@@ -213,7 +205,6 @@ class RegionOfInterest(MutableEntity):
         self.source_path = source_path
         self.collection_position = collection_position
         self.annotation_source = annotation_source
-        self.confidence = confidence
         self.coordinate_frame_id = coordinate_frame_id
         self.source_coordinates = source_coordinates
         self.source_coordinate_convention = source_coordinate_convention
@@ -235,8 +226,6 @@ class RegionOfInterest(MutableEntity):
             return _numeric_box(value)
         elif name == "source_frame_indices":
             return tuple(value or ())
-        elif name == "confidence" and value is not None:
-            return float(value)
         elif name == "metadata":
             return dict(value or {})
         return value
@@ -277,7 +266,7 @@ class RegionOfInterest(MutableEntity):
     def from_embed_coordinates(
         cls: Type[_RoiT], coordinates: CoordinateBox, *, image_id: str, roi_key: str,
         source_path: Optional[str] = None, collection_position: Optional[int] = None,
-        annotation_source: Optional[str] = None, confidence: Optional[float] = None,
+        annotation_source: Optional[str] = None,
         coordinate_frame_id: Optional[str] = None,
         source_frame_indices: Tuple[int, ...] = (),
         frame_provenance: Optional[FrameProvenance] = None,
@@ -306,7 +295,7 @@ class RegionOfInterest(MutableEntity):
             canonical exclusive stops; retains the source coordinates unchanged.
         image_id, roi_key : str
             Required non-empty identity keywords forwarded to the constructor.
-        source_path, collection_position, annotation_source, confidence, coordinate_frame_id
+        source_path, collection_position, annotation_source, coordinate_frame_id
             Optional constructor keywords with the same defaults and meanings.
         source_frame_indices, frame_provenance, frame_derivation_method, metadata
             Optional constructor keywords with the same defaults and meanings.
@@ -526,7 +515,6 @@ class RegionOfInterest(MutableEntity):
             "collection_position": self.collection_position,
             "coordinates": list(_numeric_box(self.coordinates)),
             "annotation_source": self.annotation_source,
-            "confidence": self.confidence,
             "coordinate_frame_id": self.coordinate_frame_id,
             "source_coordinates": (
                 list(_numeric_box(self.source_coordinates))

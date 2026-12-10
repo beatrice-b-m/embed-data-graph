@@ -71,3 +71,12 @@ def test_unknown_names_still_list_choices():
         resolve_columns({"exams": {"no_such_field": "x"}})
     with pytest.raises(ValueError, match="cannot be unbound"):
         resolve_columns({"exams": {"accession": None}})
+
+
+def test_roi_key_is_not_a_bindable_column():
+    # EMBED has no ROI identifier: a loaded ROI is keyed by its collection
+    # position, so a roi_key binding would be silently ignored.
+    with pytest.raises(ValueError):
+        resolve_columns({"rois": {"roi_key": "my_key"}})
+    with pytest.raises(ValueError):
+        load_embed(rois=[], columns={"rois": {"roi_key": "my_key"}})

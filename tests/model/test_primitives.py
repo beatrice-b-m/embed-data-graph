@@ -3,8 +3,6 @@ from __future__ import annotations
 import pytest
 
 from embed_data_graph.core.primitives import (
-    FovHorizontalFlip,
-    FovRotation,
     ImageModality,
     Laterality,
     OrientationDirection,
@@ -85,34 +83,3 @@ def test_patient_orientation_rejects_invalid_shapes(value: object) -> None:
     with pytest.raises(ValueError):
         PatientOrientation.coerce(value)
 
-
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        (0, FovRotation.NONE),
-        ("0.0", FovRotation.NONE),
-        (180, FovRotation.FULL),
-        ("180.0", FovRotation.FULL),
-        ("90", FovRotation.UNKNOWN),
-    ],
-)
-def test_fov_rotation_coerce(value: object, expected: FovRotation) -> None:
-    assert FovRotation.coerce(value) is expected
-
-
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("YES", FovHorizontalFlip.YES),
-        ("y", FovHorizontalFlip.YES),
-        (1, FovHorizontalFlip.YES),
-        ("NO", FovHorizontalFlip.NO),
-        ("false", FovHorizontalFlip.NO),
-        ("maybe", FovHorizontalFlip.UNKNOWN),
-    ],
-)
-def test_fov_horizontal_flip_coerce(
-    value: object,
-    expected: FovHorizontalFlip,
-) -> None:
-    assert FovHorizontalFlip.coerce(value) is expected

@@ -123,7 +123,6 @@ VIEWS: Mapping[str, Tuple[View, ...]] = MappingProxyType({
         View("frame_count", "frame_count", WHOLE_NUMBER),
         View("study_instance_uid", "study_instance_uid", IDENTIFIER),
         View("series_instance_uid", "series_instance_uid", IDENTIFIER),
-        View("coordinate_frame_id", "coordinate_frame_id", IDENTIFIER),
         View("manufacturer", "manufacturer", TEXT),
         View("series_description", "series_description", TEXT),
         View("dicom_image_type", "dicom_image_type", DICOM_MULTI_VALUE),

@@ -660,7 +660,7 @@ assert roi.identity == (image.image_id, "0")
 assert roi.coordinates == (10.0, 20.0, 31.0, 51.0)
 
 image.rekey(image_id="processed-SOP-001")
-roi.update(confidence=0.75)
+roi.update(annotation_source="manual")
 assert graph.roi("processed-SOP-001", "0") is roi
 assert graph.roi_at_source(path, 0) is roi
 ```
@@ -676,9 +676,7 @@ ROIs. `ROI_frames` remains a tuple of supplied frame facts, and
 `ROI_depth_derived` records whether depth was source-supplied or derived; the
 loader does not invent frame indices or clinical correspondence.
 
-Derivatives require an explicit model `image_id` and `derived_from`. Their
-metadata and ROIs do not replace the original source image or its source-path
-lookups. Images with an accession can establish an exam shell and source patient
+Images with an accession can establish an exam shell and source patient
 claim; an image row without clinical context remains image-local. A claim from
 the image table sits beside claims from clinical tables: loading images later
 cannot re-parent an exam, and a disagreement leaves the exam unowned.
@@ -803,7 +801,7 @@ assert invalid.images == ()
 ```
 
 `validate` is read-only. It reports represented quality facts such as
-contradictory patient claims, confidence and dimension ranges, ROI ordering and
+contradictory patient claims, dimension ranges, ROI ordering and
 bounds, frame consistency, date plausibility, and pathology severity. Errors
 make `ValidationResult.valid` false; warnings remain valid unless
 `warnings_invalid=True`. Missing optional tables are not errors. Custom

@@ -111,7 +111,7 @@ def test_source_aliases_follow_updates_and_leave_with_pop():
     assert graph.source_image("S2") is None and graph.roi_at_source("/new", 0) is None
 
 
-def test_two_original_images_cannot_share_a_source_sop_uid():
+def test_two_images_cannot_share_a_source_sop_uid():
     graph = DatasetGraph()
     first = graph.register(MammogramImage("I", source_sop_instance_uid="S1"))
     graph.register(MammogramImage("J", source_sop_instance_uid="S2"))
@@ -119,15 +119,6 @@ def test_two_original_images_cannot_share_a_source_sop_uid():
     with pytest.raises(ValueError):
         first.update(source_sop_instance_uid="S2", height=5)
     assert first.source_sop_instance_uid == "S1" and first.height is None
-    derived = graph.register(MammogramImage("K", source_sop_instance_uid="S1", derived_from="I"))
-    assert graph.source_image("S1") is first and derived.graph is graph
-
-
-def test_a_derivative_cannot_become_an_original_with_a_taken_source_uid():
-    graph = DatasetGraph()
-    original = graph.register(MammogramImage("I", source_sop_instance_uid="S"))
-    derivative = graph.register(MammogramImage("D", source_sop_instance_uid="S", derived_from="I"))
-
     with pytest.raises(ValueError):
-        derivative.update(derived_from=None)
-    assert derivative.derived_from == "I" and graph.source_image("S") is original
+        graph.register(MammogramImage("K", source_sop_instance_uid="S1"))
+    assert graph.source_image("S1") is first and graph.image("K") is None

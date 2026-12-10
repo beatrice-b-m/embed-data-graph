@@ -204,7 +204,6 @@ Key: `entity_key`
 | `accession_number` | string | structural: identity, ownership or completeness |
 | `patient_id` | string | structural: identity, ownership or completeness |
 | `source_sop_instance_uid` | string | structural: identity, ownership or completeness |
-| `derived_from` | string | structural: identity, ownership or completeness |
 | `laterality` | string | view: `lenient_enum:Laterality` parser on field `laterality` (default column `ImageLateralityFinal`) |
 | `view_position` | string | view: `lenient_enum:ViewPosition` parser on field `view_position` (default column `ViewPosition`) |
 | `modality` | string | derived from view attributes on each projection |
@@ -215,7 +214,7 @@ Key: `entity_key`
 | `frame_count` | integer | view: `whole_number` parser on field `frame_count` (default column `NumberOfFrames`) |
 | `study_instance_uid` | string | view: `identifier` parser on field `study_instance_uid` (default column `StudyInstanceUID_anon`) |
 | `series_instance_uid` | string | view: `identifier` parser on field `series_instance_uid` (default column `SeriesInstanceUID_anon`) |
-| `coordinate_frame_id` | string | view: `identifier` parser on field `coordinate_frame_id` |
+| `coordinate_frame_id` | string | typed by its adapter |
 | `manufacturer` | string | view: `text` parser on field `manufacturer` (default column `Manufacturer`) |
 | `series_description` | string | view: `text` parser on field `series_description` (default column `SeriesDescription`) |
 | `view_modifier` | string | view: `text` parser on field `view_modifier` (default column `0_ViewCodeSequence_0_ViewModifierCodeSequence_CodeMeaning`) |
@@ -257,7 +256,6 @@ Key: `entity_key`
 | `source_path` | string | typed by its adapter |
 | `collection_position` | integer | typed by its adapter |
 | `annotation_source` | string | typed by its adapter |
-| `confidence` | number | typed by its adapter |
 | `coordinate_frame_id` | string | typed by its adapter |
 | `source_coordinate_convention` | string | typed by its adapter |
 | `frame_provenance` | string | typed by its adapter |

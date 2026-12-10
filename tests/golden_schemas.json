@@ -628,10 +628,6 @@
     "string"
    ],
    [
-    "derived_from",
-    "string"
-   ],
-   [
     "laterality",
     "string"
    ],
@@ -817,10 +813,6 @@
    [
     "annotation_source",
     "string"
-   ],
-   [
-    "confidence",
-    "number"
    ],
    [
     "coordinate_frame_id",

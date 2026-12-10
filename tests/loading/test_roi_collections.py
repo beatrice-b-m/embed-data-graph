@@ -44,15 +44,14 @@ def test_relocation_and_source_reload_after_toolkit_rekey():
     assert graph.roi("processed", "0") is image.rois[0]
 
 
-def test_explicit_uid_binding_and_derivative_does_not_overwrite_original():
-    maps = {"images": {"source_sop_instance_uid": "uid", "image_id": "toolkit", "derived_from": "parent"}}
+def test_explicit_uid_binding_and_a_row_naming_another_id_updates_the_sop_image():
+    maps = {"images": {"source_sop_instance_uid": "uid", "image_id": "toolkit"}}
     report = load_embed(images=[row(uid="explicit")], columns=maps)
-    graph, original = report.graph, report.graph.source_image("explicit")
-    assert original is not None and graph.source_image("SOP") is None
-    load_embed(images=[row(uid="explicit", toolkit="derivative", parent="explicit", Rows=50)], columns=maps, into=graph)
-    assert graph.source_image("explicit") is original
-    assert graph.image("derivative") is not original
-    assert original.height == 100
+    graph, image = report.graph, report.graph.source_image("explicit")
+    assert image is not None and graph.source_image("SOP") is None
+    load_embed(images=[row(uid="explicit", toolkit="other", Rows=50)], columns=maps, into=graph)
+    assert graph.source_image("explicit") is image and len(graph.images) == 1
+    assert graph.image("other") is None and image.height == 50
 
 
 @pytest.mark.parametrize("roi_input", [None, "missing"])
@@ -132,17 +131,6 @@ def test_unbound_image_fields_and_merge_null_fields_preserve_current_values():
     assert image.height == 123
     load_embed(images=[row(Rows=None)], mode="merge", into=graph)
     assert image.height == 123
-def test_derivative_metadata_roi_does_not_replace_original_collection_or_alias():
-    graph = load_embed(images=[row(ROI_coords="[(1,2,3,4)]")]).graph
-    source = graph.source_image("SOP")
-    original_roi = source.rois[0]
-    maps = {"images": {"image_id": "toolkit", "derived_from": "parent"}}
-    load_embed(images=[row(toolkit="derived", parent="SOP", ROI_coords="[(5,6,7,8)]")], into=graph, columns=maps)
-    derived = graph.image("derived")
-    assert derived.rois[0].coordinates == (5, 6, 8, 9)
-    assert source.rois == (original_roi,)
-    assert graph.source_image("SOP") is source
-    assert graph.roi_at_source(PATH, 0) is original_roi
 def test_depth_flags_align_with_each_roi_and_malformed_flags_preserve_snapshot():
     graph = load_embed(images=[row(ROI_coords="[(1,2,3,4),(5,6,7,8)]", ROI_frames="[[2],[3]]", ROI_depth_derived="[True,False]")]).graph
     first, second = graph.rois
@@ -152,3 +140,17 @@ def test_depth_flags_align_with_each_roi_and_malformed_flags_preserve_snapshot()
     result = load_embed(images=[row(ROI_coords="[(1,2,3,4),(5,6,7,8)]", ROI_depth_derived="[True]")], into=graph)
     assert graph.rois == (first, second)
     assert any(issue.code == "invalid_roi_collection" for issue in result.issues)
+
+
+def test_coordinate_frame_id_is_not_a_column_and_a_set_label_survives_reload():
+    # No EMBED table has a coordinate-frame column; the label is set on objects.
+    with pytest.raises(ValueError):
+        load_embed(images=[row()], columns={"images": {"coordinate_frame_id": "frame"}})
+    with pytest.raises(ValueError):
+        load_embed(images=[row()], columns={"rois": {"coordinate_frame_id": "frame"}})
+    graph = load_embed(images=[row(ROI_coords="[(1,2,10,20)]")]).graph
+    image = graph.source_image("SOP")
+    assert image.coordinate_frame_id is None and image.rois[0].coordinate_frame_id is None
+    image.update(coordinate_frame_id="caller-frame")
+    load_embed(images=[row(Rows=200)], into=graph)
+    assert image.coordinate_frame_id == "caller-frame" and image.height == 200

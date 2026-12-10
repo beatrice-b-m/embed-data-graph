@@ -544,7 +544,6 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `conflicting_si` | warning | MagView location |
 | `conflicting_depth` | warning | MagView location |
 | `image_registration_failed` | error | images and ROIs |
-| `derivative_requires_image_id` | error | images and ROIs |
 | `unresolved_image_identity` | error | images and ROIs |
 | `invalid_roi_collection` | error | images and ROIs |
 | `conflicting_roi_collections` | error | images and ROIs |
@@ -687,11 +686,10 @@ source path already recorded on a registered image (an exact alias match, not
 a parse); it registers a new image only from an image ID or SOP UID, never
 from a path, and otherwise reports `unresolved_roi_identity`. In a two-space
 load an image pairs with its other space by its SOP UID columns, and its
-secondary path, study and series UIDs come from those columns' partners. Derivatives require explicit model IDs and
-`derived_from`; source reload follows the original even after model rekey.
-An update or rekey that would give two original images the same source SOP raises
-ValueError before changing fields or source indexes. The check uses the proposed
-UID and derivation state together, including a derivative becoming an original.
+secondary path, study and series UIDs come from those columns' partners.
+Source reload follows the image by its SOP UID even after model rekey. An
+update or rekey that would give two images the same source SOP raises
+ValueError before changing fields or source indexes.
 
 Image rows also load `manufacturer` (`Manufacturer`), `series_description`
 (`SeriesDescription`), `dicom_image_type` (`ImageType` as DICOM backslash text, `ORIGINAL\PRIMARY`, whether it arrives as text, a list, a tuple or an array; `image_type_values` gives the values as a tuple),
@@ -851,7 +849,7 @@ warning. A row without a patient remains `incomplete_registry_identity`.
 ## Validation
 
 Numeric parsing, coordinate arity, and key/relationship representation checks are
-part of construction. Bounds, ordered geometry, confidence, clinical age/date,
+part of construction. Bounds, ordered geometry, clinical age/date,
 severity, and modality/frame plausibility are checked by explicit validation.
 Warnings do not invalidate by default; error issues do. Missing optional tables
 alone are valid. Validation is read-only and never called implicitly by loading.
