@@ -1,8 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-10
 
-### Migration (draft)
+Source release `v0.5.0`. It contains breaking changes, so the minor version
+goes up:
+- Image identity no longer comes from paths, and image rows without UID
+  columns now load (#63, #69).
+- MagView pathology is keyed by procedure (#59).
+- Registry entries are split by record ID (#60).
+- Features that no EMBED data populates are removed (#68).
+
+**Rebuild every graph from source with 0.5.0.** Do not refresh or merge new
+rows into a graph built by 0.4.x, and do not load 0.4.x pickles. Image keys,
+pathology bundles and registry entries can all differ. The `silent` and
+`item` columns mean what they do in the 0.4.0 table. No name that
+embed-roi-curation imports moved, and no downstream project in this
+workspace references a removed name.
+
+### Migration
 
 | kind | old | new | action | silent | item |
 | --- | --- | --- | --- | --- | --- |
@@ -23,13 +38,18 @@
 | behavior | two-space images paired by path and took their secondary SOP from the paired path's filename | images pair by their SOP UID columns; the secondary path, study and series come from those columns' partners, and each role whose rows disagree is reported (`ambiguous_phi_pair`) and left unknown | none | n | #63 |
 | behavior | ROI rows were matched to images by path, then by filename SOP, and an unmatched row registered a shell image from its filename | ROIs on an image row belong to that row's image; a `rois=` row names its image by image ID, SOP column or an already recorded path alias, registers an image only from an ID or SOP, and otherwise reports `unresolved_roi_identity` | give `rois=` rows an image ID or `SOPInstanceUID_anon` | y | #63 |
 | removed | issue codes `source_sop_path_mismatch` and `source_patient_path_mismatch` | gone: nothing is read from a path to disagree with | stop filtering on them | n | #63 |
-| behavior | the image adapter, `rois=` rows, the level router and the series check each looked images up in their own order, so a merged row whose image ID and SOP UID named different images had its accession and patient stored on one image and its laterality and view on the other, silently | every reader resolves an image row once, in one order (explicit ID, SOP UID, then a recorded path for a row with neither); identifiers naming different images give `conflicting_image_identity` (warning) and the row's facts all go to the strongest one's image; a path-only image row loads onto the image recording its path | filter on `conflicting_image_identity` to find rows with contradictory identifiers | y | — |
-| behavior | `image_at_path` and `roi_at_source` in the primary space returned whichever image was indexed last when several recorded the path | they raise `AmbiguousLookupError` naming every holder, as the secondary-space lookups already did; the loader reports `ambiguous_image_locator` (warning) once per path | catch `AmbiguousLookupError` around `image_at_path` where paths may be shared | n | — |
-| behavior | an image row without an image ID or SOP UID value was dropped (`unresolved_image_identity`, one error per row), so every image of a table without UID columns, such as V1c, was lost | every image row loads, keyed by an opaque hash of its whole path (`"locator"`) or of its source row (`"row"`); a path-only `rois=` row on no image registers a `"locator"` image; a missing or partly null SOP, study or series column is reported once per table (`missing_image_identity_columns`, `incomplete_image_identity`, warnings) | read `image.identity_basis` before treating `image_id` as a SOP UID; do not persist `"row"` IDs | y | — |
-| added | nothing said how an image's `image_id` was formed | `MammogramImage.identity_basis` (`ImageIdentityBasis`: `"explicit"`, `"sop"`, `"locator"`, `"row"`; inferred when omitted) and an `identity_basis` column in the images table | none | n | — |
-| added | a provisionally keyed image could not take a UID that arrived later | a row with an image ID or SOP UID that names a `"locator"` image by path rekeys it in place, moving its ROIs; `image_identity_upgraded` (info) maps old to new IDs | follow `image_identity_upgraded` if you stored provisional IDs | n | — |
-| behavior | in a two-space load an image's other-space identifiers were learned only from rows with a primary SOP UID, and its other-space patient and accession only from rows with both SOP UIDs | they come from every row placed on the image, whatever its `identity_basis` | none | y | — |
-| removed | issue code `unresolved_image_identity` | gone: image rows no longer fail for lack of an identifier | filter on `missing_image_identity_columns` and `incomplete_image_identity` instead | n | — |
+| behavior | the image adapter, `rois=` rows, the level router and the series check each looked images up in their own order, so a merged row whose image ID and SOP UID named different images had its accession and patient stored on one image and its laterality and view on the other, silently | every reader resolves an image row once, in one order (explicit ID, SOP UID, then a recorded path for a row with neither); identifiers naming different images give `conflicting_image_identity` (warning) and the row's facts all go to the strongest one's image; a path-only image row loads onto the image recording its path | filter on `conflicting_image_identity` to find rows with contradictory identifiers | y | #69 |
+| behavior | `image_at_path` and `roi_at_source` in the primary space returned whichever image was indexed last when several recorded the path | they raise `AmbiguousLookupError` naming every holder, as the secondary-space lookups already did; the loader reports `ambiguous_image_locator` (warning) once per path | catch `AmbiguousLookupError` around `image_at_path` where paths may be shared | n | #69 |
+| behavior | an image row without an image ID or SOP UID value was dropped (`unresolved_image_identity`, one error per row), so every image of a table without UID columns, such as V1c, was lost | every image row loads, keyed by an opaque hash of its whole path (`"locator"`) or of its source row (`"row"`); a path-only `rois=` row on no image registers a `"locator"` image; a missing or partly null SOP, study or series column is reported once per table (`missing_image_identity_columns`, `incomplete_image_identity`, warnings) | read `image.identity_basis` before treating `image_id` as a SOP UID; do not persist `"row"` IDs | y | #69 |
+| added | nothing said how an image's `image_id` was formed | `MammogramImage.identity_basis` (`ImageIdentityBasis`: `"explicit"`, `"sop"`, `"locator"`, `"row"`; inferred when omitted) and an `identity_basis` column in the images table | none | n | #69 |
+| added | a provisionally keyed image could not take a UID that arrived later | a row with an image ID or SOP UID that names a `"locator"` image by path rekeys it in place, moving its ROIs; `image_identity_upgraded` (info) maps old to new IDs | follow `image_identity_upgraded` if you stored provisional IDs | n | #69 |
+| behavior | in a two-space load an image's other-space identifiers were learned only from rows with a primary SOP UID, and its other-space patient and accession only from rows with both SOP UIDs | they come from every row placed on the image, whatever its `identity_basis` | none | y | #69 |
+| removed | issue code `unresolved_image_identity` | gone: image rows no longer fail for lack of an identifier | filter on `missing_image_identity_columns` and `incomplete_image_identity` instead | n | #69 |
+| removed | `MammogramImage.derived_from` (constructor keyword, field and `images` table column), the `images.derived_from` binding, the exemption of derivatives from the SOP and path indexes, and the issue code `derivative_requires_image_id` | gone: every image is indexed by its SOP UID and source paths, and a derived row is keyed like any other | keep derivation in `metadata`; drop the keyword and the column | n | #68 |
+| removed | `RegionOfInterest.confidence`, the `rois.confidence` binding, its `rois` table column and the `confidence_range` validation rule | gone: EMBED ROIs carry no score; confidence no longer takes part in ROI collection comparison | keep model scores in `metadata` | n | #68 |
+| removed | the `rois.roi_key` column binding, which the loader never read | gone: binding it raises as an unknown semantic column; loaded ROIs are keyed by collection position as before; `RegionOfInterest.roi_key` stays | drop the override | n | #68 |
+| removed | the `images.coordinate_frame_id` and `rois.coordinate_frame_id` column bindings | gone: binding them raises as unknown; loaded images and ROIs are in the stored DICOM frame (None); the entity fields stay and `realigned()` still sets them | drop the override | n | #68 |
+| removed | `core.primitives.FovRotation` and `FovHorizontalFlip` | gone: nothing produced them; the raw `FieldOfViewRotation` and `FieldOfViewHorizontalFlip` cells stay in `source_values` and feed `image.alignment` | read the raw cells or `image.alignment` | n | #68 |
 
 ## 0.4.1 — 2026-12-04
 
