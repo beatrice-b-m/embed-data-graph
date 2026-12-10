@@ -110,8 +110,12 @@ An image's mutable `image_id` is separate from its source SOP UID and path alias
 Image identifiers (SOP, study and series UIDs, patient, accession) are read
 from table columns only; a file path is a location alias and is never parsed,
 since a filename or directory layout is not evidence of an identifier. A row
-without an image ID or SOP UID value is reported (`unresolved_image_identity`)
-rather than keyed by its path. ROIs on an image row belong to that row's image;
+without an image ID or SOP UID value loads onto the image that already records
+its path, and is otherwise reported (`unresolved_image_identity`) rather than
+keyed by its path. Every reader of an image row names its image in one order
+(explicit ID, SOP UID, then a recorded path for a row with neither), so one
+row's facts never land on two images; identifiers that name different images
+are reported as `conflicting_image_identity`. ROIs on an image row belong to that row's image;
 a separate ROI row names its image by ID, SOP UID or a recorded path alias, and
 never registers an image from a path.
 

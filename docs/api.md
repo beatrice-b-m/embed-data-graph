@@ -545,6 +545,7 @@ other, and the issue (subject the finding; `field`, `value`) lets you filter it.
 | `conflicting_depth` | warning | MagView location |
 | `image_registration_failed` | error | images and ROIs |
 | `unresolved_image_identity` | error | images and ROIs |
+| `conflicting_image_identity` | warning | images and ROIs |
 | `invalid_roi_collection` | error | images and ROIs |
 | `conflicting_roi_collections` | error | images and ROIs |
 | `unresolved_roi_identity` | error | images and ROIs |
@@ -675,15 +676,24 @@ paired with `SOPInstanceUID` in the original space), study and series UIDs from
 partners), and the patient from `patient_id`. A file path is recorded as a
 location alias and never parsed: its filename and directories are not evidence
 of any identifier, whatever layout they follow. A row with neither an explicit
-image ID nor a SOP UID value is not loaded and is reported as
-`unresolved_image_identity`, naming the SOP column it read. EMBED V1c tables
+image ID nor a SOP UID value loads onto the image that already records its
+path, and is otherwise not loaded and reported as `unresolved_image_identity`,
+naming the SOP column it read.
+
+Every reader of an image row (the image adapter, `rois=` rows, the level
+router and the series check) names its image in one order: the explicit image
+ID, then the SOP UID column, then (only for a row with neither) a recorded
+path. When the row's identifiers find different images, the row's facts all
+go to the image the strongest one names, the weaker identifier is not attached
+to it, and a `conflicting_image_identity` warning lists the other images by
+identifier role. A row's facts are never split across images. EMBED V1c tables
 carry no anonymized UID columns; add `SOPInstanceUID_anon` (and, for study and
 series, `StudyInstanceUID_anon` and `SeriesInstanceUID_anon`) to load them.
 
 ROI coordinates on an image row belong to that row's own image. A separate
-`rois=` row names its image by explicit image ID, by SOP UID column, or by a
-source path already recorded on a registered image (an exact alias match, not
-a parse); it registers a new image only from an image ID or SOP UID, never
+`rois=` row names its image in the same order: explicit image ID, SOP UID
+column, or a source path already recorded on a registered image (an exact alias
+match, not a parse); it registers a new image only from an image ID or SOP UID, never
 from a path, and otherwise reports `unresolved_roi_identity`. In a two-space
 load an image pairs with its other space by its SOP UID columns, and its
 secondary path, study and series UIDs come from those columns' partners.

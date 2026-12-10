@@ -2,6 +2,8 @@
 
 import pytest
 
+from embed_data_graph.core.primitives import Laterality, ViewPosition
+
 from embed_data_graph import load_embed
 
 ANON_PATH = "/anon/1.2.3.dcm"
@@ -107,3 +109,55 @@ def test_image_row_attaches_to_the_image_an_roi_row_registered_by_sop():
     (image,) = graph.images
     assert image.source_sop_instance_uid == "1.2.3"
     assert image.height == 64 and len(image.rois) == 1
+
+
+def _split_graph():
+    from embed_data_graph.core.graph import DatasetGraph
+    from embed_data_graph.imaging.images import MammogramImage
+
+    graph = DatasetGraph()
+    graph.register(MammogramImage("X"))
+    graph.register(MammogramImage("S1", source_sop_instance_uid="S1"))
+    return graph
+
+
+def test_one_row_lands_on_one_image_when_its_id_and_sop_name_different_images():
+    graph = _split_graph()
+    report = load_embed(
+        images=[{"img": "X", "SOPInstanceUID_anon": "S1", "empi_anon": "P1", "acc_anon": "A1",
+                 "ImageLateralityFinal": "L", "ViewPosition": "CC"}],
+        columns={"images": {"image_id": "img"}}, into=graph, mode="merge")
+
+    chosen, other = graph.image("X"), graph.image("S1")
+    # The explicit ID is the strongest evidence: every fact of the row goes to X.
+    assert (chosen.accession_number, chosen.patient_id) == ("A1", "P1")
+    assert (chosen.laterality, chosen.view_position) == (Laterality.LEFT, ViewPosition.CC)
+    assert chosen.source_sop_instance_uid is None  # S1 belongs to another image
+    assert (other.accession_number, other.laterality) == (None, Laterality.UNKNOWN)
+    (conflict,) = [issue for issue in report.issues if issue.code == "conflicting_image_identity"]
+    assert conflict.subject == ("image", "X")
+    assert conflict.context["chosen"] == "X"
+    assert conflict.context["candidates"] == {"source_sop_instance_uid": ("S1", "S1")}
+
+
+def test_series_conflict_check_reads_the_image_the_row_resolved_to():
+    graph = _split_graph()
+    report = load_embed(
+        images=[{"img": "X", "SOPInstanceUID_anon": "S1", "empi_anon": "P1", "acc_anon": "A1",
+                 "SeriesInstanceUID_anon": "SE1"},
+                {"SOPInstanceUID_anon": "S2", "empi_anon": "P2", "acc_anon": "A2",
+                 "SeriesInstanceUID_anon": "SE1"}],
+        columns={"images": {"image_id": "img"}}, into=graph, mode="merge")
+
+    (conflict,) = [issue for issue in report.issues if issue.code == "series_patient_conflict"]
+    assert conflict.context["image_ids"] == ("S2", "X")
+
+def test_a_path_only_image_row_loads_onto_the_image_that_records_its_path():
+    graph = load_embed(images=[{"SOPInstanceUID_anon": "1.2.3", "anon_dicom_path": ANON_PATH}]).graph
+
+    report = load_embed(images=[{"anon_dicom_path": ANON_PATH, "acc_anon": "A1", "Rows": 64}],
+                        into=graph, mode="merge")
+
+    (image,) = graph.images
+    assert (image.accession_number, image.height) == ("A1", 64)
+    assert codes(report) == []

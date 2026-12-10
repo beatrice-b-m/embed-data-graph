@@ -11,6 +11,7 @@ from embed_data_graph.clinical.patients import Patient
 from embed_data_graph.core.source import Issue
 from embed_data_graph.imaging.images import MammogramImage
 from embed_data_graph.imaging.rois import RegionOfInterest
+from embed_data_graph.sources.embed._image_identity import ImageResolution, resolve_image
 from embed_data_graph.sources.embed._values import (
     Claims, cell, identifier, is_missing, outside_graph_issue, record_claims)
 from embed_data_graph.sources.embed.issue_codes import IssueCode, issue
@@ -31,16 +32,32 @@ def _load_imaging(*, images: list[Mapping[str, Any]], rois: Optional[list[Mappin
     image_columns, roi_columns = columns["images"], columns["rois"]
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
     observed: list[tuple[Mapping[str, Any], dict[str, Any]]] = []
+    resolved_images: dict[str, Any] = {}
     for row in images:
         observation = _observation(row, image_columns, issues)
-        if observation is not None:
-            groups[observation["group"]].append(observation)
-            observed.append((row, observation))
+        if observation is None:
+            continue
+        # Resolved before this load registers anything, in the one order every
+        # consumer uses (_image_identity), so the router finds the same image.
+        resolution = _resolve(observation, graph)
+        if resolution.image is None and observation["image_id"] is None:
+            path = next(iter(observation["source_paths"]), None)
+            _issue(issues, "unresolved_image_identity",
+                   "Image needs an explicit image ID, a SOP Instance UID column value "
+                   f"({image_columns.get('source_sop_instance_uid') or 'unbound'}) or a path already "
+                   "recorded on an image; its path is never parsed",
+                   path=path, column=image_columns.get("source_sop_instance_uid"))
+            continue
+        _report_conflicts(issues, observation, resolution)
+        if resolution.image is not None:
+            observation["group"] = f"image:{resolution.image.image_id}"
+            resolved_images[observation["group"]] = resolution.image
+        groups[observation["group"]].append(observation)
+        observed.append((row, observation))
     for key, observations in groups.items():
         # Typed fields come from the raw values after routing (views.VIEWS["image"]).
         first = observations[0]
-        uid = first["source_sop_instance_uid"]
-        image = graph.source_image(uid) if uid else graph.image(first["image_id"])
+        image = resolved_images.get(key)
         # Parent identity is an association; absent/null rows do not erase it.
         accession_values = _distinct(item["accession"] for item in observations)
         patient_values = _distinct(item["patient"] for item in observations)
@@ -120,53 +137,68 @@ def _observation(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], i
     """An image row's identity, read from its columns only.
 
     The image is keyed by an explicit image ID or its SOP Instance UID
-    column. Its file path is recorded as an alias, never parsed: a filename
-    or directory is not evidence of a SOP, study, series or patient.
+    column; ``image_id`` is None when the row has neither, and the caller
+    then looks the row up by a recorded path. Its file path is recorded as an
+    alias, never parsed: a filename or directory is not evidence of a SOP,
+    study, series or patient.
     """
 
     path = identifier(_mapped(row, columns, "source_path"))
     uid = identifier(_mapped(row, columns, "source_sop_instance_uid"))
     explicit_id = identifier(_mapped(row, columns, "image_id"))
     image_id = explicit_id or uid
-    if not image_id:
-        _issue(issues, "unresolved_image_identity",
-               "Image needs an explicit image ID or a SOP Instance UID column value "
-               f"({columns.get('source_sop_instance_uid') or 'unbound'}); its path is never parsed",
-               path=path, column=columns.get("source_sop_instance_uid"))
-        return None
-    return {"group": uid or image_id, "image_id": image_id,
+    return {"group": uid or image_id, "image_id": image_id, "explicit_id": explicit_id,
             "source_sop_instance_uid": uid, "source_paths": {path} if path else set(),
             "patient": identifier(_mapped(row, columns, "patient_id")),
             "accession": identifier(_mapped(row, columns, "accession"))}
 
 
 def _row_image(observation: Mapping[str, Any], graph: Any) -> Any:
-    """The image registered for an observed image row: by SOP when it has one, else by ID."""
+    """The image an observed image row resolves to once this load registered its images."""
 
-    if observation["source_sop_instance_uid"]:
-        return graph.source_image(observation["source_sop_instance_uid"])
-    return graph.image(observation["image_id"])
+    return _resolve(observation, graph).image
+
+
+def _resolve(observation: Mapping[str, Any], graph: Any) -> ImageResolution:
+    paths = observation["source_paths"]
+    return resolve_image(graph, image_id=observation["explicit_id"], sop=observation["source_sop_instance_uid"],
+                         path=next(iter(paths)) if paths else None)
+
+
+def _report_conflicts(issues: list[Issue], observation: Mapping[str, Any], resolution: ImageResolution) -> None:
+    """Report evidence on one row that names a different image than the one chosen."""
+
+    if not resolution.conflicts:
+        return
+    chosen = resolution.image.image_id if resolution.image is not None else observation["image_id"]
+    _issue(issues, "conflicting_image_identity",
+           "Image row's identifiers name different images; the row loads on the image its strongest "
+           "identifier names and the others are not attached", subject=("image", chosen),
+           chosen=chosen, candidates=dict(resolution.conflicts))
 
 
 def _roi_image(row: Mapping[str, Any], columns: Mapping[str, Optional[str]], graph: Any,
                issues: list[Issue], outside: Optional[list[Mapping[str, Any]]] = None) -> Any:
     """Return the image an explicit ROI row names, registering it when absent.
 
-    The row names its image by an explicit image ID or SOP Instance UID
-    column, or by a source path already recorded on a registered image. A
-    path is matched as a whole recorded value and never parsed, so it never
-    creates an image. When ``outside`` is a list, a row that would register a
+    The row names its image in the shared order of ``_image_identity``: an
+    explicit image ID, its SOP Instance UID column, or (for a row with
+    neither) a source path already recorded on a registered image. A path is
+    matched as a whole recorded value and never parsed, so it never creates
+    an image. When ``outside`` is a list, a row that would register a
     new image is appended to it and None is returned instead.
     """
     path = identifier(_mapped(row, columns, "source_path"))
     explicit_id = identifier(_mapped(row, columns, "image_id"))
     uid = identifier(_mapped(row, columns, "source_sop_instance_uid"))
-    if explicit_id and (image := graph.image(explicit_id)) is not None:
-        return image
-    if uid and (image := graph.source_image(uid)) is not None:
-        return image
-    if path and (image := graph.image_at_path(path)) is not None:
-        return image
+    resolution = resolve_image(graph, image_id=explicit_id, sop=uid, path=path)
+    if resolution.conflicts:
+        chosen = resolution.image.image_id if resolution.image is not None else explicit_id or uid
+        _issue(issues, "conflicting_image_identity",
+               "ROI row's identifiers name different images; the row is placed on the image its strongest "
+               "identifier names", subject=("image", chosen), chosen=chosen, candidates=dict(resolution.conflicts))
+    if resolution.image is not None:
+        return resolution.image
     if is_missing(_mapped(row, columns, "coordinates")):
         return None
     if outside is not None:

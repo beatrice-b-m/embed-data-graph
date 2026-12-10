@@ -44,6 +44,7 @@ from embed_data_graph.core.source_store import (
     put_segment,
     raw_values_agree,
 )
+from embed_data_graph.sources.embed._image_identity import resolve_image
 from embed_data_graph.sources.embed.issue_codes import issue
 from embed_data_graph.sources.embed.specs import ColumnLevel, TableSpec
 
@@ -201,13 +202,9 @@ class _Router:
             sop_uid = column("source_sop_instance_uid", image_columns)
 
             def image(row: Mapping[str, Any]) -> Any:
-                # The image adapter's own order: an explicit ID, then the SOP column,
-                # then a source path already recorded on an image (never parsed).
-                if (explicit := image_id(row)) is not None and (found := g.image(explicit)) is not None:
-                    return found
-                if (uid := sop_uid(row)) is not None and (found := g.source_image(uid)) is not None:
-                    return found
-                return (p := path(row)) is not None and g.image_at_path(p) or None
+                # The image adapter's own resolution (_image_identity), so a row's
+                # routed values land on the image its other facts went to.
+                return resolve_image(g, image_id=image_id(row), sop=sop_uid(row), path=path(row)).image
 
             lookups["image"] = image
         return lookups

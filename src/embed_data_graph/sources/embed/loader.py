@@ -1521,13 +1521,17 @@ def _report_patient_conflicts(
                 subject=("exam", accession),
                 context={"accession_number": accession, "patient_ids": patients,
                          "owner": exam.patient_id, "owner_explicit": exam.owner_explicit}))
-    sop_column, id_column = image_columns.get("source_sop_instance_uid"), image_columns.get("image_id")
+    from embed_data_graph.sources.embed._image_identity import resolve_image
+
+    def read(row: _InputRow, field: str) -> Optional[str]:
+        column = image_columns.get(field)
+        return identifier(row.mapping.get(column)) if column is not None else None
+
     touched: set[str] = set()
     for row in image_rows:
-        image_id = identifier(row.mapping.get(id_column)) if id_column is not None else None
-        sop = identifier(row.mapping.get(sop_column)) if sop_column is not None else None
-        image = (graph.image(image_id) if image_id is not None else None) or (
-            graph.source_image(sop) if sop is not None else None)
+        # The adapter's own resolution, so the check reads the image the row's facts went to.
+        image = resolve_image(graph, image_id=read(row, "image_id"), sop=read(row, "source_sop_instance_uid"),
+                              path=read(row, "source_path")).image
         if image is not None and image.series_instance_uid is not None:
             touched.add(image.series_instance_uid)
     if not touched:
