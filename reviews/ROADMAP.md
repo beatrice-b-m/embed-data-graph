@@ -527,6 +527,17 @@ marked ◆.
   the row to `Pathology.finding_key`, documents the recipe that reproduces
   `finding.pathology` from tables, and corrects the changelog severity of
   `registry_merge_requires_record_id`. `v0.4.1` is the release ELP pins.
+- **0.5.0 (2026-12-10): identity without paths.** A minor release, because
+  it breaks things:
+  - Image identity comes only from columns. Rows and tables without UID
+    columns load on a provisional key that a later UID replaces (#63, #69).
+  - MagView pathology is keyed by procedure, which removes 0.4.1's
+    `finding_key` (#59).
+  - Registry entries split by record ID (#60).
+  - Features no EMBED data populates are removed (#68).
+
+  Graphs must be rebuilt. ELP and curation stay on their current pins until
+  they choose to move.
 - **CORE2-13, minimal.** Design an `ImageStack` (series-UID membership,
   `InstanceNumber` source order, `stack_id`, `locate_frame(sop_uid)`) against
   the V2 MG and MRI columns printed by the C0 audit. It must meet curation's
