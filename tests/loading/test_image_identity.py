@@ -313,3 +313,17 @@ def test_a_sop_image_at_the_path_is_never_downgraded_or_merged_with_another_sop(
     report = load_embed(images=[{"SOPInstanceUID_anon": "2", "anon_dicom_path": ANON_PATH}], into=graph, mode="merge")
     assert sorted(image.image_id for image in graph.images) == ["1", "2"]
     assert "conflicting_image_identity" in codes(report)
+
+
+def test_a_path_keyed_image_pairs_with_its_original_space_identifiers():
+    report = load_embed(images=[{"anon_dicom_path": ANON_PATH, "orig_dicom_path": "/orig/X.dcm",
+                                 "StudyInstanceUID_anon": "9.1", "StudyInstanceUID": "7.1",
+                                 "acc_anon": "A1", "AccessionNumber": "X1", "empi_anon": "P1", "PatientID": "M1"}],
+                        spaces=("anon", "orig"))
+
+    (image,) = report.graph.images
+    assert image.identity_basis == "locator"
+    original = image.ids["orig"]
+    assert original.paths == frozenset({"/orig/X.dcm"})
+    assert (original.study_instance_uid, original.accession, original.patient_id) == ("7.1", "X1", "M1")
+    assert report.graph.image_at_path("/orig/X.dcm", space="orig") is image

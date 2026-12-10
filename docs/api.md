@@ -724,11 +724,12 @@ ROI coordinates on an image row belong to that row's own image. A separate
 column, or a source path already recorded on a registered image (an exact alias
 match, not a parse); it registers a new image only from an image ID or SOP UID, never
 from a path, and otherwise reports `unresolved_roi_identity`. In a two-space
-load an image pairs with its other space by its SOP UID columns, and its
-secondary path, study and series UIDs come from those columns' partners.
-Source reload follows the image by its SOP UID even after model rekey. An
-update or rekey that would give two images the same source SOP raises
-ValueError before changing fields or source indexes.
+load an image takes its other-space SOP, path, study and series UIDs,
+patient and accession from the partner columns of the rows placed on it, so
+an image keyed by path or source row pairs like one keyed by SOP. Source
+reload follows the image by its SOP UID even after model rekey. An update or
+rekey that would give two images the same source SOP raises ValueError before
+changing fields or source indexes.
 
 Image rows also load `manufacturer` (`Manufacturer`), `series_description`
 (`SeriesDescription`), `dicom_image_type` (`ImageType` as DICOM backslash text, `ORIGINAL\PRIMARY`, whether it arrives as text, a list, a tuple or an array; `image_type_values` gives the values as a tuple),

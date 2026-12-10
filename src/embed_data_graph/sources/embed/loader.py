@@ -576,7 +576,7 @@ def load_embed(
         release=release,
         create_images=parents == "create",
     )
-    apply_space_pairs(graph, space_plan, mode, issues)
+    apply_space_pairs(graph, space_plan, mode, issues, placed)
     _apply_patient_claims(graph, claims, mode, release)
     graph._loads += 1
     touched = route_values(graph, column_maps, materialized, space_plan.raw_rows, space_plan.table_spaces,
